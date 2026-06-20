@@ -82,6 +82,7 @@ import {
 } from './db';
 
 import ProductLaunchPanel from './components/ProductLaunch';
+import CustomSelect from './components/CustomSelect';
 
 import {
   evaluateProduct,
@@ -1148,7 +1149,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                   : 'hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >
-              🚀 Lanzamientos
+              Lanzamientos
             </button>
           </div>
         </div>
@@ -2470,27 +2471,29 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
               </div>
 
               <div className="flex flex-wrap gap-2 w-full md:w-auto">
-                <select
+                <CustomSelect
                   value={filterColeccion}
-                  onChange={e => setFilterColeccion(e.target.value)}
-                  className="px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs cursor-pointer focus:outline-none flex-1 md:flex-none"
-                >
-                  <option value="">Todas las colecciones</option>
-                  {collections.map(c => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
+                  onChange={setFilterColeccion}
+                  placeholder="Todas las colecciones"
+                  options={[
+                    { value: '', label: 'Todas las colecciones' },
+                    ...collections.map(c => ({ value: c, label: c }))
+                  ]}
+                  className="flex-1 md:flex-none md:min-w-[180px]"
+                />
 
-                <select
+                <CustomSelect
                   value={filterVeredicto}
-                  onChange={e => setFilterVeredicto(e.target.value)}
-                  className="px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs cursor-pointer focus:outline-none flex-1 md:flex-none"
-                >
-                  <option value="">Todos los veredictos</option>
-                  <option value="Testeo fijo">✅ Testeo fijo</option>
-                  <option value="Alta posibilidad de testeo">⚠️ Alta posibilidad</option>
-                  <option value="No se debería testear">❌ No se debería testear</option>
-                </select>
+                  onChange={setFilterVeredicto}
+                  placeholder="Todos los veredictos"
+                  options={[
+                    { value: '', label: 'Todos los veredictos' },
+                    { value: 'Testeo fijo', label: '✅ Testeo fijo' },
+                    { value: 'Alta posibilidad de testeo', label: '⚠️ Alta posibilidad' },
+                    { value: 'No se debería testear', label: '❌ No se debería testear' }
+                  ]}
+                  className="flex-1 md:flex-none md:min-w-[180px]"
+                />
               </div>
 
               <div className="flex gap-2 w-full md:w-auto border-t md:border-t-0 border-zinc-100 dark:border-zinc-800 pt-3 md:pt-0">

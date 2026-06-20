@@ -11,7 +11,7 @@ import {
   Circle,
   Clock,
   DollarSign,
-  Edit3,
+  Pencil,
   Lock,
   Play,
   Pause,
@@ -37,6 +37,7 @@ import {
   LaunchLogEntry
 } from '../types';
 import { getLaunches, saveLaunch, deleteLaunch, getNextLaunchId } from '../db';
+import CustomSelect from './CustomSelect';
 
 /* ═══════════════════════════════════════════════════════
    HELPERS
@@ -223,7 +224,7 @@ const StageItemRow: React.FC<{
               className="flex-1 text-xs px-1.5 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 focus:outline-none focus:border-indigo-400"
               autoFocus
             />
-            <button onClick={saveEdit} className="p-0.5 text-indigo-500 hover:text-indigo-600"><Save className="w-3 h-3" /></button>
+            <button onClick={saveEdit} className="p-0.5 text-indigo-500 hover:text-indigo-600 cursor-pointer"><Save className="w-3 h-3" /></button>
           </div>
         ) : (
           <span className={`text-xs font-medium ${item.completado ? 'text-zinc-400 dark:text-zinc-500 line-through' : 'text-zinc-700 dark:text-zinc-300'}`}>
@@ -259,11 +260,11 @@ const StageItemRow: React.FC<{
                 autoFocus
                 placeholder="$"
               />
-              <button onClick={saveEdit} className="p-0.5 text-indigo-500"><Save className="w-3 h-3" /></button>
+              <button onClick={saveEdit} className="p-0.5 text-indigo-500 cursor-pointer"><Save className="w-3 h-3" /></button>
             </div>
           ) : (
-            <button onClick={() => startEdit('costo')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-colors" title="Agregar costo">
-              <DollarSign className="w-3 h-3" />
+            <button onClick={() => startEdit('costo')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer" title="Agregar costo">
+              <DollarSign className="w-4 h-4" />
             </button>
           )}
           {editing === 'notas' ? (
@@ -277,15 +278,15 @@ const StageItemRow: React.FC<{
                 autoFocus
                 placeholder="Nota..."
               />
-              <button onClick={saveEdit} className="p-0.5 text-indigo-500"><Save className="w-3 h-3" /></button>
+              <button onClick={saveEdit} className="p-0.5 text-indigo-500 cursor-pointer"><Save className="w-3 h-3" /></button>
             </div>
           ) : (
-            <button onClick={() => startEdit('notas')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-colors" title="Agregar nota">
-              <MessageSquare className="w-3 h-3" />
+            <button onClick={() => startEdit('notas')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer" title="Agregar nota">
+              <MessageSquare className="w-4 h-4" />
             </button>
           )}
-          <button onClick={() => startEdit('desc')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-colors" title="Editar descripción">
-            <Edit3 className="w-3 h-3" />
+          <button onClick={() => startEdit('desc')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer" title="Editar descripción">
+            <Pencil className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -376,10 +377,10 @@ const StageSection: React.FC<{
                       className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800"
                       autoFocus
                     />
-                    <button onClick={() => setEditingDeadline(false)} className="p-0.5 text-zinc-400"><X className="w-3 h-3" /></button>
+                    <button onClick={() => setEditingDeadline(false)} className="p-0.5 text-zinc-400 cursor-pointer"><X className="w-3 h-3" /></button>
                   </div>
                 ) : (
-                  <button onClick={() => setEditingDeadline(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors">
+                  <button onClick={() => setEditingDeadline(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
                     <Calendar className="w-3 h-3" />
                     {stage.deadline ? formatDate(stage.deadline) : 'Agregar fecha límite'}
                   </button>
@@ -400,10 +401,10 @@ const StageSection: React.FC<{
                       autoFocus
                       placeholder="Nombre"
                     />
-                    <button onClick={() => setEditingEjecutor(false)} className="p-0.5 text-zinc-400"><X className="w-3 h-3" /></button>
+                    <button onClick={() => setEditingEjecutor(false)} className="p-0.5 text-zinc-400 cursor-pointer"><X className="w-3 h-3" /></button>
                   </div>
                 ) : (
-                  <button onClick={() => setEditingEjecutor(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors">
+                  <button onClick={() => setEditingEjecutor(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
                     <span>👤</span>
                     {stage.ejecutor || 'Asignar'}
                   </button>
@@ -436,9 +437,8 @@ const StageSection: React.FC<{
                     };
                     onUpdateItem(stage.id, newItem.id, newItem);
                   }}
-                  className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors px-2 py-1 mt-1"
+                  className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors px-2 py-1 mt-1 cursor-pointer"
                 >
-                  <Plus className="w-3 h-3" />
                   Agregar item
                 </button>
               )}
@@ -457,7 +457,7 @@ const ActivityLog: React.FC<{ log: LaunchLogEntry[] }> = ({ log }) => {
     <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
       <button
         onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center justify-between px-3 py-2 bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100 dark:hover:bg-zinc-800/40 transition-colors"
+        className="w-full flex items-center justify-between px-3 py-2 bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer"
       >
         <div className="flex items-center gap-2">
           <FileText className="w-3.5 h-3.5 text-zinc-400" />
@@ -669,17 +669,19 @@ export default function ProductLaunchPanel({ refreshTrigger, onRefreshDone }: Pr
         </div>
 
         <div className="flex flex-wrap gap-2 w-full md:w-auto">
-          <select
+          <CustomSelect
             value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value as LaunchStatus | '')}
-            className="px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs cursor-pointer focus:outline-none flex-1 md:flex-none"
-          >
-            <option value="">Todos los estados</option>
-            <option value="en_desarrollo">🟡 En Desarrollo</option>
-            <option value="pausado">🔵 Pausado</option>
-            <option value="lanzado">🚀 Lanzado</option>
-            <option value="cancelado">❌ Cancelado</option>
-          </select>
+            onChange={(v) => setStatusFilter(v as LaunchStatus | '')}
+            placeholder="Todos los estados"
+            options={[
+              { value: '', label: 'Todos los estados' },
+              { value: 'en_desarrollo', label: '🟡 En Desarrollo' },
+              { value: 'pausado', label: '🔵 Pausado' },
+              { value: 'lanzado', label: '🚀 Lanzado' },
+              { value: 'cancelado', label: '❌ Cancelado' }
+            ]}
+            className="flex-1 md:flex-none md:min-w-[180px]"
+          />
         </div>
       </div>
 
@@ -740,7 +742,7 @@ export default function ProductLaunchPanel({ refreshTrigger, onRefreshDone }: Pr
                     exit={{ height: 0, opacity: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="bg-white dark:bg-zinc-900 border-x border-b border-zinc-200 dark:border-zinc-800/80 rounded-b-2xl p-4 md:p-5 space-y-4 shadow-sm">
+                    <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-4 md:p-5 space-y-4 shadow-sm mt-2">
                       {/* Meta info */}
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[10px]">
                         <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
