@@ -7,7 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronRight,
-  CheckCircle,
+  Check,
   Circle,
   Clock,
   DollarSign,
@@ -233,9 +233,11 @@ const StageItemRow: React.FC<{
         title={blocked ? 'Completa la etapa anterior primero' : (item.completado ? 'Marcar como pendiente' : 'Marcar como completado')}
       >
         {item.completado ? (
-          <CheckCircle className="w-4 h-4 text-emerald-500" />
+          <div className="w-5 h-5 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#00c896' }}>
+            <Check className="w-3 h-3 text-white stroke-[3]" />
+          </div>
         ) : (
-          <Circle className="w-4 h-4 text-zinc-300 dark:text-zinc-600" />
+          <Circle className="w-5 h-5 text-zinc-300 dark:text-zinc-600" />
         )}
       </button>
 
@@ -348,7 +350,11 @@ const StageSection: React.FC<{
         onClick={() => setExpanded(!expanded)}
       >
         <div className="flex items-center gap-2 min-w-0">
-          {blocked ? <Lock className="w-3.5 h-3.5 text-zinc-400" /> : stage.completado ? <CheckCircle className="w-3.5 h-3.5 text-emerald-500" /> : <Circle className="w-3.5 h-3.5 text-amber-400" />}
+          {blocked ? <Lock className="w-3.5 h-3.5 text-zinc-400" /> : stage.completado ? (
+  <div className="w-4 h-4 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#00c896' }}>
+    <Check className="w-2.5 h-2.5 text-white stroke-[3]" />
+  </div>
+) : <Circle className="w-3.5 h-3.5 text-amber-400" />}
           <span className={`text-xs font-bold ${stage.completado ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-700 dark:text-zinc-300'}`}>
             {stage.nombre}
           </span>
