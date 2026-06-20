@@ -41,10 +41,11 @@ import {
   Store,
   ListTodo,
   ExternalLink,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Rocket
 } from 'lucide-react';
 
-import { Analisis, CalcParams, PaisTienda, KeywordSeguimiento, TiendaSeguimiento } from './types';
+import { Analisis, CalcParams, PaisTienda, KeywordSeguimiento, TiendaSeguimiento, LAUNCH_STAGES } from './types';
 import {
   guardarAnalisis,
   obtenerTodos,
@@ -73,8 +74,14 @@ import {
   getSeguimientoTiendas,
   saveSeguimientoTiendas,
   getSeguimientoKeywords,
-  saveSeguimientoKeywords
+  saveSeguimientoKeywords,
+  getLaunches,
+  saveLaunch,
+  getLaunchByAnalysisId,
+  getNextLaunchId
 } from './db';
+
+import ProductLaunchPanel from './components/ProductLaunch';
 
 import {
   evaluateProduct,
@@ -91,7 +98,7 @@ import {
 
 export default function App() {
   // Navigation tabs
-  const [activeTab, setActiveTab] = useState<'analisis' | 'calculadora' | 'productos'>('analisis');
+  const [activeTab, setActiveTab] = useState<'analisis' | 'calculadora' | 'productos' | 'seguimiento' | 'launch'>('analisis');
 
   // Application theme
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
@@ -132,6 +139,12 @@ export default function App() {
 
   // active editing identifier
   const [editingId, setEditingId] = useState<number | null>(null);
+
+  // Product launch (desarrollo)
+  const [refreshLaunchesTrigger, setRefreshLaunchesTrigger] = useState<number>(0);
+  const [showStartLaunch, setShowStartLaunch] = useState<Analisis | null>(null);
+  const [startLaunchStock, setStartLaunchStock] = useState(false);
+  const [startLaunchProveedor, setStartLaunchProveedor] = useState(false);
 
   // Raw interactive form inputs
   const [formState, setFormState] = useState<Partial<Analisis>>({
@@ -582,6 +595,62 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
         }
       }
     });
+  };
+
+  const handleStartLaunch = async () => {
+    if (!showStartLaunch) return;
+    try {
+      const existingLaunch = await getLaunchByAnalysisId(showStartLaunch.id || 0);
+      if (existingLaunch) {
+        showToastMsg('Este producto ya está en desarrollo', 'error');
+        setShowStartLaunch(null);
+        return;
+      }
+
+      const newId = await getNextLaunchId();
+      const now = new Date().toISOString();
+      const launch = {
+        id: newId,
+        producto: showStartLaunch.producto,
+        analysisId: showStartLaunch.id || 0,
+        tienda: showStartLaunch.tienda || '',
+        adAccount: showStartLaunch.campanasCP || '',
+        ejecutor: showStartLaunch.quienDesarrolla || '',
+        fechaInicio: now,
+        estado: 'en_desarrollo' as const,
+        stages: LAUNCH_STAGES.map(stageDef => ({
+          id: `stage-${stageDef.type}`,
+          type: stageDef.type,
+          nombre: stageDef.nombre,
+          orden: stageDef.orden,
+          items: stageDef.defaultItems.map((item, i) => ({
+            id: `item-${stageDef.type}-${i}`,
+            descripcion: item,
+            completado: false
+          })),
+          completado: false,
+          ejecutor: stageDef.orden === 0 ? (showStartLaunch.quienDesarrolla || '') : undefined
+        })),
+        costoTotal: 0,
+        stockVerificado: startLaunchStock,
+        proveedorConfirmado: startLaunchProveedor,
+        log: [{
+          fecha: now,
+          accion: 'Producto enviado a desarrollo',
+          detalle: `Desde análisis "${showStartLaunch.producto}"`
+        }]
+      };
+
+      await saveLaunch(launch);
+      showToastMsg(`"${showStartLaunch.producto}" enviado a desarrollo 🚀`);
+      setShowStartLaunch(null);
+      setStartLaunchStock(false);
+      setStartLaunchProveedor(false);
+      setRefreshLaunchesTrigger(prev => prev + 1);
+      setActiveTab('launch');
+    } catch (err: any) {
+      showToastMsg(err.message || 'Error al iniciar desarrollo', 'error');
+    }
   };
 
   const triggerSearchEdit = async (id: number) => {
@@ -1070,6 +1139,16 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
               }`}
             >
               Seguimiento de Tiendas
+            </button>
+            <button
+              onClick={() => setActiveTab('launch')}
+              className={`py-5 transition cursor-pointer relative flex items-center gap-1.5 ${
+                activeTab === 'launch'
+                  ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                  : 'hover:text-zinc-900 dark:hover:text-zinc-200'
+              }`}
+            >
+              🚀 Lanzamientos
             </button>
           </div>
         </div>
@@ -2542,6 +2621,17 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                                   <Edit className="w-3.5 h-3.5" />
                                   Editar
                                 </button>
+                                <button
+                                  onClick={() => {
+                                    setShowStartLaunch(product);
+                                    setStartLaunchStock(false);
+                                    setStartLaunchProveedor(false);
+                                  }}
+                                  className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-amber-600 dark:text-amber-400 font-bold transition flex items-center gap-1"
+                                  title="Enviar a desarrollo"
+                                >
+                                  <Rocket className="w-3.5 h-3.5" />
+                                </button>
                               </div>
                             </td>
                           </tr>
@@ -3003,6 +3093,12 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
           </div>
         )}
 
+        {activeTab === 'launch' && (
+          <ProductLaunchPanel
+            refreshTrigger={refreshLaunchesTrigger}
+          />
+        )}
+
       </main>
 
       {/* ── DETAIL DRAWER PANEL (SLIDE WINDOW) ── */}
@@ -3258,6 +3354,17 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                   <Edit className="w-4 h-4" />
                   Editar Análisis
                 </button>
+                <button
+                  onClick={() => {
+                    setShowStartLaunch(detailItem);
+                    setStartLaunchStock(false);
+                    setStartLaunchProveedor(false);
+                  }}
+                  className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs transition flex-1 flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/10 cursor-pointer"
+                >
+                  <Rocket className="w-4 h-4" />
+                  Iniciar Desarrollo
+                </button>
               </div>
             </motion.div>
           </>
@@ -3378,6 +3485,76 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                   className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold hover:bg-zinc-50 transition"
                 >
                   Cerrar
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* ── START LAUNCH DIALOG ── */}
+      <AnimatePresence>
+        {showStartLaunch && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.4 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowStartLaunch(null)}
+              className="fixed inset-0 z-50 bg-black backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="fixed inset-x-4 top-1/4 md:top-1/3 md:max-w-md mx-auto z-50 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-2xl space-y-4"
+            >
+              <div className="flex items-center gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-3">
+                <Rocket className="w-5 h-5 text-amber-500" />
+                <h4 className="font-extrabold text-sm uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                  Iniciar Desarrollo
+                </h4>
+              </div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Antes de pasar <span className="font-bold text-zinc-700 dark:text-zinc-300">{showStartLaunch.producto}</span> a desarrollo, confirmá:
+              </p>
+              <div className="space-y-3">
+                <label className="flex items-center gap-3 px-3 py-2.5 border border-zinc-200 dark:border-zinc-800 rounded-xl cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={startLaunchStock}
+                    onChange={e => setStartLaunchStock(e.target.checked)}
+                    className="w-4 h-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                  <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Stock/producto verificado — existencias reales confirmadas</span>
+                </label>
+                <label className="flex items-center gap-3 px-3 py-2.5 border border-zinc-200 dark:border-zinc-800 rounded-xl cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={startLaunchProveedor}
+                    onChange={e => setStartLaunchProveedor(e.target.checked)}
+                    className="w-4 h-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                  <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Proveedor confirmado — respondió y tiene disponibilidad</span>
+                </label>
+              </div>
+              <p className="text-[10px] text-zinc-400 italic">
+                Se crearán las etapas de desarrollo con los valores de tienda, ad account y ejecutor del análisis.
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  onClick={() => setShowStartLaunch(null)}
+                  className="px-4 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 transition cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleStartLaunch}
+                  disabled={!startLaunchStock || !startLaunchProveedor}
+                  className="px-4 py-2 text-xs font-bold text-white bg-amber-500 rounded-xl hover:bg-amber-600 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1.5"
+                >
+                  <Rocket className="w-3.5 h-3.5" />
+                  Iniciar Desarrollo
                 </button>
               </div>
             </motion.div>

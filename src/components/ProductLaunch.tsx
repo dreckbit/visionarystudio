@@ -1,0 +1,874 @@
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Rocket,
+  Search,
+  X,
+  ChevronDown,
+  ChevronUp,
+  ChevronRight,
+  CheckCircle,
+  Circle,
+  Clock,
+  DollarSign,
+  Edit3,
+  Lock,
+  Play,
+  Pause,
+  XCircle,
+  Flag,
+  Calendar,
+  FileText,
+  MessageSquare,
+  Plus,
+  Save,
+  Trash2,
+  AlertTriangle,
+  GripVertical,
+  Undo2
+} from 'lucide-react';
+import {
+  ProductLaunch,
+  LaunchStage,
+  LaunchStageItem,
+  LaunchStatus,
+  LaunchStageType,
+  LAUNCH_STAGES,
+  LaunchLogEntry
+} from '../types';
+import { getLaunches, saveLaunch, deleteLaunch, getNextLaunchId } from '../db';
+
+/* ═══════════════════════════════════════════════════════
+   HELPERS
+   ═══════════════════════════════════════════════════════ */
+
+function generateId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function todayStr(): string {
+  return new Date().toISOString().split('T')[0];
+}
+
+function nowISO(): string {
+  return new Date().toISOString();
+}
+
+function createDefaultStages(ejecutor: string): LaunchStage[] {
+  return LAUNCH_STAGES.map(stageDef => ({
+    id: `stage-${stageDef.type}`,
+    type: stageDef.type,
+    nombre: stageDef.nombre,
+    orden: stageDef.orden,
+    items: stageDef.defaultItems.map((item, i) => ({
+      id: `item-${stageDef.type}-${i}`,
+      descripcion: item,
+      completado: false
+    })),
+    completado: false,
+    ejecutor: stageDef.orden === 0 ? ejecutor : undefined
+  }));
+}
+
+function calcStageProgress(stage: LaunchStage): number {
+  if (stage.items.length === 0) return 0;
+  const done = stage.items.filter(i => i.completado).length;
+  return Math.round((done / stage.items.length) * 100);
+}
+
+function calcTotalProgress(stages: LaunchStage[]): number {
+  const total = stages.reduce((acc, s) => acc + s.items.length, 0);
+  if (total === 0) return 0;
+  const done = stages.reduce((acc, s) => acc + s.items.filter(i => i.completado).length, 0);
+  return Math.round((done / total) * 100);
+}
+
+function calcTotalCost(stages: LaunchStage[]): number {
+  return stages.reduce((sum, s) =>
+    sum + s.items.reduce((itemSum, i) => itemSum + (i.costo || 0), 0), 0);
+}
+
+function isStageBlocked(stages: LaunchStage[], stage: LaunchStage): boolean {
+  if (stage.orden === 0) return false;
+  return stages.some(s => s.orden < stage.orden && !s.completado);
+}
+
+function addLogEntry(launch: ProductLaunch, accion: string, detalle?: string): ProductLaunch {
+  return {
+    ...launch,
+    log: [
+      ...launch.log,
+      { fecha: nowISO(), accion, detalle }
+    ]
+  };
+}
+
+function formatDate(dateStr: string): string {
+  if (!dateStr) return '—';
+  try {
+    return new Date(dateStr).toLocaleDateString('es-ES', {
+      day: '2-digit', month: '2-digit', year: '2-digit'
+    });
+  } catch {
+    return dateStr;
+  }
+}
+
+function formatCurrency(amount: number): string {
+  return `$${amount.toLocaleString('es-CO')}`;
+}
+
+const STATUS_CONFIG: Record<LaunchStatus, { label: string; bg: string; text: string; dot: string }> = {
+  en_desarrollo: {
+    label: 'En Desarrollo',
+    bg: 'bg-amber-50 dark:bg-amber-950/25',
+    text: 'text-amber-700 dark:text-amber-400',
+    dot: 'bg-amber-500'
+  },
+  pausado: {
+    label: 'Pausado',
+    bg: 'bg-blue-50 dark:bg-blue-950/25',
+    text: 'text-blue-700 dark:text-blue-400',
+    dot: 'bg-blue-500'
+  },
+  lanzado: {
+    label: '🚀 Lanzado',
+    bg: 'bg-emerald-50 dark:bg-emerald-950/25',
+    text: 'text-emerald-700 dark:text-emerald-400',
+    dot: 'bg-emerald-500'
+  },
+  cancelado: {
+    label: 'Cancelado',
+    bg: 'bg-rose-50 dark:bg-rose-950/25',
+    text: 'text-rose-700 dark:text-rose-400',
+    dot: 'bg-rose-500'
+  }
+};
+
+/* ═══════════════════════════════════════════════════════
+   SUB-COMPONENTS
+   ═══════════════════════════════════════════════════════ */
+
+const ProgressBar: React.FC<{ progress: number }> = ({ progress }) => {
+  const color = progress < 25 ? 'bg-rose-500' : progress < 50 ? 'bg-amber-500' : progress < 75 ? 'bg-blue-500' : 'bg-emerald-500';
+  return (
+    <div className="w-full h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-full overflow-hidden">
+      <div className={`h-full rounded-full transition-all duration-500 ${color}`} style={{ width: `${Math.min(100, progress)}%` }} />
+    </div>
+  );
+};
+
+const StageItemRow: React.FC<{
+  item: LaunchStageItem;
+  stageId: string;
+  launch: ProductLaunch;
+  onToggle: (stageId: string, itemId: string) => void;
+  onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
+  blocked: boolean;
+}> = ({
+  item,
+  stageId,
+  launch,
+  onToggle,
+  onUpdateItem,
+  blocked
+}) => {
+  const [editing, setEditing] = useState<'desc' | 'costo' | 'notas' | null>(null);
+  const [editValue, setEditValue] = useState('');
+
+  const startEdit = (field: 'desc' | 'costo' | 'notas') => {
+    setEditing(field);
+    setEditValue(
+      field === 'desc' ? item.descripcion :
+      field === 'costo' ? (item.costo?.toString() || '') :
+      (item.notas || '')
+    );
+  };
+
+  const saveEdit = () => {
+    if (!editing) return;
+    const updates: Partial<LaunchStageItem> = {};
+    if (editing === 'desc' && editValue.trim()) updates.descripcion = editValue.trim();
+    if (editing === 'costo') updates.costo = Number(editValue) || 0;
+    if (editing === 'notas') updates.notas = editValue;
+    onUpdateItem(stageId, item.id, updates);
+    setEditing(null);
+  };
+
+  return (
+    <div className={`flex items-start gap-2 py-1.5 px-2 rounded-lg transition-colors ${item.completado ? 'bg-zinc-50/50 dark:bg-zinc-800/20' : ''} ${blocked ? 'opacity-60' : ''}`}>
+      {/* Checkbox */}
+      <button
+        onClick={() => !blocked && onToggle(stageId, item.id)}
+        disabled={blocked}
+        className="mt-0.5 shrink-0 cursor-pointer disabled:cursor-not-allowed"
+        title={blocked ? 'Completa la etapa anterior primero' : (item.completado ? 'Marcar como pendiente' : 'Marcar como completado')}
+      >
+        {item.completado ? (
+          <CheckCircle className="w-4 h-4 text-emerald-500" />
+        ) : (
+          <Circle className="w-4 h-4 text-zinc-300 dark:text-zinc-600" />
+        )}
+      </button>
+
+      {/* Content */}
+      <div className="flex-1 min-w-0">
+        {editing === 'desc' ? (
+          <div className="flex gap-1">
+            <input
+              type="text"
+              value={editValue}
+              onChange={e => setEditValue(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditing(null); }}
+              className="flex-1 text-xs px-1.5 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 focus:outline-none focus:border-indigo-400"
+              autoFocus
+            />
+            <button onClick={saveEdit} className="p-0.5 text-indigo-500 hover:text-indigo-600"><Save className="w-3 h-3" /></button>
+          </div>
+        ) : (
+          <span className={`text-xs font-medium ${item.completado ? 'text-zinc-400 dark:text-zinc-500 line-through' : 'text-zinc-700 dark:text-zinc-300'}`}>
+            {item.descripcion}
+          </span>
+        )}
+
+        {/* Meta row: costo + notas + fechas */}
+        <div className="flex items-center gap-2 mt-0.5">
+          {item.costo ? (
+            <span className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500">💰 {formatCurrency(item.costo)}</span>
+          ) : null}
+          {item.notas ? (
+            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 italic truncate max-w-[150px]">{item.notas}</span>
+          ) : null}
+          {item.fechaCompletado ? (
+            <span className="text-[10px] text-zinc-400">✅ {formatDate(item.fechaCompletado)}</span>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Actions (only when not blocked) */}
+      {!blocked && (
+        <div className="flex items-center gap-0.5 shrink-0">
+          {editing === 'costo' ? (
+            <div className="flex gap-0.5 items-center">
+              <input
+                type="number"
+                value={editValue}
+                onChange={e => setEditValue(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditing(null); }}
+                className="w-16 text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 focus:outline-none focus:border-indigo-400"
+                autoFocus
+                placeholder="$"
+              />
+              <button onClick={saveEdit} className="p-0.5 text-indigo-500"><Save className="w-3 h-3" /></button>
+            </div>
+          ) : (
+            <button onClick={() => startEdit('costo')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-colors" title="Agregar costo">
+              <DollarSign className="w-3 h-3" />
+            </button>
+          )}
+          {editing === 'notas' ? (
+            <div className="flex gap-0.5 items-center">
+              <input
+                type="text"
+                value={editValue}
+                onChange={e => setEditValue(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditing(null); }}
+                className="w-24 text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 focus:outline-none focus:border-indigo-400"
+                autoFocus
+                placeholder="Nota..."
+              />
+              <button onClick={saveEdit} className="p-0.5 text-indigo-500"><Save className="w-3 h-3" /></button>
+            </div>
+          ) : (
+            <button onClick={() => startEdit('notas')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-colors" title="Agregar nota">
+              <MessageSquare className="w-3 h-3" />
+            </button>
+          )}
+          <button onClick={() => startEdit('desc')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-colors" title="Editar descripción">
+            <Edit3 className="w-3 h-3" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const StageSection: React.FC<{
+  stage: LaunchStage;
+  launch: ProductLaunch;
+  onToggleItem: (stageId: string, itemId: string) => void;
+  onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
+  onUpdateStage: (stageId: string, updates: Partial<LaunchStage>) => void;
+}> = ({
+  stage,
+  launch,
+  onToggleItem,
+  onUpdateItem,
+  onUpdateStage
+}) => {
+  const [expanded, setExpanded] = useState(true);
+  const blocked = isStageBlocked(launch.stages, stage);
+  const progress = calcStageProgress(stage);
+  const [editingDeadline, setEditingDeadline] = useState(false);
+  const [editingEjecutor, setEditingEjecutor] = useState(false);
+
+  return (
+    <div className={`border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden transition-all ${blocked ? 'opacity-70' : ''} ${stage.completado ? 'border-emerald-200 dark:border-emerald-900' : ''}`}>
+      {/* Stage header */}
+      <div
+        className={`flex items-center justify-between px-3 py-2 cursor-pointer transition-colors ${stage.completado ? 'bg-emerald-50/50 dark:bg-emerald-950/10' : 'bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100 dark:hover:bg-zinc-800/40'}`}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          {blocked ? <Lock className="w-3.5 h-3.5 text-zinc-400" /> : stage.completado ? <CheckCircle className="w-3.5 h-3.5 text-emerald-500" /> : <Circle className="w-3.5 h-3.5 text-amber-400" />}
+          <span className={`text-xs font-bold ${stage.completado ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-700 dark:text-zinc-300'}`}>
+            {stage.nombre}
+          </span>
+          <span className="text-[10px] font-bold text-zinc-400">{progress}%</span>
+        </div>
+        <div className="flex items-center gap-2">
+          {stage.deadline && (
+            <span className="text-[10px] text-zinc-400 flex items-center gap-1">
+              <Calendar className="w-3 h-3" />
+              {formatDate(stage.deadline)}
+            </span>
+          )}
+          {expanded ? <ChevronUp className="w-3.5 h-3.5 text-zinc-400" /> : <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />}
+        </div>
+      </div>
+
+      {/* Progress bar */}
+      <div className="px-3 pb-1">
+        <ProgressBar progress={progress} />
+      </div>
+
+      {/* Expanded content */}
+      <AnimatePresence>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-hidden"
+          >
+            <div className="px-3 pb-2 space-y-0.5">
+              {/* Blocked notice */}
+              {blocked && (
+                <div className="flex items-center gap-1.5 px-2 py-1.5 mb-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-lg">
+                  <Lock className="w-3 h-3 text-zinc-400" />
+                  <span className="text-[10px] text-zinc-500 italic">Completa la etapa anterior para desbloquear</span>
+                </div>
+              )}
+
+              {/* Stage metadata */}
+              <div className="flex items-center gap-2 px-2 pb-1">
+                {/* Deadline */}
+                {editingDeadline ? (
+                  <div className="flex gap-1 items-center">
+                    <Calendar className="w-3 h-3 text-zinc-400" />
+                    <input
+                      type="date"
+                      value={stage.deadline || ''}
+                      onChange={e => {
+                        onUpdateStage(stage.id, { deadline: e.target.value });
+                        setEditingDeadline(false);
+                      }}
+                      className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800"
+                      autoFocus
+                    />
+                    <button onClick={() => setEditingDeadline(false)} className="p-0.5 text-zinc-400"><X className="w-3 h-3" /></button>
+                  </div>
+                ) : (
+                  <button onClick={() => setEditingDeadline(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors">
+                    <Calendar className="w-3 h-3" />
+                    {stage.deadline ? formatDate(stage.deadline) : 'Agregar fecha límite'}
+                  </button>
+                )}
+
+                {/* Ejecutor */}
+                {editingEjecutor ? (
+                  <div className="flex gap-1 items-center">
+                    <span className="text-[10px] text-zinc-400">👤</span>
+                    <input
+                      type="text"
+                      value={stage.ejecutor || ''}
+                      onChange={e => {
+                        onUpdateStage(stage.id, { ejecutor: e.target.value });
+                      }}
+                      onKeyDown={e => { if (e.key === 'Enter') setEditingEjecutor(false); if (e.key === 'Escape') setEditingEjecutor(false); }}
+                      className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 w-24"
+                      autoFocus
+                      placeholder="Nombre"
+                    />
+                    <button onClick={() => setEditingEjecutor(false)} className="p-0.5 text-zinc-400"><X className="w-3 h-3" /></button>
+                  </div>
+                ) : (
+                  <button onClick={() => setEditingEjecutor(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors">
+                    <span>👤</span>
+                    {stage.ejecutor || 'Asignar'}
+                  </button>
+                )}
+              </div>
+
+              {/* Items */}
+              <div className="space-y-0.5">
+                {stage.items.map(item => (
+                  <StageItemRow
+                    key={item.id}
+                    item={item}
+                    stageId={stage.id}
+                    launch={launch}
+                    onToggle={onToggleItem}
+                    onUpdateItem={onUpdateItem}
+                    blocked={blocked}
+                  />
+                ))}
+              </div>
+
+              {/* Add item button */}
+              {!blocked && (
+                <button
+                  onClick={() => {
+                    const newItem: LaunchStageItem = {
+                      id: generateId(),
+                      descripcion: '',
+                      completado: false
+                    };
+                    onUpdateItem(stage.id, newItem.id, newItem);
+                  }}
+                  className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors px-2 py-1 mt-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  Agregar item
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
+const ActivityLog: React.FC<{ log: LaunchLogEntry[] }> = ({ log }) => {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+      <button
+        onClick={() => setExpanded(!expanded)}
+        className="w-full flex items-center justify-between px-3 py-2 bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100 dark:hover:bg-zinc-800/40 transition-colors"
+      >
+        <div className="flex items-center gap-2">
+          <FileText className="w-3.5 h-3.5 text-zinc-400" />
+          <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Historial de Actividad</span>
+          <span className="text-[10px] font-bold text-zinc-400 bg-zinc-200 dark:bg-zinc-700 px-1.5 py-0.5 rounded-full">{log.length}</span>
+        </div>
+        {expanded ? <ChevronUp className="w-3.5 h-3.5 text-zinc-400" /> : <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />}
+      </button>
+      <AnimatePresence>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-hidden"
+          >
+            <div className="px-3 pb-2 max-h-48 overflow-y-auto space-y-1">
+              {log.length === 0 ? (
+                <p className="text-[10px] text-zinc-400 italic py-2 text-center">Sin actividad registrada</p>
+              ) : (
+                [...log].reverse().map((entry, i) => (
+                  <div key={i} className="flex items-start gap-2 py-1 border-b border-zinc-100 dark:border-zinc-800 last:border-0">
+                    <span className="text-[10px] text-zinc-400 shrink-0 w-14">{formatDate(entry.fecha)}</span>
+                    <span className="text-[10px] font-medium text-zinc-600 dark:text-zinc-400 shrink-0">{entry.accion}</span>
+                    {entry.detalle && <span className="text-[10px] text-zinc-400 italic">{entry.detalle}</span>}
+                  </div>
+                ))
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
+/* ═══════════════════════════════════════════════════════
+   MAIN COMPONENT
+   ═══════════════════════════════════════════════════════ */
+
+interface ProductLaunchPanelProps {
+  refreshTrigger: number;
+  onRefreshDone?: () => void;
+}
+
+export default function ProductLaunchPanel({ refreshTrigger, onRefreshDone }: ProductLaunchPanelProps) {
+  const [launches, setLaunches] = useState<ProductLaunch[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<LaunchStatus | ''>('');
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
+
+  // Load launches
+  const loadLaunches = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await getLaunches();
+      setLaunches(data);
+    } catch (err) {
+      console.error('Error loading launches:', err);
+    } finally {
+      setLoading(false);
+      onRefreshDone?.();
+    }
+  }, [onRefreshDone]);
+
+  useEffect(() => {
+    loadLaunches();
+  }, [loadLaunches, refreshTrigger]);
+
+  // Filter launches
+  const filteredLaunches = useMemo(() => {
+    return launches.filter(l => {
+      const matchSearch = l.producto.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchStatus = statusFilter ? l.estado === statusFilter : true;
+      return matchSearch && matchStatus;
+    });
+  }, [launches, searchTerm, statusFilter]);
+
+  // Toggle item completion
+  const handleToggleItem = useCallback(async (stageId: string, itemId: string) => {
+    const launch = launches.find(l => l.id === expandedId);
+    if (!launch) return;
+
+    const updatedStages = launch.stages.map(stage => {
+      if (stage.id !== stageId) return stage;
+      const updatedItems = stage.items.map(item => {
+        if (item.id !== itemId) return item;
+        const nowCompleting = !item.completado;
+        return {
+          ...item,
+          completado: nowCompleting,
+          fechaCompletado: nowCompleting ? nowISO() : undefined
+        };
+      });
+      const allDone = updatedItems.every(i => i.completado);
+      return { ...stage, items: updatedItems, completado: allDone };
+    });
+
+    let updated = { ...launch, stages: updatedStages, costoTotal: calcTotalCost(updatedStages) };
+
+    // Log the action
+    const item = launch.stages.find(s => s.id === stageId)?.items.find(i => i.id === itemId);
+    const wasCompleted = launch.stages.find(s => s.id === stageId)?.items.find(i => i.id === itemId)?.completado;
+    if (item) {
+      updated = addLogEntry(updated, wasCompleted ? 'Item desmarcado' : 'Item completado', `${item.descripcion}`);
+    }
+
+    // If stage just got completed, log it
+    const stageJustCompleted = !launch.stages.find(s => s.id === stageId)?.completado && updatedStages.find(s => s.id === stageId)?.completado;
+    if (stageJustCompleted) {
+      const stageName = launch.stages.find(s => s.id === stageId)?.nombre || '';
+      updated = addLogEntry(updated, 'Etapa completada', stageName);
+    }
+
+    // If all stages completed, auto-launch
+    if (updatedStages.every(s => s.completado)) {
+      updated = { ...updated, estado: 'lanzado' };
+      updated = addLogEntry(updated, '🚀 Producto lanzado automáticamente', 'Todas las etapas completadas');
+    }
+
+    await saveLaunch(updated);
+    setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+  }, [launches, expandedId]);
+
+  // Update item (edit desc, costo, notas)
+  const handleUpdateItem = useCallback(async (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => {
+    const launch = launches.find(l => l.id === expandedId);
+    if (!launch) return;
+
+    const updatedStages = launch.stages.map(stage => {
+      if (stage.id !== stageId) return stage;
+      const updatedItems = stage.items.map(item => {
+        if (item.id !== itemId) return item;
+
+        // Handling new item creation (empty desc → set desc)
+        if (updates.descripcion !== undefined && item.descripcion === '' && updates.descripcion === '') {
+          return item;
+        }
+
+        return { ...item, ...updates };
+      });
+      return { ...stage, items: updatedItems };
+    });
+
+    const updated = { ...launch, stages: updatedStages, costoTotal: calcTotalCost(updatedStages) };
+    await saveLaunch(updated);
+    setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+  }, [launches, expandedId]);
+
+  // Update stage (deadline, ejecutor)
+  const handleUpdateStage = useCallback(async (stageId: string, updates: Partial<LaunchStage>) => {
+    const launch = launches.find(l => l.id === expandedId);
+    if (!launch) return;
+
+    const updatedStages = launch.stages.map(stage => {
+      if (stage.id !== stageId) return stage;
+      return { ...stage, ...updates };
+    });
+
+    const updated = { ...launch, stages: updatedStages };
+    await saveLaunch(updated);
+    setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+  }, [launches, expandedId]);
+
+  // Change launch status
+  const handleChangeStatus = useCallback(async (newStatus: LaunchStatus) => {
+    const launch = launches.find(l => l.id === expandedId);
+    if (!launch) return;
+
+    const statusLabels: Record<LaunchStatus, string> = {
+      en_desarrollo: 'Reanudado',
+      pausado: 'Pausado',
+      lanzado: '🚀 Lanzado',
+      cancelado: 'Cancelado'
+    };
+
+    let updated = { ...launch, estado: newStatus };
+    updated = addLogEntry(updated, `Estado cambiado: ${statusLabels[newStatus]}`);
+    await saveLaunch(updated);
+    setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+  }, [launches, expandedId]);
+
+  // Delete launch
+  const handleDeleteLaunch = useCallback(async (id: number) => {
+    await deleteLaunch(id);
+    setLaunches(prev => prev.filter(l => l.id !== id));
+    if (expandedId === id) setExpandedId(null);
+    setShowDeleteConfirm(null);
+  }, [expandedId]);
+
+  // Expanded launch
+  const expandedLaunch = useMemo(() => launches.find(l => l.id === expandedId), [launches, expandedId]);
+
+  return (
+    <div className="space-y-6">
+      {/* Filters */}
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-4 md:p-6 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="relative w-full md:w-80">
+          <input
+            type="text"
+            placeholder="Buscar producto en desarrollo..."
+            value={searchTerm}
+            onChange={e => setSearchTerm(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs focus:outline-none transition-all"
+          />
+          <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+        </div>
+
+        <div className="flex flex-wrap gap-2 w-full md:w-auto">
+          <select
+            value={statusFilter}
+            onChange={e => setStatusFilter(e.target.value as LaunchStatus | '')}
+            className="px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs cursor-pointer focus:outline-none flex-1 md:flex-none"
+          >
+            <option value="">Todos los estados</option>
+            <option value="en_desarrollo">🟡 En Desarrollo</option>
+            <option value="pausado">🔵 Pausado</option>
+            <option value="lanzado">🚀 Lanzado</option>
+            <option value="cancelado">❌ Cancelado</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Content */}
+      {loading ? (
+        <div className="flex items-center justify-center py-12">
+          <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+        </div>
+      ) : filteredLaunches.length === 0 ? (
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-12 shadow-sm text-center">
+          <Rocket className="w-12 h-12 mx-auto text-zinc-300 dark:text-zinc-700 mb-3" />
+          <p className="text-sm font-bold text-zinc-500 dark:text-zinc-400">
+            {launches.length === 0
+              ? 'No hay productos en desarrollo. Ve al Historial y selecciona "Iniciar Desarrollo" en un producto analizado.'
+              : 'No se encontraron productos con los filtros actuales.'}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredLaunches.map(launch => (
+            <div key={launch.id}>
+              {/* Card */}
+              <div
+                className={`bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden transition-all hover:shadow-md cursor-pointer ${expandedId === launch.id ? 'ring-2 ring-indigo-400 dark:ring-indigo-600' : ''}`}
+                onClick={() => setExpandedId(expandedId === launch.id ? null : launch.id)}
+              >
+                {/* Card header */}
+                <div className="p-4 md:p-5">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className={`w-2 h-2 rounded-full ${STATUS_CONFIG[launch.estado].dot}`} />
+                        <h3 className="font-bold text-sm text-zinc-800 dark:text-zinc-200 truncate">{launch.producto}</h3>
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${STATUS_CONFIG[launch.estado].bg} ${STATUS_CONFIG[launch.estado].text}`}>
+                          {STATUS_CONFIG[launch.estado].label}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 mt-1.5 text-[10px] text-zinc-400">
+                        <span>🎯 Progreso: {calcTotalProgress(launch.stages)}%</span>
+                        <span>💰 {formatCurrency(calcTotalCost(launch.stages))}</span>
+                        <span>📅 Inicio: {formatDate(launch.fechaInicio)}</span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-lg font-black text-zinc-700 dark:text-zinc-300">{calcTotalProgress(launch.stages)}%</div>
+                      <ProgressBar progress={calcTotalProgress(launch.stages)} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Expanded detail */}
+              <AnimatePresence>
+                {expandedId === launch.id && expandedLaunch && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="bg-white dark:bg-zinc-900 border-x border-b border-zinc-200 dark:border-zinc-800/80 rounded-b-2xl p-4 md:p-5 space-y-4 shadow-sm">
+                      {/* Meta info */}
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[10px]">
+                        <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
+                          <span className="text-zinc-400 block">Tienda</span>
+                          <span className="font-bold text-zinc-700 dark:text-zinc-300">{expandedLaunch.tienda || '—'}</span>
+                        </div>
+                        <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
+                          <span className="text-zinc-400 block">Ad Account</span>
+                          <span className="font-bold text-zinc-700 dark:text-zinc-300">{expandedLaunch.adAccount || '—'}</span>
+                        </div>
+                        <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
+                          <span className="text-zinc-400 block">Ejecutor</span>
+                          <span className="font-bold text-zinc-700 dark:text-zinc-300">{expandedLaunch.ejecutor || '—'}</span>
+                        </div>
+                        <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
+                          <span className="text-zinc-400 block">Costo Total</span>
+                          <span className="font-bold text-indigo-600 dark:text-indigo-400">{formatCurrency(calcTotalCost(expandedLaunch.stages))}</span>
+                        </div>
+                      </div>
+
+                      {/* Overall progress */}
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 shrink-0">Progreso general</span>
+                        <div className="flex-1">
+                          <ProgressBar progress={calcTotalProgress(expandedLaunch.stages)} />
+                        </div>
+                        <span className="text-xs font-black text-zinc-700 dark:text-zinc-300">{calcTotalProgress(expandedLaunch.stages)}%</span>
+                      </div>
+
+                      {/* Stages */}
+                      <div className="space-y-2">
+                        {[...expandedLaunch.stages]
+                          .sort((a, b) => a.orden - b.orden)
+                          .map(stage => (
+                            <StageSection
+                              key={stage.id}
+                              stage={stage}
+                              launch={expandedLaunch}
+                              onToggleItem={handleToggleItem}
+                              onUpdateItem={handleUpdateItem}
+                              onUpdateStage={handleUpdateStage}
+                            />
+                          ))
+                        }
+                      </div>
+
+                      {/* Activity log */}
+                      <ActivityLog log={expandedLaunch.log} />
+
+                      {/* Actions */}
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                        {expandedLaunch.estado === 'en_desarrollo' && (
+                          <button onClick={() => handleChangeStatus('pausado')} className="px-3 py-1.5 text-[10px] font-bold bg-blue-50 dark:bg-blue-950/25 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/40 transition flex items-center gap-1 cursor-pointer">
+                            <Pause className="w-3 h-3" />
+                            Pausar
+                          </button>
+                        )}
+                        {expandedLaunch.estado === 'pausado' && (
+                          <button onClick={() => handleChangeStatus('en_desarrollo')} className="px-3 py-1.5 text-[10px] font-bold bg-amber-50 dark:bg-amber-950/25 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 rounded-xl hover:bg-amber-100 dark:hover:bg-amber-900/40 transition flex items-center gap-1 cursor-pointer">
+                            <Play className="w-3 h-3" />
+                            Reanudar
+                          </button>
+                        )}
+                        {(expandedLaunch.estado === 'en_desarrollo' || expandedLaunch.estado === 'pausado') && (
+                          <button onClick={() => handleChangeStatus('lanzado')} className="px-3 py-1.5 text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/25 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded-xl hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition flex items-center gap-1 cursor-pointer">
+                            <Flag className="w-3 h-3" />
+                            Marcar como Lanzado
+                          </button>
+                        )}
+                        {expandedLaunch.estado !== 'cancelado' && (
+                          <button onClick={() => handleChangeStatus('cancelado')} className="px-3 py-1.5 text-[10px] font-bold bg-rose-50 dark:bg-rose-950/25 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-xl hover:bg-rose-100 dark:hover:bg-rose-900/40 transition flex items-center gap-1 cursor-pointer">
+                            <XCircle className="w-3 h-3" />
+                            Cancelar
+                          </button>
+                        )}
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(expandedLaunch.id); }}
+                          className="px-3 py-1.5 text-[10px] font-bold text-zinc-500 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition flex items-center gap-1 cursor-pointer ml-auto"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Eliminar
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Delete confirmation */}
+      <AnimatePresence>
+        {showDeleteConfirm && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.4 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowDeleteConfirm(null)}
+              className="fixed inset-0 z-50 bg-black backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="fixed inset-x-4 top-1/4 md:top-1/3 md:max-w-md mx-auto z-50 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-2xl space-y-4"
+            >
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 text-rose-500" />
+                <h4 className="font-extrabold text-sm uppercase tracking-wider text-zinc-700 dark:text-zinc-300">Eliminar Desarrollo</h4>
+              </div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                ¿Estás seguro de eliminar este desarrollo? Se perderá todo el progreso registrado.
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button onClick={() => setShowDeleteConfirm(null)} className="px-4 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 transition cursor-pointer">
+                  Cancelar
+                </button>
+                <button onClick={() => handleDeleteLaunch(showDeleteConfirm)} className="px-4 py-2 text-xs font-bold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition cursor-pointer">
+                  Eliminar
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

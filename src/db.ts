@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Analisis, TiendaSeguimiento, KeywordSeguimiento } from './types';
+import { Analisis, TiendaSeguimiento, KeywordSeguimiento, ProductLaunch } from './types';
 
 const DB_NAME = 'AnalizadorProductos';
 const DB_VERSION = 2;
@@ -383,5 +383,51 @@ export async function getSeguimientoKeywords(): Promise<KeywordSeguimiento[]> {
 export async function saveSeguimientoKeywords(lista: KeywordSeguimiento[]): Promise<void> {
   const stringified = lista.map(item => JSON.stringify(item));
   await saveConfig('seguimiento_keywords', stringified);
+}
+
+/* ═══════════════════════════════════════════════════════
+   PRODUCT LAUNCH
+   ═══════════════════════════════════════════════════════ */
+
+export async function getLaunches(): Promise<ProductLaunch[]> {
+  const rawList = await getConfig('product_launches');
+  if (!rawList || !Array.isArray(rawList)) return [];
+  return rawList.map(str => {
+    try {
+      return JSON.parse(str) as ProductLaunch;
+    } catch {
+      return null;
+    }
+  }).filter((x): x is ProductLaunch => x !== null);
+}
+
+export async function saveLaunch(launch: ProductLaunch): Promise<void> {
+  const launches = await getLaunches();
+  const idx = launches.findIndex(l => l.id === launch.id);
+  if (idx >= 0) {
+    launches[idx] = launch;
+  } else {
+    launches.push(launch);
+  }
+  const stringified = launches.map(item => JSON.stringify(item));
+  await saveConfig('product_launches', stringified);
+}
+
+export async function getLaunchByAnalysisId(analysisId: number): Promise<ProductLaunch | null> {
+  const launches = await getLaunches();
+  return launches.find(l => l.analysisId === analysisId) || null;
+}
+
+export async function deleteLaunch(id: number): Promise<void> {
+  const launches = await getLaunches();
+  const filtered = launches.filter(l => l.id !== id);
+  const stringified = filtered.map(item => JSON.stringify(item));
+  await saveConfig('product_launches', stringified);
+}
+
+export async function getNextLaunchId(): Promise<number> {
+  const launches = await getLaunches();
+  if (launches.length === 0) return 1;
+  return Math.max(...launches.map(l => l.id)) + 1;
 }
 

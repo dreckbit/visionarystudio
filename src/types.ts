@@ -100,6 +100,129 @@ export interface KeywordSeguimiento {
   usado: boolean;
 }
 
+/* ═══════════════════════════════════════════════════════
+   PRODUCT LAUNCH (Desarrollo de Producto)
+   ═══════════════════════════════════════════════════════ */
+
+export type LaunchStatus = 'en_desarrollo' | 'pausado' | 'lanzado' | 'cancelado';
+export type LaunchStageType = 'mercado' | 'videos' | 'covers' | 'landing' | 'campaign' | 'checkout';
+
+export const LAUNCH_STAGES: { type: LaunchStageType; nombre: string; orden: number; defaultItems: string[] }[] = [
+  {
+    type: 'mercado',
+    nombre: 'Estudio de Mercado',
+    orden: 0,
+    defaultItems: [
+      'Estudio de mercado completado',
+      'Guiones de video escritos',
+      'Voz en off grabada',
+      'Música seleccionada',
+      'Piezas gráficas fabricadas'
+    ]
+  },
+  {
+    type: 'videos',
+    nombre: 'Videos',
+    orden: 1,
+    defaultItems: [
+      'Ángulo de Beneficio Específico',
+      'Ángulo Emocional',
+      'Ángulo de Comparación',
+      'Ángulo de Validación (expertos/doctores/testimonios)',
+      'Ángulo de Testimonio'
+    ]
+  },
+  {
+    type: 'covers',
+    nombre: 'Covers',
+    orden: 2,
+    defaultItems: [
+      'Cover - Beneficio Específico',
+      'Cover - Emocional',
+      'Cover - Comparación',
+      'Cover - Validación',
+      'Cover - Testimonio'
+    ]
+  },
+  {
+    type: 'landing',
+    nombre: 'Landing Page',
+    orden: 3,
+    defaultItems: [
+      'Above the fold con oferta clara',
+      'GIF / imagen principal',
+      'Beneficios del producto claros',
+      'Reviews / comentarios con foto',
+      'Tabla comparativa',
+      'Botones CTA'
+    ]
+  },
+  {
+    type: 'campaign',
+    nombre: 'Campaña',
+    orden: 4,
+    defaultItems: [
+      'Facebook Ads configurado',
+      'TikTok Ads configurado',
+      'Segmentación definida',
+      'Presupuesto diario asignado'
+    ]
+  },
+  {
+    type: 'checkout',
+    nombre: 'Checkout / Releaf',
+    orden: 5,
+    defaultItems: [
+      'Ofertas de cantidad configuradas',
+      'Descuento al cerrar ventana',
+      'App de ventas configurada',
+      'Flujo de pago probado'
+    ]
+  }
+];
+
+export interface LaunchStageItem {
+  id: string;
+  descripcion: string;
+  completado: boolean;
+  fechaCompletado?: string;
+  costo?: number;
+  notas?: string;
+}
+
+export interface LaunchStage {
+  id: string;
+  type: LaunchStageType;
+  nombre: string;
+  orden: number;
+  items: LaunchStageItem[];
+  deadline?: string;
+  completado: boolean;
+  ejecutor?: string;
+}
+
+export interface LaunchLogEntry {
+  fecha: string;
+  accion: string;
+  detalle?: string;
+}
+
+export interface ProductLaunch {
+  id: number;
+  producto: string;
+  analysisId: number;
+  tienda: string;
+  adAccount: string;
+  ejecutor: string;
+  fechaInicio: string;
+  estado: LaunchStatus;
+  stages: LaunchStage[];
+  costoTotal: number;
+  stockVerificado: boolean;
+  proveedorConfirmado: boolean;
+  log: LaunchLogEntry[];
+}
+
 export interface TiendaSeguimiento {
   id: string;
   fechaVisualizacion: string;
