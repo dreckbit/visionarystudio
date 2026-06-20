@@ -218,6 +218,7 @@ export interface ProductLaunch {
   adAccount: string;
   ejecutor: string;
   fechaInicio: string;
+  fechaLanzamiento?: string;
   estado: LaunchStatus;
   stages: LaunchStage[];
   costoTotal: number;

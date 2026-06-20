@@ -2472,7 +2472,6 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <th className="py-3 px-4 text-center w-16">Score</th>
                       <th className="py-3 px-4">Veredicto Criterio</th>
                       <th className="py-3 px-4">Colección</th>
-                      <th className="py-3 px-4">Lanzamiento</th>
                       <th className="py-3 px-4 text-right">Monto Real</th>
                       <th className="py-3 px-4 text-center w-28">Controles</th>
                     </tr>
@@ -2519,23 +2518,13 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             </td>
 
                             <td className="py-3 px-4">
-                              <span className={`inline-block px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase tracking-wider ${cardTheme.badge}`}>
+                              <span className={`inline-block px-2 py-0.5 rounded-full font-bold text-[8px] uppercase tracking-wider whitespace-nowrap ${cardTheme.badge}`}>
                                 {product.categoria}
                               </span>
                             </td>
 
                             <td className="py-3 px-4 text-zinc-500 font-bold">
                               {product.coleccion || '—'}
-                            </td>
-
-                            <td className="py-3 px-4">
-                              <span className={`font-semibold rounded-lg px-2 py-0.5 ${
-                                product.estadoCampana === 'ENCENDIDO'
-                                  ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
-                                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'
-                              }`}>
-                                {product.estadoCampana}
-                              </span>
                             </td>
 
                             <td className="py-3 px-4 text-right font-black text-indigo-600 dark:text-indigo-400">
@@ -2546,7 +2535,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                               <div className="flex items-center justify-center gap-1">
                                 <button
                                   onClick={() => openDetailItem(product)}
-                                  className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-zinc-600 dark:text-zinc-300 font-bold transition flex items-center gap-1"
+                                  className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-zinc-600 dark:text-zinc-300 font-bold transition flex items-center gap-1 cursor-pointer"
                                   title="Ver detalles completos en panel de lectura"
                                 >
                                   <Eye className="w-3.5 h-3.5" />
@@ -2555,7 +2544,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                                 
                                 <button
                                   onClick={() => triggerSearchEdit(product.id || 0)}
-                                  className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-indigo-600 dark:text-indigo-400 font-bold transition flex items-center gap-1"
+                                  className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-indigo-600 dark:text-indigo-400 font-bold transition flex items-center gap-1 cursor-pointer"
                                   title="Cargar análisis al formulario de edición"
                                 >
                                   <Edit className="w-3.5 h-3.5" />
@@ -2567,7 +2556,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                                     setStartLaunchStock(false);
                                     setStartLaunchProveedor(false);
                                   }}
-                                  className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-amber-600 dark:text-amber-400 font-bold transition flex items-center gap-1"
+                                  className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-amber-600 dark:text-amber-400 font-bold transition flex items-center gap-1 cursor-pointer"
                                   title="Enviar a desarrollo"
                                 >
                                   <Rocket className="w-3.5 h-3.5" />

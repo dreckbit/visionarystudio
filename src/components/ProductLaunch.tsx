@@ -57,6 +57,18 @@ function nowISO(): string {
   return new Date().toISOString();
 }
 
+function formatDuration(fromISO: string, toISO: string): string {
+  const from = new Date(fromISO).getTime();
+  const to = new Date(toISO).getTime();
+  const diffMs = to - from;
+  if (diffMs < 0) return '';
+  const hours = Math.floor(diffMs / (1000 * 60 * 60));
+  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  if (days >= 1) return `${days} día${days !== 1 ? 's' : ''}`;
+  if (hours >= 1) return `${hours} hora${hours !== 1 ? 's' : ''}`;
+  return 'menos de 1 hora';
+}
+
 function createDefaultStages(ejecutor: string): LaunchStage[] {
   return LAUNCH_STAGES.map(stageDef => ({
     id: `stage-${stageDef.type}`,
@@ -598,7 +610,7 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
 
     // If all stages completed, auto-launch
     if (updatedStages.every(s => s.completado)) {
-      updated = { ...updated, estado: 'lanzado' };
+      updated = { ...updated, estado: 'lanzado', fechaLanzamiento: nowISO() };
       updated = addLogEntry(updated, '🚀 Producto lanzado automáticamente', 'Todas las etapas completadas');
     }
 
@@ -659,6 +671,11 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
     };
 
     let updated = { ...launch, estado: newStatus };
+    if (newStatus === 'lanzado') {
+      updated.fechaLanzamiento = nowISO();
+    } else if (newStatus === 'en_desarrollo' || newStatus === 'pausado') {
+      updated.fechaLanzamiento = undefined;
+    }
     updated = addLogEntry(updated, `Estado cambiado: ${statusLabels[newStatus]}`);
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
@@ -843,6 +860,12 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
                         <span>🎯 Progreso: {calcTotalProgress(launch.stages)}%</span>
                         <span>💰 {formatCurrency(calcTotalCost(launch.stages), launch.country)}</span>
                         <span>📅 Inicio: {formatDate(launch.fechaInicio)}</span>
+                        {launch.fechaLanzamiento && (
+                          <span>🏁 Fin: {formatDate(launch.fechaLanzamiento)}</span>
+                        )}
+                        {launch.fechaLanzamiento && (
+                          <span>⏱ {formatDuration(launch.fechaInicio, launch.fechaLanzamiento)}</span>
+                        )}
                       </div>
                     </div>
                     <div className="text-right shrink-0">
