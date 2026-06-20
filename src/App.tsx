@@ -45,7 +45,7 @@ import {
   Rocket
 } from 'lucide-react';
 
-import { Analisis, CalcParams, PaisTienda, KeywordSeguimiento, TiendaSeguimiento, LAUNCH_STAGES } from './types';
+import { Analisis, CalcParams, Country, KeywordSeguimiento, TiendaSeguimiento, LAUNCH_STAGES } from './types';
 import {
   guardarAnalisis,
   obtenerTodos,
@@ -55,6 +55,8 @@ import {
   contarProductos,
   getDevelopers,
   saveDevelopers,
+  getAdAccounts,
+  saveAdAccounts,
   getStores,
   saveStores,
   getCollections,
@@ -92,8 +94,8 @@ import {
 
 import {
   calcularPrecios,
-  FLETES_BASE,
-  CPA2_POR_PAIS,
+  FREIGHT_BASE,
+  CPA2_BY_COUNTRY,
   formatCurrency
 } from './utils/calculator';
 
@@ -110,6 +112,7 @@ export default function App() {
 
   // Dynamic selector values
   const [developers, setDevelopers] = useState<string[]>([]);
+  const [adAccounts, setAdAccounts] = useState<string[]>([]);
   const [stores, setStores] = useState<string[]>([]);
   const [collections, setCollections] = useState<string[]>([]);
   const [actions, setActions] = useState<string[]>([]);
@@ -212,7 +215,7 @@ export default function App() {
   };
 
   // Manage config modal states
-  const [activeConfigKey, setActiveConfigKey] = useState<'developers' | 'stores' | 'collections' | 'actions' | 'platforms' | 'fletes' | 'paises' | 'costosAdm' | 'fulfillments' | null>(null);
+  const [activeConfigKey, setActiveConfigKey] = useState<'developers' | 'adAccounts' | 'stores' | 'collections' | 'actions' | 'platforms' | 'fletes' | 'paises' | 'costosAdm' | 'fulfillments' | null>(null);
   const [newConfigItem, setNewConfigItem] = useState<string>('');
   const [newFleteCountry, setNewFleteCountry] = useState<string>('');
   const [newFleteValue, setNewFleteValue] = useState<string>('');
@@ -235,7 +238,7 @@ export default function App() {
 
   // Dynamic Calculator Input States
   const [calcParams, setCalcParams] = useState<CalcParams>({
-    pais: 'Colombia',
+    country: localStorage.getItem('selectedCountry') || 'Colombia',
     precioProveedor: 0,
     fleteBase: null,
     costAdm: 0,
@@ -275,6 +278,9 @@ export default function App() {
       // Lists
       const devs = await getDevelopers();
       setDevelopers(devs);
+
+      const adAccs = await getAdAccounts();
+      setAdAccounts(adAccs);
 
       const sts = await getStores();
       setStores(sts);
@@ -351,6 +357,20 @@ export default function App() {
     }
   }, [currentCalcResult.precioSugerido]);
 
+  // Listen for config panel requests from child components (e.g., ProductLaunchPanel)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail === 'adAccounts' || detail === 'developers' || detail === 'stores' || detail === 'collections' || detail === 'actions' || detail === 'platforms') {
+        setActiveConfigKey(detail);
+        setActiveTab('analisis');
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      }
+    };
+    window.addEventListener('open-config', handler);
+    return () => window.removeEventListener('open-config', handler);
+  }, []);
+
   // Helper to extract value by country code or name from configured string lists
   const getValueForCountry = (country: string, list: string[]): number | null => {
     const searchUpper = country.toUpperCase();
@@ -371,19 +391,21 @@ export default function App() {
   };
 
   // Update Country constants in Calculator automatically
-  const handleCountryChange = (country: PaisTienda) => {
-    const fleteBaseVal = getValueForCountry(country, fletes) ?? FLETES_BASE[country] ?? null;
+  const handleCountryChange = (country: Country) => {
+    const fleteBaseVal = getValueForCountry(country, fletes) ?? FREIGHT_BASE[country] ?? null;
     const costAdmVal = getValueForCountry(country, costosAdm) ?? 0;
     const fullfilmentVal = getValueForCountry(country, fulfillments) ?? 0;
 
     setCalcParams(prev => ({
       ...prev,
-      pais: country,
+      country,
       fleteBase: fleteBaseVal,
       costAdm: costAdmVal,
       fullfilment: fullfilmentVal,
-      cpa2: CPA2_POR_PAIS[country] || null
+      cpa2: CPA2_BY_COUNTRY[country] || null
     }));
+
+    localStorage.setItem('selectedCountry', country);
   };
 
   // Image base64 loading handlers
@@ -615,7 +637,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
         producto: showStartLaunch.producto,
         analysisId: showStartLaunch.id || 0,
         tienda: showStartLaunch.tienda || '',
-        adAccount: showStartLaunch.campanasCP || '',
+        campaignName: showStartLaunch.campanasCP || '',
+        adAccount: '',
         ejecutor: showStartLaunch.quienDesarrolla || '',
         fechaInicio: now,
         estado: 'en_desarrollo' as const,
@@ -633,6 +656,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
           ejecutor: stageDef.orden === 0 ? (showStartLaunch.quienDesarrolla || '') : undefined
         })),
         costoTotal: 0,
+        country: showStartLaunch.country || 'Colombia',
         stockVerificado: startLaunchStock,
         proveedorConfirmado: startLaunchProveedor,
         log: [{
@@ -779,6 +803,11 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
         updated = developers.filter(d => d !== val);
         await saveDevelopers(updated);
         setDevelopers(updated);
+      } else if (activeConfigKey === 'adAccounts') {
+        if (adAccounts.length <= 1) { showToastMsg('Se requiere al menos una cuenta disponible', 'error'); return; }
+        updated = adAccounts.filter(d => d !== val);
+        await saveAdAccounts(updated);
+        setAdAccounts(updated);
       } else if (activeConfigKey === 'stores') {
         if (stores.length <= 1) { showToastMsg('Se requiere al menos un elemento disponible', 'error'); return; }
         updated = stores.filter(d => d !== val);
@@ -1254,16 +1283,13 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             <Settings className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                        <select
+                        <CustomSelect
                           value={formState.plataforma || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, plataforma: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
-                        >
-                          <option value="">Seleccionar...</option>
-                          {platforms.map(p => (
-                            <option key={p} value={p}>{p}</option>
-                          ))}
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, plataforma: val }))}
+                          placeholder="Seleccionar..."
+                          options={platforms.map(p => ({ value: p, label: p }))}
+                          className="w-full"
+                        />
                       </div>
 
                       <div>
@@ -1359,15 +1385,16 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Cantidad Competidores</label>
-                        <select
+                        <CustomSelect
                           value={formState.cantidadCompetidores || 'Menos de 2'}
-                          onChange={e => setFormState(prev => ({ ...prev, cantidadCompetidores: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
-                        >
-                          <option value="Menos de 2">Menos de 2</option>
-                          <option value="Entre 2 y 3">Entre 2 y 3</option>
-                          <option value="Mas de 3">Mas de 3</option>
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, cantidadCompetidores: val }))}
+                          options={[
+                            { value: 'Menos de 2', label: 'Menos de 2' },
+                            { value: 'Entre 2 y 3', label: 'Entre 2 y 3' },
+                            { value: 'Mas de 3', label: 'Mas de 3' },
+                          ]}
+                          className="w-full"
+                        />
                       </div>
 
                       <div>
@@ -1423,103 +1450,111 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Ticket</label>
-                        <select
+                        <CustomSelect
                           value={formState.ticket || 'Bajo'}
-                          onChange={e => setFormState(prev => ({ ...prev, ticket: e.target.value }))}
-                          className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none"
-                        >
-                          <option value="Bajo">Bajo (Fácil conversión)</option>
-                          <option value="Medio">Medio (Sugerido)</option>
-                          <option value="Alto">Alto (Gama Premium)</option>
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, ticket: val }))}
+                          options={[
+                            { value: 'Bajo', label: 'Bajo (Fácil conversión)' },
+                            { value: 'Medio', label: 'Medio (Sugerido)' },
+                            { value: 'Alto', label: 'Alto (Gama Premium)' },
+                          ]}
+                          className="w-full"
+                        />
                       </div>
 
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿En catálogo público?</label>
-                        <select
+                        <CustomSelect
                           value={formState.disponibleCatalogo || 'No'}
-                          onChange={e => setFormState(prev => ({ ...prev, disponibleCatalogo: e.target.value as 'Si' | 'No' }))}
-                          className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none"
-                        >
-                          <option value="Si">Sí, disponible</option>
-                          <option value="No">No, exclusivo / nuevo</option>
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, disponibleCatalogo: val as 'Si' | 'No' }))}
+                          options={[
+                            { value: 'Si', label: 'Sí, disponible' },
+                            { value: 'No', label: 'No, exclusivo / nuevo' },
+                          ]}
+                          className="w-full"
+                        />
                       </div>
 
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Permite importación?</label>
-                        <select
+                        <CustomSelect
                           value={formState.puedeImportar || 'Si'}
-                          onChange={e => setFormState(prev => ({ ...prev, puedeImportar: e.target.value as 'Si' | 'No' }))}
-                          className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none"
-                        >
-                          <option value="Si">Sí, factible</option>
-                          <option value="No">No, restricciones</option>
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, puedeImportar: val as 'Si' | 'No' }))}
+                          options={[
+                            { value: 'Si', label: 'Sí, factible' },
+                            { value: 'No', label: 'No, restricciones' },
+                          ]}
+                          className="w-full"
+                        />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Satisface necesidad?</label>
-                        <select
+                        <CustomSelect
                           value={formState.supleNecesidad || 'Si'}
-                          onChange={e => setFormState(prev => ({ ...prev, supleNecesidad: e.target.value as 'Si' | 'No' }))}
-                          className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none"
-                        >
-                          <option value="Si">Sí</option>
-                          <option value="No">No</option>
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, supleNecesidad: val as 'Si' | 'No' }))}
+                          options={[
+                            { value: 'Si', label: 'Sí' },
+                            { value: 'No', label: 'No' },
+                          ]}
+                          className="w-full"
+                        />
                       </div>
 
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Efecto WOW?</label>
-                        <select
+                        <CustomSelect
                           value={formState.efectoWOW || 'Si'}
-                          onChange={e => setFormState(prev => ({ ...prev, efectoWOW: e.target.value as 'Si' | 'No' }))}
-                          className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none"
-                        >
-                          <option value="Si">Sí</option>
-                          <option value="No">No</option>
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, efectoWOW: val as 'Si' | 'No' }))}
+                          options={[
+                            { value: 'Si', label: 'Sí' },
+                            { value: 'No', label: 'No' },
+                          ]}
+                          className="w-full"
+                        />
                       </div>
 
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Anuncio cautivador?</label>
-                        <select
+                        <CustomSelect
                           value={formState.anuncioCautivador || 'No'}
-                          onChange={e => setFormState(prev => ({ ...prev, anuncioCautivador: e.target.value as 'Si' | 'No' }))}
-                          className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none"
-                        >
-                          <option value="Si">Sí</option>
-                          <option value="No">No</option>
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, anuncioCautivador: val as 'Si' | 'No' }))}
+                          options={[
+                            { value: 'Si', label: 'Sí' },
+                            { value: 'No', label: 'No' },
+                          ]}
+                          className="w-full"
+                        />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Alta percepción de valor?</label>
-                        <select
+                        <CustomSelect
                           value={formState.altaPercepcionValor || 'Si'}
-                          onChange={e => setFormState(prev => ({ ...prev, altaPercepcionValor: e.target.value as 'Si' | 'No' }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none transition-all cursor-pointer"
-                        >
-                          <option value="Si">Sí</option>
-                          <option value="No">No</option>
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, altaPercepcionValor: val as 'Si' | 'No' }))}
+                          options={[
+                            { value: 'Si', label: 'Sí' },
+                            { value: 'No', label: 'No' },
+                          ]}
+                          className="w-full"
+                        />
                       </div>
 
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Es nicho Black?</label>
-                        <select
+                        <CustomSelect
                           value={formState.esBlack || 'No'}
-                          onChange={e => setFormState(prev => ({ ...prev, esBlack: e.target.value as 'Si' | 'No' }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none transition-all cursor-pointer"
-                        >
-                          <option value="Si">Sí (Mayor censura / riesgo)</option>
-                          <option value="No">No (White legal seguro)</option>
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, esBlack: val as 'Si' | 'No' }))}
+                          options={[
+                            { value: 'Si', label: 'Sí (Mayor censura / riesgo)' },
+                            { value: 'No', label: 'No (White legal seguro)' },
+                          ]}
+                          className="w-full"
+                        />
                       </div>
                     </div>
 
@@ -1660,16 +1695,13 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             <Settings className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                        <select
+                        <CustomSelect
                           value={formState.tienda || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, tienda: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
-                        >
-                          <option value="">Seleccionar...</option>
-                          {stores.map(s => (
-                            <option key={s} value={s}>{s}</option>
-                          ))}
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, tienda: val }))}
+                          placeholder="Seleccionar..."
+                          options={stores.map(s => ({ value: s, label: s }))}
+                          className="w-full"
+                        />
                       </div>
 
                       <div>
@@ -1684,30 +1716,28 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             <Settings className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                        <select
+                        <CustomSelect
                           value={formState.coleccion || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, coleccion: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
-                        >
-                          <option value="">Seleccionar...</option>
-                          {collections.map(c => (
-                            <option key={c} value={c}>{c}</option>
-                          ))}
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, coleccion: val }))}
+                          placeholder="Seleccionar..."
+                          options={collections.map(c => ({ value: c, label: c }))}
+                          className="w-full"
+                        />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Estado de Campaña</label>
-                        <select
+                        <CustomSelect
                           value={formState.estadoCampana || 'APAGADO'}
-                          onChange={e => setFormState(prev => ({ ...prev, estadoCampana: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none transition-all cursor-pointer"
-                        >
-                          <option value="APAGADO">🔴 APAGADO</option>
-                          <option value="ENCENDIDO">🟢 ENCENDIDO</option>
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, estadoCampana: val }))}
+                          options={[
+                            { value: 'APAGADO', label: '🔴 APAGADO' },
+                            { value: 'ENCENDIDO', label: '🟢 ENCENDIDO' },
+                          ]}
+                          className="w-full"
+                        />
                       </div>
 
                       <div>
@@ -1722,16 +1752,13 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             <Settings className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                        <select
+                        <CustomSelect
                           value={formState.accionPT || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, accionPT: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
-                        >
-                          <option value="">Seleccionar...</option>
-                          {actions.map(a => (
-                            <option key={a} value={a}>{a}</option>
-                          ))}
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, accionPT: val }))}
+                          placeholder="Seleccionar..."
+                          options={actions.map(a => ({ value: a, label: a }))}
+                          className="w-full"
+                        />
                       </div>
                     </div>
 
@@ -1762,16 +1789,13 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             <Settings className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                        <select
+                        <CustomSelect
                           value={formState.quienDesarrolla || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, quienDesarrolla: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
-                        >
-                          <option value="">Seleccionar...</option>
-                          {developers.map(d => (
-                            <option key={d} value={d}>{d}</option>
-                          ))}
-                        </select>
+                          onChange={val => setFormState(prev => ({ ...prev, quienDesarrolla: val }))}
+                          placeholder="Seleccionar..."
+                          options={developers.map(d => ({ value: d, label: d }))}
+                          className="w-full"
+                        />
                       </div>
                     </div>
 
@@ -2082,16 +2106,13 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <Settings className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <select
-                    value={calcParams.pais}
-                    onChange={e => handleCountryChange(e.target.value)}
-                    className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 cursor-pointer"
-                  >
-                    <option value="">Seleccionar país...</option>
-                    {paises.map(p => (
-                      <option key={p} value={p}>{p}</option>
-                    ))}
-                  </select>
+                  <CustomSelect
+                    value={calcParams.country}
+                    onChange={handleCountryChange}
+                    placeholder="Seleccionar país..."
+                    options={paises.map(p => ({ value: p, label: p }))}
+                    className="w-full"
+                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
@@ -2117,39 +2138,22 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <Settings className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <select
-                      value={fletes.find(f => Number(f.split(' - ')[1]) === calcParams.fleteBase) || (calcParams.fleteBase !== null ? 'manual' : '')}
-                      onChange={e => {
-                        const val = e.target.value;
-                        if (val === 'manual') {
-                          setCalcParams(p => ({ ...p, fleteBase: p.fleteBase !== null ? p.fleteBase : 0 }));
-                        } else if (val) {
+                    <CustomSelect
+                      value={fletes.find(f => Number(f.split(' - ')[1]) === calcParams.fleteBase) || ''}
+                      onChange={val => {
+                        if (val) {
                           const num = Number(val.split(' - ')[1]);
                           setCalcParams(p => ({ ...p, fleteBase: num }));
                         } else {
                           setCalcParams(p => ({ ...p, fleteBase: null }));
                         }
                       }}
-                      className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none focus:ring-2 cursor-pointer"
-                    >
-                      <option value="">Seleccionar flete...</option>
-                      {fletes.map(f => (
-                        <option key={f} value={f}>{f}</option>
-                      ))}
-                      <option value="manual">Manual / Personalizado</option>
-                    </select>
-
-                    {calcParams.fleteBase !== null && !fletes.some(f => Number(f.split(' - ')[1]) === calcParams.fleteBase) && (
-                      <div className="mt-1.5">
-                        <input
-                          type="number"
-                          value={calcParams.fleteBase}
-                          onChange={e => setCalcParams(p => ({ ...p, fleteBase: e.target.value ? Number(e.target.value) : null }))}
-                          placeholder="Flete manual ($)"
-                          className="w-full px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
-                        />
-                      </div>
-                    )}
+                      placeholder="Seleccionar flete..."
+                      options={[
+                        ...fletes.map(f => ({ value: f, label: f }))
+                      ]}
+                      className="w-full"
+                    />
                   </div>
                 </div>
 
@@ -2166,39 +2170,22 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <Settings className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <select
-                      value={costosAdm.find(c => Number(c.split(' - ')[1]) === calcParams.costAdm) || (calcParams.costAdm !== null && calcParams.costAdm !== 0 ? 'manual' : '')}
-                      onChange={e => {
-                        const val = e.target.value;
-                        if (val === 'manual') {
-                          setCalcParams(p => ({ ...p, costAdm: p.costAdm || 0 }));
-                        } else if (val) {
+                    <CustomSelect
+                      value={costosAdm.find(c => Number(c.split(' - ')[1]) === calcParams.costAdm) || ''}
+                      onChange={val => {
+                        if (val) {
                           const num = Number(val.split(' - ')[1]);
                           setCalcParams(p => ({ ...p, costAdm: num }));
                         } else {
                           setCalcParams(p => ({ ...p, costAdm: 0 }));
                         }
                       }}
-                      className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none focus:ring-2 cursor-pointer"
-                    >
-                      <option value="">Seleccionar costo adm...</option>
-                      {costosAdm.map(c => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                      <option value="manual">Manual / Personalizado</option>
-                    </select>
-
-                    {calcParams.costAdm !== null && calcParams.costAdm !== 0 && !costosAdm.some(c => Number(c.split(' - ')[1]) === calcParams.costAdm) && (
-                      <div className="mt-1.5">
-                        <input
-                          type="number"
-                          value={calcParams.costAdm}
-                          onChange={e => setCalcParams(p => ({ ...p, costAdm: e.target.value ? Number(e.target.value) : 0 }))}
-                          placeholder="Costo adm manual ($)"
-                          className="w-full px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
-                        />
-                      </div>
-                    )}
+                      placeholder="Seleccionar costo adm..."
+                      options={[
+                        ...costosAdm.map(c => ({ value: c, label: c }))
+                      ]}
+                      className="w-full"
+                    />
                   </div>
 
                   <div>
@@ -2213,39 +2200,22 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <Settings className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <select
-                      value={fulfillments.find(f => Number(f.split(' - ')[1]) === calcParams.fullfilment) || (calcParams.fullfilment !== null && calcParams.fullfilment !== 0 ? 'manual' : '')}
-                      onChange={e => {
-                        const val = e.target.value;
-                        if (val === 'manual') {
-                          setCalcParams(p => ({ ...p, fullfilment: p.fullfilment || 0 }));
-                        } else if (val) {
+                    <CustomSelect
+                      value={fulfillments.find(f => Number(f.split(' - ')[1]) === calcParams.fullfilment) || ''}
+                      onChange={val => {
+                        if (val) {
                           const num = Number(val.split(' - ')[1]);
                           setCalcParams(p => ({ ...p, fullfilment: num }));
                         } else {
                           setCalcParams(p => ({ ...p, fullfilment: 0 }));
                         }
                       }}
-                      className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none focus:ring-2 cursor-pointer"
-                    >
-                      <option value="">Seleccionar fulfillment...</option>
-                      {fulfillments.map(f => (
-                        <option key={f} value={f}>{f}</option>
-                      ))}
-                      <option value="manual">Manual / Personalizado</option>
-                    </select>
-
-                    {calcParams.fullfilment !== null && calcParams.fullfilment !== 0 && !fulfillments.some(f => Number(f.split(' - ')[1]) === calcParams.fullfilment) && (
-                      <div className="mt-1.5">
-                        <input
-                          type="number"
-                          value={calcParams.fullfilment}
-                          onChange={e => setCalcParams(p => ({ ...p, fullfilment: e.target.value ? Number(e.target.value) : 0 }))}
-                          placeholder="Fulfillment manual ($)"
-                          className="w-full px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
-                        />
-                      </div>
-                    )}
+                      placeholder="Seleccionar fulfillment..."
+                      options={[
+                        ...fulfillments.map(f => ({ value: f, label: f }))
+                      ]}
+                      className="w-full"
+                    />
                   </div>
                 </div>
 
@@ -2315,7 +2285,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
             <div className="lg:col-span-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-6 shadow-sm space-y-6">
               <div className="border-b border-zinc-100 dark:border-zinc-800 pb-3 flex justify-between items-center">
                 <span className="font-bold text-zinc-800 dark:text-zinc-200 text-sm uppercase tracking-wider">Desglose Analítico</span>
-                <span className="text-xs text-indigo-500 font-bold">{calcParams.pais}</span>
+                <span className="text-xs text-indigo-500 font-bold">{calcParams.country}</span>
               </div>
 
               {!calcParams.precioProveedor ? (
@@ -2330,7 +2300,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <div>
                       <span className="text-xs uppercase font-extrabold tracking-widest opacity-80 block">PRECIO VENTA RECOMENDADO</span>
                       <h4 className="text-3xl font-black mt-1">
-                        {formatCurrency(currentCalcResult.precioSugerido, calcParams.pais)}
+                        {formatCurrency(currentCalcResult.precioSugerido, calcParams.country)}
                       </h4>
                       <p className="text-[10px] sm:text-xs opacity-75 mt-0.5 font-medium">
                         Cubre costos de adquisición, CPA, cancelaciones, comisiones e impuestos con 15% de utilidad libre.
@@ -2344,7 +2314,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           ...prev,
                           precioProveedor: calcParams.precioProveedor,
                           precioVentaSugerido: currentCalcResult.precioSugerido,
-                          precioVentaReal: currentCalcResult.precioSugerido
+                          precioVentaReal: currentCalcResult.precioSugerido,
+                          country: calcParams.country
                         }));
                         setActiveTab('analisis');
                         showToastMsg('Valores sugeridos aplicados al Análisis');
@@ -2379,7 +2350,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       }`}>
                         <span>{row.l}</span>
                         <span className="font-extrabold">
-                          {formatCurrency(row.v, calcParams.pais)}
+                          {formatCurrency(row.v, calcParams.country)}
                         </span>
                       </div>
                     ))}
@@ -2395,12 +2366,12 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <div className="flex justify-between items-end">
                           <div>
                             <span className="text-xs text-zinc-400 block">Venta Combo (-20%)</span>
-                            <span className="text-lg font-black">{formatCurrency(currentCalcResult.oferta2U.valorVenta, calcParams.pais)}</span>
+                            <span className="text-lg font-black">{formatCurrency(currentCalcResult.oferta2U.valorVenta, calcParams.country)}</span>
                           </div>
                           <div className="text-right">
                             <span className="text-xs text-zinc-400 block">Ganancia Combo</span>
                             <span className={`text-md font-extrabold ${currentCalcResult.oferta2U.utilidad >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                              {formatCurrency(currentCalcResult.oferta2U.utilidad, calcParams.pais)}
+                              {formatCurrency(currentCalcResult.oferta2U.utilidad, calcParams.country)}
                             </span>
                           </div>
                         </div>
@@ -2411,12 +2382,12 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <div className="flex justify-between items-end">
                           <div>
                             <span className="text-xs text-zinc-400 block">Venta Combo (-30%)</span>
-                            <span className="text-lg font-black">{formatCurrency(currentCalcResult.oferta3U.valorVenta, calcParams.pais)}</span>
+                            <span className="text-lg font-black">{formatCurrency(currentCalcResult.oferta3U.valorVenta, calcParams.country)}</span>
                           </div>
                           <div className="text-right">
                             <span className="text-xs text-zinc-400 block">Ganancia Combo</span>
                             <span className={`text-md font-extrabold ${currentCalcResult.oferta3U.utilidad >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                              {formatCurrency(currentCalcResult.oferta3U.utilidad, calcParams.pais)}
+                              {formatCurrency(currentCalcResult.oferta3U.utilidad, calcParams.country)}
                             </span>
                           </div>
                         </div>
@@ -3078,6 +3049,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
         {activeTab === 'launch' && (
           <ProductLaunchPanel
             refreshTrigger={refreshLaunchesTrigger}
+            adAccounts={adAccounts}
           />
         )}
 
@@ -3439,6 +3411,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
                 <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1 scrollbar-thin text-xs">
                   {((activeConfigKey === 'developers' ? developers :
+                     activeConfigKey === 'adAccounts' ? adAccounts :
                      activeConfigKey === 'stores' ? stores :
                      activeConfigKey === 'collections' ? collections :
                      activeConfigKey === 'actions' ? actions :

@@ -34,7 +34,8 @@ import {
   LaunchStatus,
   LaunchStageType,
   LAUNCH_STAGES,
-  LaunchLogEntry
+  LaunchLogEntry,
+  Country
 } from '../types';
 import { getLaunches, saveLaunch, deleteLaunch, getNextLaunchId } from '../db';
 import CustomSelect from './CustomSelect';
@@ -115,8 +116,21 @@ function formatDate(dateStr: string): string {
   }
 }
 
-function formatCurrency(amount: number): string {
-  return `$${amount.toLocaleString('es-CO')}`;
+const CURRENCY_CONFIG: Record<string, { symbol: string; locale: string }> = {
+  Colombia:  { symbol: '$',  locale: 'es-CO' },
+  Mexico:    { symbol: '$',  locale: 'es-MX' },
+  Ecuador:   { symbol: '$',  locale: 'es-EC' },
+  Chile:     { symbol: '$',  locale: 'es-CL' },
+  Peru:      { symbol: 'S/', locale: 'es-PE' },
+  España:    { symbol: '€',  locale: 'es-ES' },
+};
+
+function formatCurrency(amount: number, country?: Country): string {
+  const cfg = CURRENCY_CONFIG[country || 'Colombia'] || { symbol: '$', locale: 'es-ES' };
+  return cfg.symbol + ' ' + amount.toLocaleString(cfg.locale, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
 }
 
 const STATUS_CONFIG: Record<LaunchStatus, { label: string; bg: string; text: string; dot: string }> = {
@@ -235,7 +249,7 @@ const StageItemRow: React.FC<{
         {/* Meta row: costo + notas + fechas */}
         <div className="flex items-center gap-2 mt-0.5">
           {item.costo ? (
-            <span className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500">💰 {formatCurrency(item.costo)}</span>
+            <span className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500">💰 {formatCurrency(item.costo, launch.country)}</span>
           ) : null}
           {item.notas ? (
             <span className="text-[10px] text-zinc-400 dark:text-zinc-500 italic truncate max-w-[150px]">{item.notas}</span>
@@ -500,15 +514,17 @@ const ActivityLog: React.FC<{ log: LaunchLogEntry[] }> = ({ log }) => {
 
 interface ProductLaunchPanelProps {
   refreshTrigger: number;
+  adAccounts: string[];
   onRefreshDone?: () => void;
 }
 
-export default function ProductLaunchPanel({ refreshTrigger, onRefreshDone }: ProductLaunchPanelProps) {
+export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onRefreshDone }: ProductLaunchPanelProps) {
   const [launches, setLaunches] = useState<ProductLaunch[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<LaunchStatus | ''>('');
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [editingAdAccount, setEditingAdAccount] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
 
   // Load launches
@@ -650,6 +666,16 @@ export default function ProductLaunchPanel({ refreshTrigger, onRefreshDone }: Pr
     setShowDeleteConfirm(null);
   }, [expandedId]);
 
+  // Update adAccount for a launch
+  const handleUpdateAdAccount = useCallback(async (launchId: number, adAccount: string) => {
+    const launch = launches.find(l => l.id === launchId);
+    if (!launch) return;
+    const updated = { ...launch, adAccount };
+    await saveLaunch(updated);
+    setLaunches(prev => prev.map(l => l.id === launchId ? updated : l));
+    setEditingAdAccount(null);
+  }, [launches]);
+
   // Expanded launch
   const expandedLaunch = useMemo(() => launches.find(l => l.id === expandedId), [launches, expandedId]);
 
@@ -721,7 +747,7 @@ export default function ProductLaunchPanel({ refreshTrigger, onRefreshDone }: Pr
                       </div>
                       <div className="flex items-center gap-3 mt-1.5 text-[10px] text-zinc-400">
                         <span>🎯 Progreso: {calcTotalProgress(launch.stages)}%</span>
-                        <span>💰 {formatCurrency(calcTotalCost(launch.stages))}</span>
+                        <span>💰 {formatCurrency(calcTotalCost(launch.stages), launch.country)}</span>
                         <span>📅 Inicio: {formatDate(launch.fechaInicio)}</span>
                       </div>
                     </div>
@@ -744,14 +770,65 @@ export default function ProductLaunchPanel({ refreshTrigger, onRefreshDone }: Pr
                   >
                     <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-4 md:p-5 space-y-4 shadow-sm mt-2">
                       {/* Meta info */}
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[10px]">
+                      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-[10px]">
                         <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
                           <span className="text-zinc-400 block">Tienda</span>
                           <span className="font-bold text-zinc-700 dark:text-zinc-300">{expandedLaunch.tienda || '—'}</span>
                         </div>
                         <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
-                          <span className="text-zinc-400 block">Ad Account</span>
-                          <span className="font-bold text-zinc-700 dark:text-zinc-300">{expandedLaunch.adAccount || '—'}</span>
+                          <span className="text-zinc-400 block">Campaign Name</span>
+                          <span className="font-bold text-zinc-700 dark:text-zinc-300">{expandedLaunch.campaignName || '—'}</span>
+                        </div>
+                        <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3 relative">
+                          <div className="flex items-center justify-between mb-0.5">
+                            <span className="text-zinc-400 block">Ad Account</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                // Close the expanded launch and switch to analysis tab
+                                // where the global config panel lives
+                                setEditingAdAccount(null);
+                                // Trigger config panel via custom event or just set the key
+                                window.dispatchEvent(new CustomEvent('open-config', { detail: 'adAccounts' }));
+                              }}
+                              className="p-0.5 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                              title="Gestionar cuentas publicitarias"
+                            >
+                              <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+                            </button>
+                          </div>
+                          {editingAdAccount === expandedLaunch.id ? (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {adAccounts.map(acc => (
+                                <button
+                                  key={acc}
+                                  onClick={() => handleUpdateAdAccount(expandedLaunch.id, acc)}
+                                  className={`text-[10px] px-2 py-1 rounded-lg font-bold transition cursor-pointer ${
+                                    expandedLaunch.adAccount === acc
+                                      ? 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-400'
+                                      : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700'
+                                  }`}
+                                >
+                                  {acc}
+                                </button>
+                              ))}
+                              <button
+                                onClick={() => setEditingAdAccount(null)}
+                                className="text-[10px] px-2 py-1 rounded-lg font-bold text-zinc-400 hover:text-zinc-600 transition cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => setEditingAdAccount(expandedLaunch.id)}
+                              className="font-bold text-zinc-700 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer text-left"
+                            >
+                              {expandedLaunch.adAccount || (
+                                <span className="text-zinc-400 italic font-normal">Seleccionar</span>
+                              )}
+                            </button>
+                          )}
                         </div>
                         <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
                           <span className="text-zinc-400 block">Ejecutor</span>
@@ -759,7 +836,7 @@ export default function ProductLaunchPanel({ refreshTrigger, onRefreshDone }: Pr
                         </div>
                         <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
                           <span className="text-zinc-400 block">Costo Total</span>
-                          <span className="font-bold text-indigo-600 dark:text-indigo-400">{formatCurrency(calcTotalCost(expandedLaunch.stages))}</span>
+                          <span className="font-bold text-indigo-600 dark:text-indigo-400">{formatCurrency(calcTotalCost(expandedLaunch.stages), expandedLaunch.country)}</span>
                         </div>
                       </div>
 

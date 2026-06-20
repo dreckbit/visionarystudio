@@ -11,6 +11,7 @@ const STORE_NAME = 'analisis';
 const CONFIG_STORE = 'configuracion';
 
 export const DEVELOPERS_DEFAULT = ['Juan', 'María', 'Carlos', 'Pedro', 'Ana'];
+export const AD_ACCOUNTS_DEFAULT = ['Ads Manager Principal', 'Cuenta Backup', 'Agencia Externa'];
 export const STORES_DEFAULT = ['Tienda Propia', 'Amazon', 'Mercado Libre', 'Shopify', 'Linio'];
 export const COLLECTIONS_DEFAULT = ['Hogar', 'Cuidado Personal', 'Accesorios', 'Tecnología', 'Deportes', 'Otro'];
 export const ACTIONS_DEFAULT = ['TESTEAR', 'DESARROLLAR', 'ESCALAR', 'PAUSADO', 'SIN ACCIÓN'];
@@ -287,6 +288,14 @@ export async function saveDevelopers(lista: string[]): Promise<void> {
   await saveStrList('developers', lista);
 }
 
+export async function getAdAccounts(): Promise<string[]> {
+  return getStrList('adAccounts', AD_ACCOUNTS_DEFAULT);
+}
+
+export async function saveAdAccounts(lista: string[]): Promise<void> {
+  await saveStrList('adAccounts', lista);
+}
+
 export async function getStores(): Promise<string[]> {
   return getStrList('stores', STORES_DEFAULT);
 }
@@ -394,7 +403,13 @@ export async function getLaunches(): Promise<ProductLaunch[]> {
   if (!rawList || !Array.isArray(rawList)) return [];
   return rawList.map(str => {
     try {
-      return JSON.parse(str) as ProductLaunch;
+      const data = JSON.parse(str);
+      // Migrate legacy: rename adAccount → campaignName, add empty adAccount
+      if ('adAccount' in data && !('campaignName' in data)) {
+        data.campaignName = data.adAccount;
+        data.adAccount = '';
+      }
+      return data as ProductLaunch;
     } catch {
       return null;
     }

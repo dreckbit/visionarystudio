@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { CalcParams, CalcResults, PaisTienda } from '../types';
+import { CalcParams, CalcResults, Country } from '../types';
 
-export const FLETES_BASE: Record<PaisTienda, number> = {
+export const FREIGHT_BASE: Record<Country, number> = {
   Colombia: 15500,
   Mexico: 180,
   Ecuador: 7,
@@ -14,7 +14,7 @@ export const FLETES_BASE: Record<PaisTienda, number> = {
   Peru: 15,
 };
 
-export const CPA2_POR_PAIS: Record<PaisTienda, number> = {
+export const CPA2_BY_COUNTRY: Record<Country, number> = {
   Colombia: 18000,
   Mexico: 90,
   Ecuador: 4,
@@ -25,7 +25,7 @@ export const CPA2_POR_PAIS: Record<PaisTienda, number> = {
 
 export function calcularPrecios(params: CalcParams): CalcResults {
   const {
-    pais,
+    country,
     precioProveedor = 0,
     fleteBase,
     costAdm = 0,
@@ -38,8 +38,8 @@ export function calcularPrecios(params: CalcParams): CalcResults {
     cpa2,
   } = params;
 
-  const flete = fleteBase !== null ? fleteBase : (FLETES_BASE[pais] || 0);
-  const cpa2Val = cpa2 !== null ? cpa2 : (CPA2_POR_PAIS[pais] || 0);
+  const flete = fleteBase !== null ? fleteBase : (FREIGHT_BASE[country] || 0);
+  const cpa2Val = cpa2 !== null ? cpa2 : (CPA2_BY_COUNTRY[country] || 0);
 
   const ef = pctEfectividad / 100;   
   const cp = pctCPA / 100;           
@@ -109,12 +109,19 @@ export function calcularPrecios(params: CalcParams): CalcResults {
   };
 }
 
-export function formatCurrency(n: number, pais: PaisTienda): string {
-  if (pais === 'Colombia' || pais === 'Chile') {
-    return '$ ' + Math.round(n).toLocaleString('es-CO');
-  }
-  if (pais === 'España') {
-    return '€ ' + n.toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  }
-  return '$ ' + n.toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const CURRENCY_CONFIG: Record<string, { symbol: string; locale: string }> = {
+  Colombia:  { symbol: '$',  locale: 'es-CO' },
+  Mexico:    { symbol: '$',  locale: 'es-MX' },
+  Ecuador:   { symbol: '$',  locale: 'es-EC' },
+  Chile:     { symbol: '$',  locale: 'es-CL' },
+  Peru:      { symbol: 'S/', locale: 'es-PE' },
+  España:    { symbol: '€',  locale: 'es-ES' },
+};
+
+export function formatCurrency(n: number, country: Country): string {
+  const cfg = CURRENCY_CONFIG[country] || { symbol: '$', locale: 'es-ES' };
+  return cfg.symbol + ' ' + n.toLocaleString(cfg.locale, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
 }

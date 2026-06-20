@@ -41,6 +41,8 @@ export interface Analisis {
   devRecursosGraficos?: string;
   devRecursosVideo?: string;
   
+  country?: Country;
+
   // Computed & Metadata properties
   score: number;
   resultado: string;
@@ -50,10 +52,10 @@ export interface Analisis {
   fechaModificacion?: string;
 }
 
-export type PaisTienda = string;
+export type Country = string;
 
 export interface CalcParams {
-  pais: PaisTienda;
+  country: Country;
   precioProveedor: number;
   fleteBase: number | null;
   costAdm: number;
@@ -212,12 +214,14 @@ export interface ProductLaunch {
   producto: string;
   analysisId: number;
   tienda: string;
+  campaignName: string;
   adAccount: string;
   ejecutor: string;
   fechaInicio: string;
   estado: LaunchStatus;
   stages: LaunchStage[];
   costoTotal: number;
+  country: Country;
   stockVerificado: boolean;
   proveedorConfirmado: boolean;
   log: LaunchLogEntry[];
