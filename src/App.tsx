@@ -45,6 +45,7 @@ import {
   Rocket
 } from 'lucide-react';
 
+import { sanitizeUrl, sanitizeImageUrl } from './utils/sanitize';
 import { Analisis, CalcParams, Country, KeywordSeguimiento, TiendaSeguimiento, LAUNCH_STAGES } from './types';
 import {
   guardarAnalisis,
@@ -1314,11 +1315,11 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             </span>
                           </div>
                         </label>
-                        {formState.foto && (
+                        {sanitizeImageUrl(formState.foto) && (
                           <div className="relative group shrink-0">
                             {/* PREVIEW CONTAINER WITHOUT ANY HARSH GRAY BACKGROUND COLOR */}
                             <div className="w-16 h-16 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden flex items-center justify-center p-0.5">
-                              <img src={formState.foto} alt="preview" className="w-full h-full object-cover rounded-lg" />
+                              <img src={sanitizeImageUrl(formState.foto)} alt="preview" className="w-full h-full object-cover rounded-lg" />
                             </div>
                             <button
                               type="button"
@@ -1893,9 +1894,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                   
                   {/* CENTRAL CONTAINER WITH ZERO BACKGROUND FILL PATTERNS ON ACTIVE PHOTO */}
                   <div className="absolute inset-0 flex items-center justify-center p-2 rounded-full overflow-hidden bg-transparent">
-                    {formState.foto ? (
+                    {sanitizeImageUrl(formState.foto) ? (
                       <div className="w-[104px] h-[104px] rounded-full overflow-hidden border border-zinc-200 dark:border-zinc-850 bg-transparent">
-                        <img src={formState.foto} alt="Target" className="w-full h-full object-cover rounded-full" />
+                        <img src={sanitizeImageUrl(formState.foto)} alt="Target" className="w-full h-full object-cover rounded-full" />
                       </div>
                     ) : (
                       <div className="flex flex-col items-center text-zinc-400 dark:text-zinc-500 bg-transparent">
@@ -2491,8 +2492,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             <td className="py-3 px-4">
                               {/* NO HARSH UNDERLYING COLORS OR PADDING ARTIFACTS ON HOVER PREVIEWS */}
                               <div className="w-10 h-10 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden flex items-center justify-center">
-                                {product.foto ? (
-                                  <img src={product.foto} className="w-full h-full object-cover" alt="minipreview" />
+                                {sanitizeImageUrl(product.foto) ? (
+                                  <img src={sanitizeImageUrl(product.foto)} className="w-full h-full object-cover" alt="minipreview" />
                                 ) : (
                                   <span className="text-zinc-300 dark:text-zinc-650 font-semibold">📷</span>
                                 )}
@@ -2813,10 +2814,10 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                               </span>
                             </div>
                           </label>
-                          {formSeguimiento.foto && (
+                          {sanitizeImageUrl(formSeguimiento.foto) && (
                             <div className="relative group shrink-0">
                               <div className="w-16 h-16 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden flex items-center justify-center p-0.5 animate-fade-in">
-                                <img src={formSeguimiento.foto} alt="preview" className="w-full h-full object-cover rounded-lg" />
+                                <img src={sanitizeImageUrl(formSeguimiento.foto)} alt="preview" className="w-full h-full object-cover rounded-lg" />
                               </div>
                               <button
                                 type="button"
@@ -2913,9 +2914,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <div className="flex gap-4 w-full">
                         {/* PRODUCT PHOTO */}
                         <div className="shrink-0 bg-transparent">
-                          {item.foto ? (
+                          {sanitizeImageUrl(item.foto) ? (
                             <div className="w-20 h-20 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent flex items-center justify-center p-0.5">
-                              <img src={item.foto} alt={item.nombreProducto} className="w-full h-full object-cover rounded-lg" />
+                              <img src={sanitizeImageUrl(item.foto)} alt={item.nombreProducto} className="w-full h-full object-cover rounded-lg" />
                             </div>
                           ) : (
                             <div className="w-20 h-20 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 flex flex-col items-center justify-center text-zinc-400 bg-zinc-50/20 dark:bg-zinc-950/20 p-1">
@@ -2950,9 +2951,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
                           {/* LINKS IN ROW */}
                           <div className="flex flex-wrap gap-2 pt-1">
-                            {item.linkTienda && (
+                            {sanitizeUrl(item.linkTienda) && (
                               <a
-                                href={item.linkTienda}
+                                href={sanitizeUrl(item.linkTienda)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-teal-600 hover:text-teal-700 bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 dark:text-teal-400 dark:hover:text-teal-300 rounded-lg transition-all"
@@ -2961,9 +2962,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                                 <ExternalLink className="w-3 h-3" />
                               </a>
                             )}
-                            {item.linkFanPage && (
+                            {sanitizeUrl(item.linkFanPage) && (
                               <a
-                                href={item.linkFanPage}
+                                href={sanitizeUrl(item.linkFanPage)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-zinc-600 hover:text-indigo-600 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 border border-zinc-200 dark:border-zinc-800 dark:text-zinc-450 dark:hover:text-zinc-200 rounded-lg transition-all"
@@ -2972,9 +2973,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                                 <ExternalLink className="w-3 h-3" />
                               </a>
                             )}
-                            {item.linkAdLibraryFB && (
+                            {sanitizeUrl(item.linkAdLibraryFB) && (
                               <a
-                                href={item.linkAdLibraryFB}
+                                href={sanitizeUrl(item.linkAdLibraryFB)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-zinc-50 dark:bg-zinc-950 text-indigo-600 border border-indigo-100 dark:border-indigo-950 rounded-lg hover:border-indigo-300 dark:hover:border-indigo-900 transition-all font-semibold"
@@ -2983,9 +2984,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                                 <ExternalLink className="w-3 h-3" />
                               </a>
                             )}
-                            {item.linkAdLibraryTikTok && (
+                            {sanitizeUrl(item.linkAdLibraryTikTok) && (
                               <a
-                                href={item.linkAdLibraryTikTok}
+                                href={sanitizeUrl(item.linkAdLibraryTikTok)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-zinc-50 dark:bg-zinc-950 text-emerald-600 border border-emerald-100 dark:border-emerald-950 rounded-lg hover:border-emerald-300 dark:hover:border-emerald-950 transition-all font-semibold"
@@ -3092,9 +3093,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
               <div className="flex-1 overflow-y-auto p-6 space-y-6 scrollbar-thin">
                 
-                {detailItem.foto ? (
+                        {sanitizeImageUrl(detailItem.foto) ? (
                   <div className="w-full h-44 rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-805 bg-transparent flex items-center justify-center p-1">
-                    <img src={detailItem.foto} alt="Detail" className="w-full h-full object-contain rounded-xl" />
+                    <img src={sanitizeImageUrl(detailItem.foto)} alt="Detail" className="w-full h-full object-contain rounded-xl" />
                   </div>
                 ) : (
                   <div className="w-full h-32 rounded-2xl border-2 border-dashed border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-400 text-xs font-semibold uppercase tracking-wider bg-transparent">
@@ -3284,11 +3285,11 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                                     const lines = text.split('\n');
                                     return lines.map((line, lIdx) => {
                                       const trimmed = line.trim();
-                                      if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+                                      if (sanitizeUrl(trimmed)) {
                                         return (
                                           <div key={lIdx} className="truncate">
                                             <a
-                                              href={trimmed}
+                                              href={sanitizeUrl(trimmed) || '#'}
                                               target="_blank"
                                               rel="noopener noreferrer"
                                               referrerPolicy="no-referrer"
@@ -3311,8 +3312,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             <div key={fIdx} className="flex justify-between items-start py-1 px-1">
                               <span className="text-zinc-500 dark:text-zinc-400 font-medium shrink-0 w-36">{field.label}</span>
                               <span className={`text-right word-break break-words font-semibold text-zinc-850 dark:text-zinc-100 ${field.highlight ? 'text-indigo-600 dark:text-indigo-400 font-extrabold text-xs' : ''}`}>
-                                {field.isLink && field.val ? (
-                                  <a href={field.val} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-bold underline hover:text-indigo-500 transition-colors">
+                                {field.isLink && sanitizeUrl(field.val) ? (
+                                  <a href={sanitizeUrl(field.val) || '#'} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-bold underline hover:text-indigo-500 transition-colors">
                                     {field.val.length > 40 ? 'Ver enlace web' : field.val}
                                   </a>
                                 ) : (field as any).copyable && field.val ? (
