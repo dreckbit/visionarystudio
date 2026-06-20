@@ -388,7 +388,7 @@ export default function App() {
   };
 
   // DB Handlers
-  const handleNewForm = () => {
+  const handleNewForm = (silent: boolean = false) => {
     setEditingId(null);
     setProveedoresInputStr('');
     setFormState({
@@ -427,7 +427,7 @@ export default function App() {
       devRecursosGraficos: '',
       devRecursosVideo: '',
     });
-    showToastMsg('Formulario restablecido para un nuevo análisis');
+    if (!silent) showToastMsg('Formulario restablecido para un nuevo análisis');
   };
 
   const handleCopyDevInfo = () => {
@@ -552,8 +552,13 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
       }
 
       const savedId = await guardarAnalisis(parsedData);
-      setEditingId(savedId);
-      showToastMsg(editingId ? 'Análisis actualizado exitosamente' : 'Análisis guardado exitosamente', 'success');
+      if (editingId) {
+        setEditingId(savedId);
+        showToastMsg('Análisis actualizado exitosamente', 'success');
+      } else {
+        showToastMsg('Análisis guardado exitosamente', 'success');
+        handleNewForm(true);
+      }
       refreshAllData();
     } catch (err: any) {
       showToastMsg(err.message || 'Error al guardar el producto', 'error');
