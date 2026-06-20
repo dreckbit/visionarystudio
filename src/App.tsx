@@ -1,0 +1,3433 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  TrendingUp,
+  Plus,
+  Trash2,
+  Save,
+  FileDown,
+  FileUp,
+  ChevronDown,
+  ChevronUp,
+  Coins,
+  Eye,
+  Edit,
+  Sun,
+  Moon,
+  Settings,
+  Layers,
+  Video,
+  Link as LinkIcon,
+  Search,
+  CheckCircle,
+  HelpCircle,
+  Download,
+  AlertTriangle,
+  Sparkles,
+  Info,
+  Calendar,
+  DollarSign,
+  Briefcase,
+  X,
+  PlusCircle,
+  Tag,
+  Copy,
+  Lightbulb,
+  Store,
+  ListTodo,
+  ExternalLink,
+  Image as ImageIcon
+} from 'lucide-react';
+
+import { Analisis, CalcParams, PaisTienda, KeywordSeguimiento, TiendaSeguimiento } from './types';
+import {
+  guardarAnalisis,
+  obtenerTodos,
+  obtenerPorId,
+  eliminarAnalisis,
+  limpiarTodo,
+  contarProductos,
+  getDevelopers,
+  saveDevelopers,
+  getStores,
+  saveStores,
+  getCollections,
+  saveCollections,
+  getActions,
+  saveActions,
+  getPlatforms,
+  savePlatforms,
+  getFletes,
+  saveFletes,
+  getPaisesDestino,
+  savePaisesDestino,
+  getCostosAdm,
+  saveCostosAdm,
+  getFulfillments,
+  saveFulfillments,
+  getSeguimientoTiendas,
+  saveSeguimientoTiendas,
+  getSeguimientoKeywords,
+  saveSeguimientoKeywords
+} from './db';
+
+import {
+  evaluateProduct,
+  getProveedoresArray,
+  getProveedoresCount
+} from './utils/scoring';
+
+import {
+  calcularPrecios,
+  FLETES_BASE,
+  CPA2_POR_PAIS,
+  formatCurrency
+} from './utils/calculator';
+
+export default function App() {
+  // Navigation tabs
+  const [activeTab, setActiveTab] = useState<'analisis' | 'calculadora' | 'productos'>('analisis');
+
+  // Application theme
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+
+  // State configurations
+  const [productList, setProductList] = useState<Analisis[]>([]);
+  const [totalProducts, setTotalProducts] = useState<number>(0);
+
+  // Dynamic selector values
+  const [developers, setDevelopers] = useState<string[]>([]);
+  const [stores, setStores] = useState<string[]>([]);
+  const [collections, setCollections] = useState<string[]>([]);
+  const [actions, setActions] = useState<string[]>([]);
+  const [platforms, setPlatforms] = useState<string[]>([]);
+  const [fletes, setFletes] = useState<string[]>([]);
+  const [paises, setPaises] = useState<string[]>([]);
+  const [costosAdm, setCostosAdm] = useState<string[]>([]);
+  const [fulfillments, setFulfillments] = useState<string[]>([]);
+
+  // Store checking and keyword tracking states
+  const [seguimientoTiendas, setSeguimientoTiendasList] = useState<TiendaSeguimiento[]>([]);
+  const [seguimientoKeywords, setSeguimientoKeywordsList] = useState<KeywordSeguimiento[]>([]);
+  const [newKeywordText, setNewKeywordText] = useState<string>('');
+  const [editingStoreCheckId, setEditingStoreCheckId] = useState<string | null>(null);
+  const [filterStoreSearch, setFilterStoreSearch] = useState<string>('');
+  const [formSeguimiento, setFormSeguimiento] = useState<Partial<TiendaSeguimiento>>({
+    nombreProducto: '',
+    nombreTienda: '',
+    linkTienda: '',
+    fanPage: '',
+    linkFanPage: '',
+    linkAdLibraryFB: '',
+    linkAdLibraryTikTok: '',
+    comentario: '',
+    foto: '',
+    fechaVisualizacion: new Date().toISOString().split('T')[0]
+  });
+
+  // active editing identifier
+  const [editingId, setEditingId] = useState<number | null>(null);
+
+  // Raw interactive form inputs
+  const [formState, setFormState] = useState<Partial<Analisis>>({
+    producto: '',
+    fecha: new Date().toISOString().split('T')[0],
+    plataforma: 'Dropi',
+    enlaceProducto: '',
+    palabrasClave: '',
+    foto: '',
+    precioProveedor: 0,
+    precioVentaSugerido: 0,
+    precioVentaReal: 0,
+    precioCompetencia: 0,
+    cantidadCompetidores: 'Menos de 2',
+    disponibleCatalogo: 'Si',
+    puedeImportar: 'Si',
+    ticket: 'Bajo',
+    supleNecesidad: 'Si',
+    necesidadSuple: '',
+    efectoWOW: 'Si',
+    anuncioCautivador: 'No',
+    altaPercepcionValor: 'Si',
+    esBlack: 'No',
+    tienda: '',
+    linkVideo: '',
+    anguloVenta: '',
+    campanasCP: '',
+    accionPT: '',
+    coleccion: '',
+    estadoCampana: 'APAGADO',
+    quienDesarrolla: '',
+    notas: '',
+    devNombreReferencia: '',
+    devDescripcionInput: '',
+    devReviewsInput: '',
+    devRecursosGraficos: '',
+    devRecursosVideo: '',
+  });
+
+  const [isDevCardExpanded, setIsDevCardExpanded] = useState<boolean>(true);
+  const [isCriticalRuleExpanded, setIsCriticalRuleExpanded] = useState<boolean>(false);
+  const [isMarketplaceMessageExpanded, setIsMarketplaceMessageExpanded] = useState<boolean>(false);
+
+  const [proveedoresInputStr, setProveedoresInputStr] = useState<string>('');
+
+  // Breakdown visibility toggle
+  const [breakdownVisible, setBreakdownVisible] = useState<boolean>(false);
+
+  // Slide-out detail drawer state
+  const [detailItem, setDetailItem] = useState<Analisis | null>(null);
+  const [isDetailRefNameExpanded, setIsDetailRefNameExpanded] = useState<boolean>(false);
+  const [isDetailDescExpanded, setIsDetailDescExpanded] = useState<boolean>(false);
+  const [isDetailReviewsExpanded, setIsDetailReviewsExpanded] = useState<boolean>(false);
+  const [isDetailRecursosGraficosExpanded, setIsDetailRecursosGraficosExpanded] = useState<boolean>(false);
+  const [isDetailRecursosVideoExpanded, setIsDetailRecursosVideoExpanded] = useState<boolean>(false);
+
+  const openDetailItem = (product: Analisis) => {
+    setIsDetailRefNameExpanded(false);
+    setIsDetailDescExpanded(false);
+    setIsDetailReviewsExpanded(false);
+    setIsDetailRecursosGraficosExpanded(false);
+    setIsDetailRecursosVideoExpanded(false);
+    setDetailItem(product);
+  };
+
+  // Manage config modal states
+  const [activeConfigKey, setActiveConfigKey] = useState<'developers' | 'stores' | 'collections' | 'actions' | 'platforms' | 'fletes' | 'paises' | 'costosAdm' | 'fulfillments' | null>(null);
+  const [newConfigItem, setNewConfigItem] = useState<string>('');
+  const [newFleteCountry, setNewFleteCountry] = useState<string>('');
+  const [newFleteValue, setNewFleteValue] = useState<string>('');
+
+  // General alert dialog states
+  const [confirmDialog, setConfirmDialog] = useState<{
+    show: boolean;
+    title: string;
+    message: string;
+    action: () => void | Promise<void>;
+  } | null>(null);
+
+  // Toast notifier states
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  // History filtering and sorting states
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [filterColeccion, setFilterColeccion] = useState<string>('');
+  const [filterVeredicto, setFilterVeredicto] = useState<string>('');
+
+  // Dynamic Calculator Input States
+  const [calcParams, setCalcParams] = useState<CalcParams>({
+    pais: 'Colombia',
+    precioProveedor: 0,
+    fleteBase: null,
+    costAdm: 0,
+    fullfilment: 0,
+    pctUtilidad: 15,
+    pctEfectividad: 75,
+    pctCPA: 20,
+    pctCancelados: 10,
+    pctImpuestos: 0,
+    cpa2: null
+  });
+
+  // Init loads
+  useEffect(() => {
+    // Sync theme
+    const savedTheme = localStorage.getItem('theme') || 'light';
+    setTheme(savedTheme as 'light' | 'dark');
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    if (savedTheme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+
+    // Load from DB
+    refreshAllData();
+  }, []);
+
+  const refreshAllData = async () => {
+    try {
+      const items = await obtenerTodos();
+      setProductList(items);
+
+      const count = await contarProductos();
+      setTotalProducts(count);
+
+      // Lists
+      const devs = await getDevelopers();
+      setDevelopers(devs);
+
+      const sts = await getStores();
+      setStores(sts);
+
+      const cols = await getCollections();
+      setCollections(cols);
+
+      const acts = await getActions();
+      setActions(acts);
+
+      const plats = await getPlatforms();
+      setPlatforms(plats);
+
+      const flts = await getFletes();
+      setFletes(flts);
+
+      const pss = await getPaisesDestino();
+      setPaises(pss);
+
+      const c_adm = await getCostosAdm();
+      setCostosAdm(c_adm);
+
+      const fffs = await getFulfillments();
+      setFulfillments(fffs);
+
+      const stores_check = await getSeguimientoTiendas();
+      setSeguimientoTiendasList(stores_check);
+
+      const kws_check = await getSeguimientoKeywords();
+      setSeguimientoKeywordsList(kws_check);
+    } catch (err) {
+      console.error('Initial DB Load error: ', err);
+    }
+  };
+
+  const showToastMsg = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  const toggleTheme = () => {
+    const next = theme === 'light' ? 'dark' : 'light';
+    setTheme(next);
+    document.documentElement.setAttribute('data-theme', next);
+    if (next === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+    localStorage.setItem('theme', next);
+  };
+
+  // Real-time calculated evaluation results
+  const scoreResult = evaluateProduct(formState, proveedoresInputStr);
+
+  // Sync pricing updates on proveedor change to calculator suggestions
+  useEffect(() => {
+    const pProv = Number(formState.precioProveedor) || 0;
+    if (pProv > 0 && calcParams.precioProveedor !== pProv) {
+      setCalcParams(prev => ({ ...prev, precioProveedor: pProv }));
+    }
+  }, [formState.precioProveedor]);
+
+  // Execute calculator with current params
+  const currentCalcResult = calcularPrecios({
+    ...calcParams,
+    precioVentaReal: formState.precioVentaReal || 0
+  });
+
+  // Track calculated suggests inside formula bounds
+  useEffect(() => {
+    if (currentCalcResult.precioSugerido > 0 && formState.precioVentaSugerido !== currentCalcResult.precioSugerido) {
+      setFormState(prev => ({ ...prev, precioVentaSugerido: currentCalcResult.precioSugerido }));
+    }
+  }, [currentCalcResult.precioSugerido]);
+
+  // Helper to extract value by country code or name from configured string lists
+  const getValueForCountry = (country: string, list: string[]): number | null => {
+    const searchUpper = country.toUpperCase();
+    const searchShort = country.substring(0, 2).toUpperCase();
+    
+    const foundStr = list.find(item => {
+      const parts = item.split(' - ');
+      if (parts.length < 2) return false;
+      const key = parts[0].trim().toUpperCase();
+      return key === searchUpper || key === searchShort;
+    });
+    
+    if (foundStr) {
+      const val = Number(foundStr.split(' - ')[1]);
+      return isNaN(val) ? null : val;
+    }
+    return null;
+  };
+
+  // Update Country constants in Calculator automatically
+  const handleCountryChange = (country: PaisTienda) => {
+    const fleteBaseVal = getValueForCountry(country, fletes) ?? FLETES_BASE[country] ?? null;
+    const costAdmVal = getValueForCountry(country, costosAdm) ?? 0;
+    const fullfilmentVal = getValueForCountry(country, fulfillments) ?? 0;
+
+    setCalcParams(prev => ({
+      ...prev,
+      pais: country,
+      fleteBase: fleteBaseVal,
+      costAdm: costAdmVal,
+      fullfilment: fullfilmentVal,
+      cpa2: CPA2_POR_PAIS[country] || null
+    }));
+  };
+
+  // Image base64 loading handlers
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files && files[0]) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        if (event.target?.result) {
+          setFormState(prev => ({ ...prev, foto: event.target?.result as string }));
+          showToastMsg('Imagen de producto cargada correctamente');
+        }
+      };
+      reader.readAsDataURL(files[0]);
+    }
+  };
+
+  // DB Handlers
+  const handleNewForm = () => {
+    setEditingId(null);
+    setProveedoresInputStr('');
+    setFormState({
+      producto: '',
+      fecha: new Date().toISOString().split('T')[0],
+      plataforma: platforms[0] || 'Dropi',
+      enlaceProducto: '',
+      palabrasClave: '',
+      foto: '',
+      precioProveedor: 0,
+      precioVentaSugerido: 0,
+      precioVentaReal: 0,
+      precioCompetencia: 0,
+      cantidadCompetidores: 'Menos de 2',
+      disponibleCatalogo: 'Si',
+      puedeImportar: 'Si',
+      ticket: 'Bajo',
+      supleNecesidad: 'Si',
+      necesidadSuple: '',
+      efectoWOW: 'Si',
+      anuncioCautivador: 'No',
+      altaPercepcionValor: 'Si',
+      esBlack: 'No',
+      tienda: stores[0] || '',
+      linkVideo: '',
+      anguloVenta: '',
+      campanasCP: '',
+      accionPT: actions[0] || '',
+      coleccion: collections[0] || '',
+      estadoCampana: 'APAGADO',
+      quienDesarrolla: developers[0] || '',
+      notas: '',
+      devNombreReferencia: '',
+      devDescripcionInput: '',
+      devReviewsInput: '',
+      devRecursosGraficos: '',
+      devRecursosVideo: '',
+    });
+    showToastMsg('Formulario restablecido para un nuevo análisis');
+  };
+
+  const handleCopyDevInfo = () => {
+    const pName = formState.producto || 'Sin nombre definido';
+    const refName = formState.devNombreReferencia || 'No indicado';
+    const refDesc = formState.devDescripcionInput || 'No indicada';
+    const refReviews = formState.devReviewsInput || 'No indicadas';
+    const refRecursosGraficos = formState.devRecursosGraficos || 'No indicados';
+    const refRecursosVideo = formState.devRecursosVideo || 'No indicados';
+
+    const text = `=== INFORME DE DESARROLLO DE PRODUCTO (PARA ENVIAR A IA) ===
+
+[INFORMACIÓN DEL NUEVO PRODUCTO]
+- Nombre tentativo: ${pName}
+
+[COMPETENCIA & MARKETPLACES ENCONTRADOS]
+- Producto / Link de Referencia en Amazon / ML: ${refName}
+
+[DESCRIPCIÓN Base & CARACTERÍSTICAS]
+${refDesc}
+
+[OPINIONES & REVIEWS CLAVE (INSIGHTS)]
+${refReviews}
+
+[RECURSOS GRÁFICOS (LINKS)]
+${refRecursosGraficos}
+
+[RECURSOS DE VIDEO (LINKS)]
+${refRecursosVideo}
+
+==================================================
+PROMPT RECOMENDADO PARA COPYS Y NAMING CON OTRA IA:
+"Hola. Estoy desarrollando un nuevo producto para mi tienda online de ecommerce. He investigado el producto de referencia y recopilado descripciones y opiniones reales de compradores en marketplaces. 
+
+Basándote en estos datos, ayúdame con las siguientes tareas de marketing y copywriting:
+1. Naming Persuasivo: Genera 5 nombres comerciales creativos, fáciles de recordar y orientados a ventas para el mercado de Colombia/Hispanoamérica.
+2. Ángulos de Venta (Hooks): Identifica los 3 dolores o deseos más grandes de los clientes (basados en las reviews malas y buenas de la competencia) y redacta 3 ganchos publicitarios disruptivos.
+3. Propuesta de Valor: Escribe una breve propuesta de valor para usar de encabezado en mi landing page.
+4. Objeciones Resueltas: Identifica las 2 quejas principales en las opiniones y describe cómo podemos posicionar nuestro producto para resolverlas de antemano.
+
+Aquí tienes la información recopilada del competidor:
+- Producto de Referencia: ${refName}
+- Información/Descripción Base: ${refDesc}
+- Reviews/Comentarios Clave: ${refReviews}
+
+Por favor, genera respuestas enfocadas en conversión directa (Direct Response Copywriting)."
+==================================================`;
+
+    navigator.clipboard.writeText(text);
+    showToastMsg('Ficha de desarrollo y Prompt de IA copiados al portapapeles 🚀');
+  };
+
+  const handleCopyDetailItemDevInfo = (item: Analisis) => {
+    const pName = item.producto || 'Sin nombre definido';
+    const refName = item.devNombreReferencia || 'No indicado';
+    const refDesc = item.devDescripcionInput || 'No indicada';
+    const refReviews = item.devReviewsInput || 'No indicadas';
+    const refRecursosGraficos = item.devRecursosGraficos || 'No indicados';
+    const refRecursosVideo = item.devRecursosVideo || 'No indicados';
+
+    const text = `=== INFORME DE DESARROLLO DE PRODUCTO (PARA ENVIAR A IA) ===
+
+[INFORMACIÓN DEL NUEVO PRODUCTO]
+- Nombre tentativo: ${pName}
+
+[COMPETENCIA & MARKETPLACES ENCONTRADOS]
+- Producto / Link de Referencia en Amazon / ML: ${refName}
+
+[DESCRIPCIÓN Base & CARACTERÍSTICAS]
+${refDesc}
+
+[OPINIONES & REVIEWS CLAVE (INSIGHTS)]
+${refReviews}
+
+[RECURSOS GRÁFICOS (LINKS)]
+${refRecursosGraficos}
+
+[RECURSOS DE VIDEO (LINKS)]
+${refRecursosVideo}
+
+==================================================
+PROMPT RECOMENDADO PARA COPYS Y NAMING CON OTRA IA:
+"Hola. Estoy desarrollando un nuevo producto para mi tienda online de ecommerce. He investigado el producto de referencia y recopilado descripciones y opiniones reales de compradores en marketplaces. 
+
+Basándote en estos datos, ayúdame con las siguientes tareas de marketing y copywriting:
+1. Naming Persuasivo: Genera 5 nombres comerciales creativos, fáciles de recordar y orientados a ventas para el mercado de Colombia/Hispanoamérica.
+2. Ángulos de Venta (Hooks): Identifica los 3 dolores o deseos más grandes de los clientes (basados en las reviews malas y buenas de la competencia) y redacta 3 ganchos publicitarios disruptivos.
+3. Propuesta de Valor: Escribe una breve propuesta de valor para usar de encabezado en mi landing page.
+4. Objeciones Resueltas: Identifica las 2 quejas principales en las opiniones y describe cómo podemos posicionar nuestro producto para resolverlas de antemano.
+
+Aquí tienes la información recopilada del competidor:
+- Producto de Referencia: ${refName}
+- Información/Descripción Base: ${refDesc}
+- Reviews/Comentarios Clave: ${refReviews}
+
+Por favor, genera respuestas enfocadas en conversión directa (Direct Response Copywriting)."
+==================================================`;
+
+    navigator.clipboard.writeText(text);
+    showToastMsg('Ficha de desarrollo y Prompt de IA del historial copiados 🚀');
+  };
+
+  const handleSaveProduct = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!formState.producto || !formState.producto.trim()) {
+      showToastMsg('El nombre del producto es obligatorio', 'error');
+      return;
+    }
+
+    try {
+      const parsedData: Partial<Analisis> = {
+        ...formState,
+        proveedores: getProveedoresArray(proveedoresInputStr),
+        score: scoreResult.scoreFinal,
+        resultado: scoreResult.resultado,
+        categoria: scoreResult.category,
+        mensajeMarketplace: scoreResult.marketMessage
+      };
+
+      if (editingId) {
+        parsedData.id = editingId;
+      }
+
+      const savedId = await guardarAnalisis(parsedData);
+      setEditingId(savedId);
+      showToastMsg(editingId ? 'Análisis actualizado exitosamente' : 'Análisis guardado exitosamente', 'success');
+      refreshAllData();
+    } catch (err: any) {
+      showToastMsg(err.message || 'Error al guardar el producto', 'error');
+    }
+  };
+
+  const handleDeleteProduct = () => {
+    if (!editingId) return;
+    setConfirmDialog({
+      show: true,
+      title: 'Eliminar Producto',
+      message: `¿Estás seguro de que deseas eliminar permanentemente el producto "${formState.producto}"? Esta operación es irreversible.`,
+      action: async () => {
+        try {
+          await eliminarAnalisis(editingId);
+          handleNewForm();
+          showToastMsg('Producto eliminado');
+          refreshAllData();
+        } catch (err: any) {
+          showToastMsg(err.message || 'Error al eliminar', 'error');
+        }
+      }
+    });
+  };
+
+  const triggerSearchEdit = async (id: number) => {
+    try {
+      const data = await obtenerPorId(id);
+      if (data) {
+        setEditingId(data.id || null);
+        setFormState(data);
+        setProveedoresInputStr(Array.isArray(data.proveedores) ? data.proveedores.join(', ') : '');
+        setActiveTab('analisis');
+        showToastMsg(`Cargado: ${data.producto}`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } catch (err) {
+      showToastMsg('Error al cargar el análisis', 'error');
+    }
+  };
+
+  // Config lists updates
+  const handleAddConfigItem = async () => {
+    const isDualField = activeConfigKey === 'fletes' || activeConfigKey === 'costosAdm' || activeConfigKey === 'fulfillments';
+    if (!isDualField && !newConfigItem.trim()) return;
+    if (!activeConfigKey) return;
+    
+    try {
+      let updated: string[] = [];
+
+      if (isDualField) {
+        const country = newFleteCountry.trim().toUpperCase();
+        const valueNum = Number(newFleteValue);
+        if (!country || isNaN(valueNum) || valueNum < 0) {
+          showToastMsg('Ingresa un país/código y un valor de costo válido', 'error');
+          return;
+        }
+        const itemStr = `${country} - ${valueNum}`;
+
+        if (activeConfigKey === 'fletes') {
+          if (fletes.includes(itemStr)) { showToastMsg('Este flete ya existe', 'error'); return; }
+          updated = [...fletes, itemStr].sort();
+          await saveFletes(updated);
+          setFletes(updated);
+        } else if (activeConfigKey === 'costosAdm') {
+          if (costosAdm.includes(itemStr)) { showToastMsg('Este costo administrativo ya existe', 'error'); return; }
+          updated = [...costosAdm, itemStr].sort();
+          await saveCostosAdm(updated);
+          setCostosAdm(updated);
+        } else if (activeConfigKey === 'fulfillments') {
+          if (fulfillments.includes(itemStr)) { showToastMsg('Este costo de fulfillment ya existe', 'error'); return; }
+          updated = [...fulfillments, itemStr].sort();
+          await saveFulfillments(updated);
+          setFulfillments(updated);
+        }
+        setNewFleteCountry('');
+        setNewFleteValue('');
+      } else {
+        const trimmed = newConfigItem.trim();
+        if (activeConfigKey === 'developers') {
+          if (developers.includes(trimmed)) { showToastMsg('Este elemento ya existe', 'error'); return; }
+          updated = [...developers, trimmed].sort();
+          await saveDevelopers(updated);
+          setDevelopers(updated);
+        } else if (activeConfigKey === 'stores') {
+          if (stores.includes(trimmed)) { showToastMsg('Este elemento ya existe', 'error'); return; }
+          updated = [...stores, trimmed].sort();
+          await saveStores(updated);
+          setStores(updated);
+        } else if (activeConfigKey === 'collections') {
+          if (collections.includes(trimmed)) { showToastMsg('Este elemento ya existe', 'error'); return; }
+          updated = [...collections, trimmed].sort();
+          await saveCollections(updated);
+          setCollections(updated);
+        } else if (activeConfigKey === 'actions') {
+          if (actions.includes(trimmed)) { showToastMsg('Este elemento ya existe', 'error'); return; }
+          updated = [...actions, trimmed].sort();
+          await saveActions(updated);
+          setActions(updated);
+        } else if (activeConfigKey === 'platforms') {
+          if (platforms.includes(trimmed)) { showToastMsg('Este elemento ya existe', 'error'); return; }
+          updated = [...platforms, trimmed].sort();
+          await savePlatforms(updated);
+          setPlatforms(updated);
+        } else if (activeConfigKey === 'paises') {
+          if (paises.includes(trimmed)) { showToastMsg('Este país ya existe', 'error'); return; }
+          updated = [...paises, trimmed].sort();
+          await savePaisesDestino(updated);
+          setPaises(updated);
+        }
+        setNewConfigItem('');
+      }
+
+      showToastMsg('Elemento agregado');
+    } catch (err: any) {
+      showToastMsg(err.message || 'Error al agregar', 'error');
+    }
+  };
+
+  const handleDeleteConfigItem = async (val: string) => {
+    if (!activeConfigKey) return;
+
+    try {
+      let updated: string[] = [];
+
+      if (activeConfigKey === 'fletes') {
+        if (fletes.length <= 1) { showToastMsg('Se requiere al menos un flete disponible', 'error'); return; }
+        updated = fletes.filter(d => d !== val);
+        await saveFletes(updated);
+        setFletes(updated);
+      } else if (activeConfigKey === 'costosAdm') {
+        if (costosAdm.length <= 1) { showToastMsg('Se requiere al menos un costo disponible', 'error'); return; }
+        updated = costosAdm.filter(d => d !== val);
+        await saveCostosAdm(updated);
+        setCostosAdm(updated);
+      } else if (activeConfigKey === 'fulfillments') {
+        if (fulfillments.length <= 1) { showToastMsg('Se requiere al menos un costo disponible', 'error'); return; }
+        updated = fulfillments.filter(d => d !== val);
+        await saveFulfillments(updated);
+        setFulfillments(updated);
+      } else if (activeConfigKey === 'paises') {
+        if (paises.length <= 1) { showToastMsg('Se requiere al menos un país disponible', 'error'); return; }
+        updated = paises.filter(d => d !== val);
+        await savePaisesDestino(updated);
+        setPaises(updated);
+      } else if (activeConfigKey === 'developers') {
+        if (developers.length <= 1) { showToastMsg('Se requiere al menos un elemento disponible', 'error'); return; }
+        updated = developers.filter(d => d !== val);
+        await saveDevelopers(updated);
+        setDevelopers(updated);
+      } else if (activeConfigKey === 'stores') {
+        if (stores.length <= 1) { showToastMsg('Se requiere al menos un elemento disponible', 'error'); return; }
+        updated = stores.filter(d => d !== val);
+        await saveStores(updated);
+        setStores(updated);
+      } else if (activeConfigKey === 'collections') {
+        if (collections.length <= 1) { showToastMsg('Se requiere al menos un elemento disponible', 'error'); return; }
+        updated = collections.filter(d => d !== val);
+        await saveCollections(updated);
+        setCollections(updated);
+      } else if (activeConfigKey === 'actions') {
+        if (actions.length <= 1) { showToastMsg('Se requiere al menos un elemento disponible', 'error'); return; }
+        updated = actions.filter(d => d !== val);
+        await saveActions(updated);
+        setActions(updated);
+      } else if (activeConfigKey === 'platforms') {
+        if (platforms.length <= 1) { showToastMsg('Se requiere al menos un elemento disponible', 'error'); return; }
+        updated = platforms.filter(d => d !== val);
+        await savePlatforms(updated);
+        setPlatforms(updated);
+      }
+
+      showToastMsg('Elemento eliminado');
+    } catch (err: any) {
+      showToastMsg(err.message || 'Error al eliminar', 'error');
+    }
+  };
+
+  const handleImportJSON = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files && files[0]) {
+      try {
+        const text = await files[0].text();
+        const parsed = JSON.parse(text);
+        const listToImport = Array.isArray(parsed) ? parsed : [parsed];
+        
+        let successCount = 0;
+        for (const raw of listToImport) {
+          if (raw.producto) {
+            delete raw.id; // clear stored index
+            await guardarAnalisis(raw);
+            successCount++;
+          }
+        }
+        
+        showToastMsg(`${successCount} producto(s) importado(s) correctamente`);
+        refreshAllData();
+      } catch (err: any) {
+        showToastMsg('Error en formato de archivo de importación: ' + err.message, 'error');
+      }
+      e.target.value = '';
+    }
+  };
+
+  const handleExportAllJSON = () => {
+    if (productList.length === 0) {
+      showToastMsg('No hay productos para exportar', 'error');
+      return;
+    }
+    const blob = new Blob([JSON.stringify(productList, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `analisis-todos-${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToastMsg('Exportación completada');
+  };
+
+  const handleExportSingleJSON = (item: Analisis) => {
+    const blob = new Blob([JSON.stringify(item, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `analisis-${item.producto.slice(0, 20).replace(/[^a-zA-Z0-9]/g, '_')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleClearDatabase = () => {
+    setConfirmDialog({
+      show: true,
+      title: 'Limpiar base de datos',
+      message: '¿Estás seguro de que deseas eliminar TODOS los análisis guardados? Esta acción es definitiva y vaciará permanentemente tu historial.',
+      action: async () => {
+        try {
+          await limpiarTodo();
+          handleNewForm();
+          showToastMsg('Base de datos vaciada por completo');
+          refreshAllData();
+        } catch (err: any) {
+          showToastMsg(err.message, 'error');
+        }
+      }
+    });
+  };
+
+  // =========================================================================
+  // HANDLERS FOR SEGUIMIENTO DE TIENDAS
+  // =========================================================================
+  
+  // Keyword Daily Checklist
+  const handleAddKeyword = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const txt = newKeywordText.trim();
+    if (!txt) return;
+    
+    const newKw: KeywordSeguimiento = {
+      id: Date.now().toString(),
+      texto: txt,
+      usado: false
+    };
+    
+    const updated = [...seguimientoKeywords, newKw];
+    setSeguimientoKeywordsList(updated);
+    setNewKeywordText('');
+    await saveSeguimientoKeywords(updated);
+    showToastMsg('Palabra clave de búsqueda agregada');
+  };
+
+  const handleToggleKeyword = async (id: string) => {
+    const updated = seguimientoKeywords.map(kw => {
+      if (kw.id === id) {
+        return { ...kw, usado: !kw.usado };
+      }
+      return kw;
+    });
+    setSeguimientoKeywordsList(updated);
+    await saveSeguimientoKeywords(updated);
+  };
+
+  const handleDeleteKeyword = async (id: string) => {
+    const updated = seguimientoKeywords.filter(kw => kw.id !== id);
+    setSeguimientoKeywordsList(updated);
+    await saveSeguimientoKeywords(updated);
+    showToastMsg('Palabra clave eliminada');
+  };
+
+  const handleResetKeywordsToday = async () => {
+    const updated = seguimientoKeywords.map(kw => ({ ...kw, usado: false }));
+    setSeguimientoKeywordsList(updated);
+    await saveSeguimientoKeywords(updated);
+    showToastMsg('Checklist diaria restablecida (todas desactivadas)');
+  };
+
+  // Competitor Store Tracking CRUD
+  const handleSaveStoreCheck = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    
+    if (!formSeguimiento.nombreProducto?.trim() && !formSeguimiento.nombreTienda?.trim()) {
+      showToastMsg('Ingresa al menos el nombre del producto o de la tienda', 'error');
+      return;
+    }
+    
+    try {
+      let updated: TiendaSeguimiento[];
+      const isEditing = !!editingStoreCheckId;
+      
+      if (isEditing) {
+        updated = seguimientoTiendas.map(item => {
+          if (item.id === editingStoreCheckId) {
+            return {
+              ...item,
+              fechaVisualizacion: formSeguimiento.fechaVisualizacion || new Date().toISOString().split('T')[0],
+              nombreProducto: (formSeguimiento.nombreProducto || '').trim(),
+              nombreTienda: (formSeguimiento.nombreTienda || '').trim(),
+              linkTienda: (formSeguimiento.linkTienda || '').trim(),
+              fanPage: (formSeguimiento.fanPage || '').trim(),
+              linkFanPage: (formSeguimiento.linkFanPage || '').trim(),
+              linkAdLibraryFB: (formSeguimiento.linkAdLibraryFB || '').trim(),
+              linkAdLibraryTikTok: (formSeguimiento.linkAdLibraryTikTok || '').trim(),
+              comentario: (formSeguimiento.comentario || '').trim(),
+              foto: formSeguimiento.foto || ''
+            };
+          }
+          return item;
+        });
+        showToastMsg('Registro de tienda actualizado');
+      } else {
+        const newItem: TiendaSeguimiento = {
+          id: Date.now().toString(),
+          fechaVisualizacion: formSeguimiento.fechaVisualizacion || new Date().toISOString().split('T')[0],
+          nombreProducto: (formSeguimiento.nombreProducto || '').trim(),
+          nombreTienda: (formSeguimiento.nombreTienda || '').trim(),
+          linkTienda: (formSeguimiento.linkTienda || '').trim(),
+          fanPage: (formSeguimiento.fanPage || '').trim(),
+          linkFanPage: (formSeguimiento.linkFanPage || '').trim(),
+          linkAdLibraryFB: (formSeguimiento.linkAdLibraryFB || '').trim(),
+          linkAdLibraryTikTok: (formSeguimiento.linkAdLibraryTikTok || '').trim(),
+          comentario: (formSeguimiento.comentario || '').trim(),
+          foto: formSeguimiento.foto || ''
+        };
+        updated = [newItem, ...seguimientoTiendas];
+        showToastMsg('Nueva tienda agregada al seguimiento');
+      }
+      
+      setSeguimientoTiendasList(updated);
+      await saveSeguimientoTiendas(updated);
+      handleCancelStoreCheckEdit();
+    } catch (err: any) {
+      showToastMsg('Error al guardar tienda: ' + err.message, 'error');
+    }
+  };
+
+  const handleEditStoreCheck = (item: TiendaSeguimiento) => {
+    setEditingStoreCheckId(item.id);
+    setFormSeguimiento({
+      nombreProducto: item.nombreProducto,
+      nombreTienda: item.nombreTienda,
+      linkTienda: item.linkTienda || '',
+      fanPage: item.fanPage,
+      linkFanPage: item.linkFanPage,
+      linkAdLibraryFB: item.linkAdLibraryFB,
+      linkAdLibraryTikTok: item.linkAdLibraryTikTok,
+      comentario: item.comentario,
+      foto: item.foto || '',
+      fechaVisualizacion: item.fechaVisualizacion
+    });
+    const element = document.getElementById('form-seguimiento-tiendas');
+    if (element) {
+      element.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  const handleDeleteStoreCheck = async (id: string) => {
+    setConfirmDialog({
+      show: true,
+      title: 'Eliminar seguimiento',
+      message: '¿Estás seguro de que deseas eliminar este registro de tienda?',
+      action: async () => {
+        const updated = seguimientoTiendas.filter(item => item.id !== id);
+        setSeguimientoTiendasList(updated);
+        await saveSeguimientoTiendas(updated);
+        showToastMsg('Tienda eliminada del seguimiento');
+        if (editingStoreCheckId === id) {
+          handleCancelStoreCheckEdit();
+        }
+      }
+    });
+  };
+
+  const handleCancelStoreCheckEdit = () => {
+    setEditingStoreCheckId(null);
+    setFormSeguimiento({
+      nombreProducto: '',
+      nombreTienda: '',
+      linkTienda: '',
+      fanPage: '',
+      linkFanPage: '',
+      linkAdLibraryFB: '',
+      linkAdLibraryTikTok: '',
+      comentario: '',
+      foto: '',
+      fechaVisualizacion: new Date().toISOString().split('T')[0]
+    });
+  };
+
+  const handleStoreFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    if (file.size > 2 * 1024 * 1024) {
+      showToastMsg('La imagen no puede superar los 2MB', 'error');
+      return;
+    }
+    
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setFormSeguimiento(prev => ({ ...prev, foto: event.target?.result as string }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Color mappings
+  const getCategoryTheme = (category: string) => {
+    if (category === 'Testeo fijo') {
+      return {
+        bg: 'bg-emerald-50 dark:bg-emerald-950/25',
+        border: 'border-emerald-200 dark:border-emerald-800',
+        text: 'text-emerald-700 dark:text-emerald-400',
+        accentHex: 'rgba(16, 185, 129, 1)',
+        badge: 'bg-emerald-500 text-white'
+      };
+    }
+    if (category === 'Alta posibilidad de testeo') {
+      return {
+        bg: 'bg-amber-50 dark:bg-amber-950/25',
+        border: 'border-amber-200 dark:border-amber-800',
+        text: 'text-amber-700 dark:text-amber-400',
+        accentHex: 'rgba(245, 158, 11, 1)',
+        badge: 'bg-amber-500 text-white'
+      };
+    }
+    return {
+      bg: 'bg-rose-50 dark:bg-rose-950/25',
+      border: 'border-rose-200 dark:border-rose-800',
+      text: 'text-rose-700 dark:text-rose-400',
+      accentHex: 'rgba(239, 68, 68, 1)',
+      badge: 'bg-rose-500 text-white'
+    };
+  };
+
+  const catColors = getCategoryTheme(scoreResult.category);
+
+  return (
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors duration-200">
+      
+      {/* ── HEADER NAVIGATION (GEOMETRIC BALANCE STYLE) ── */}
+      <nav className="h-16 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between px-6 shrink-0 sticky top-0 z-40">
+        <div className="flex items-center gap-6">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white">
+              <TrendingUp className="w-5 h-5" />
+            </div>
+            <span className="font-extrabold text-base tracking-tight uppercase">
+              Visionary<span className="text-indigo-600">Studio</span>
+            </span>
+          </div>
+          
+          <div className="h-6 w-[1px] bg-zinc-200 dark:bg-zinc-850 hidden sm:block"></div>
+          
+          <div className="flex gap-5 text-[11px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+            <button
+              onClick={() => setActiveTab('analisis')}
+              className={`py-5 transition cursor-pointer relative ${
+                activeTab === 'analisis'
+                  ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                  : 'hover:text-zinc-900 dark:hover:text-zinc-200'
+              }`}
+            >
+              Análisis
+            </button>
+            <button
+              onClick={() => setActiveTab('calculadora')}
+              className={`py-5 transition cursor-pointer relative ${
+                activeTab === 'calculadora'
+                  ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                  : 'hover:text-zinc-900 dark:hover:text-zinc-200'
+              }`}
+            >
+              Calculadora
+            </button>
+            <button
+              onClick={() => setActiveTab('productos')}
+              className={`py-5 transition cursor-pointer relative ${
+                activeTab === 'productos'
+                  ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                  : 'hover:text-zinc-900 dark:hover:text-zinc-200'
+              }`}
+            >
+              Historial
+            </button>
+            <button
+              onClick={() => setActiveTab('seguimiento')}
+              className={`py-5 transition cursor-pointer relative flex items-center gap-1.5 ${
+                activeTab === 'seguimiento'
+                  ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                  : 'hover:text-zinc-900 dark:hover:text-zinc-200'
+              }`}
+            >
+              Seguimiento de Tiendas
+            </button>
+          </div>
+        </div>
+
+        {/* Suggested Save action position and utilities */}
+        <div className="flex items-center gap-3">
+          <span className="hidden md:inline-flex text-[10px] uppercase tracking-wider font-extrabold px-2.5 py-1 bg-zinc-150 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 border border-zinc-250 dark:border-zinc-850 rounded">
+            {totalProducts} Guardados
+          </span>
+
+          <button
+            onClick={toggleTheme}
+            className="p-2 border border-zinc-200 dark:border-zinc-800/80 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 transition cursor-pointer"
+            title="Cambiar tema visual"
+          >
+            {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+          </button>
+
+          {activeTab === 'analisis' && (
+            <div className="flex items-center gap-2 border-l border-zinc-250 dark:border-zinc-800 pl-3">
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={handleNewForm}
+                  className="px-3 py-2 text-xs font-bold text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 transition cursor-pointer uppercase tracking-wider"
+                >
+                  Nuevo
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleSaveProduct()}
+                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full text-xs font-bold shadow-lg shadow-indigo-100 dark:shadow-none transition-all flex items-center gap-1.5 uppercase tracking-wider cursor-pointer font-sans"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {editingId ? 'Actualizar' : 'Guardar Análisis'}
+              </button>
+            </div>
+          )}
+        </div>
+      </nav>
+
+      {/* ── TOAST MESSAGE ── */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: -20, x: '-50%' }}
+            animate={{ opacity: 1, y: 0, x: '-50%' }}
+            exit={{ opacity: 0, y: -20, x: '-50%' }}
+            className={`fixed top-28 left-1/2 -translate-x-1/2 z-[9999] px-5 py-3 rounded-2xl shadow-xl border text-sm font-semibold flex items-center gap-2 ${
+              toast.type === 'success'
+                ? 'bg-zinc-900 border-zinc-800 text-emerald-400'
+                : 'bg-rose-950/90 border-rose-800 text-rose-300'
+            }`}
+          >
+            <div className={`w-2 h-2 rounded-full ${toast.type === 'success' ? 'bg-emerald-400 animate-ping' : 'bg-rose-400'}`} />
+            {toast.message}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── ROOT TABS BODY ── */}
+      <main className="max-w-7xl mx-auto p-4 md:p-6 lg:p-8">
+        
+        {/* TAB 1: PRODUCT ANALYSIS */}
+        {activeTab === 'analisis' && (
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+            
+            {/* LEFT COLUMN: EDIT FORM (Span 3/5) */}
+            <div className="lg:col-span-3 space-y-6">
+              
+
+              <form onSubmit={handleSaveProduct} className="space-y-6">
+                
+                {/* CARD 1: DATOS BÁSICOS */}
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden">
+                  <div className="border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center gap-2 bg-zinc-50/50 dark:bg-zinc-900/50">
+                    <Layers className="w-4 h-4 text-indigo-500" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Datos Básicos</h3>
+                  </div>
+                  
+                  <div className="p-5 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Fecha</label>
+                        <input
+                          type="date"
+                          value={formState.fecha || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, fecha: e.target.value }))}
+                          onClick={e => {
+                            try {
+                              (e.target as any).showPicker();
+                            } catch (_) {}
+                          }}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
+                          required
+                        />
+                      </div>
+                      
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Nombre del Producto</label>
+                        <input
+                          type="text"
+                          placeholder="p. ej. Humidificador Ultrasónico"
+                          value={formState.producto || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, producto: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold"
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Plataforma</label>
+                          <button
+                            type="button"
+                            onClick={() => setActiveConfigKey('platforms')}
+                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                            title="Gestionar plataformas disponibles"
+                          >
+                            <Settings className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <select
+                          value={formState.plataforma || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, plataforma: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
+                        >
+                          <option value="">Seleccionar...</option>
+                          {platforms.map(p => (
+                            <option key={p} value={p}>{p}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Enlace o ID de Producto</label>
+                        <input
+                          type="text"
+                          placeholder="URL del catálogo o ID del proveedor"
+                          value={formState.enlaceProducto || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, enlaceProducto: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Palabras Clave</label>
+                      <input
+                        type="text"
+                        placeholder="separadas por coma (ej. hogar, humidificador, bienestar)"
+                        value={formState.palabrasClave || ''}
+                        onChange={e => setFormState(prev => ({ ...prev, palabrasClave: e.target.value }))}
+                        className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
+                      />
+                    </div>
+
+                    {/* PHOTO INPUT COMPONENT */}
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Imagen del Producto</label>
+                      <div className="flex items-center gap-3">
+                        <label className="flex-1 border-2 border-dashed border-zinc-250 dark:border-zinc-805 hover:border-indigo-500 dark:hover:border-indigo-500 rounded-xl p-4 text-center cursor-pointer bg-transparent hover:bg-indigo-50/5 dark:hover:bg-indigo-950/10 transition-all">
+                          <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+                          <div className="flex flex-col items-center gap-1.5">
+                            <span className="text-xs text-zinc-400 dark:text-zinc-500 font-semibold flex items-center gap-2">
+                              <FileUp className="w-4 h-4 text-zinc-400" />
+                              Haz clic para seleccionar o arrastrar foto de producto
+                            </span>
+                          </div>
+                        </label>
+                        {formState.foto && (
+                          <div className="relative group shrink-0">
+                            {/* PREVIEW CONTAINER WITHOUT ANY HARSH GRAY BACKGROUND COLOR */}
+                            <div className="w-16 h-16 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden flex items-center justify-center p-0.5">
+                              <img src={formState.foto} alt="preview" className="w-full h-full object-cover rounded-lg" />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setFormState(prev => ({ ...prev, foto: '' }))}
+                              className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full text-xs flex items-center justify-center shadow-md hover:bg-rose-600 transition"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* CARD 2: PRECIOS */}
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden">
+                  <div className="border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center gap-2 bg-zinc-50/50 dark:bg-zinc-900/50">
+                    <Coins className="w-4 h-4 text-indigo-500" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Precios y Competidores</h3>
+                  </div>
+
+                  <div className="p-5 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Precio Proveedor ($)</label>
+                        <input
+                          type="number"
+                          value={formState.precioProveedor || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, precioProveedor: Number(e.target.value) }))}
+                          placeholder="Precio unitario de compra / coste inicial"
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold text-rose-600 dark:text-rose-400"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
+                          Lista de Tiendas Proveedoras ({getProveedoresCount(proveedoresInputStr)})
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="tiendaA, tiendaB, Aliexpress, etc."
+                          value={proveedoresInputStr}
+                          onChange={e => setProveedoresInputStr(e.target.value)}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Cantidad Competidores</label>
+                        <select
+                          value={formState.cantidadCompetidores || 'Menos de 2'}
+                          onChange={e => setFormState(prev => ({ ...prev, cantidadCompetidores: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
+                        >
+                          <option value="Menos de 2">Menos de 2</option>
+                          <option value="Entre 2 y 3">Entre 2 y 3</option>
+                          <option value="Mas de 3">Mas de 3</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Precio Competencia ($)</label>
+                        <input
+                          type="number"
+                          value={formState.precioCompetencia || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, precioCompetencia: Number(e.target.value) }))}
+                          placeholder="Precio venta promedio mercado"
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Precio de Venta Sugerido ($)</label>
+                        <input
+                          type="number"
+                          value={formState.precioVentaSugerido || ''}
+                          readOnly
+                          placeholder="Calculado automáticamente"
+                          className="w-full px-3.5 py-2 border border-zinc-200/50 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950/50 text-sm rounded-xl font-bold text-indigo-600 dark:text-indigo-400 cursor-not-allowed outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Precio de Venta Real ($)</label>
+                        <input
+                          type="number"
+                          value={formState.precioVentaReal || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, precioVentaReal: Number(e.target.value) }))}
+                          placeholder="Establece tu precio real definitivo"
+                          className={`w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold ${
+                            formState.precioCompetencia > 0 && formState.precioVentaReal > formState.precioCompetencia
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* CARD 3: EVALUACIÓN */}
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden">
+                  <div className="border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center gap-2 bg-zinc-50/50 dark:bg-zinc-900/50">
+                    <Eye className="w-4 h-4 text-indigo-500" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Parámetros de Evaluación</h3>
+                  </div>
+
+                  <div className="p-5 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Ticket</label>
+                        <select
+                          value={formState.ticket || 'Bajo'}
+                          onChange={e => setFormState(prev => ({ ...prev, ticket: e.target.value }))}
+                          className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none"
+                        >
+                          <option value="Bajo">Bajo (Fácil conversión)</option>
+                          <option value="Medio">Medio (Sugerido)</option>
+                          <option value="Alto">Alto (Gama Premium)</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿En catálogo público?</label>
+                        <select
+                          value={formState.disponibleCatalogo || 'No'}
+                          onChange={e => setFormState(prev => ({ ...prev, disponibleCatalogo: e.target.value as 'Si' | 'No' }))}
+                          className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none"
+                        >
+                          <option value="Si">Sí, disponible</option>
+                          <option value="No">No, exclusivo / nuevo</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Permite importación?</label>
+                        <select
+                          value={formState.puedeImportar || 'Si'}
+                          onChange={e => setFormState(prev => ({ ...prev, puedeImportar: e.target.value as 'Si' | 'No' }))}
+                          className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none"
+                        >
+                          <option value="Si">Sí, factible</option>
+                          <option value="No">No, restricciones</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Satisface necesidad?</label>
+                        <select
+                          value={formState.supleNecesidad || 'Si'}
+                          onChange={e => setFormState(prev => ({ ...prev, supleNecesidad: e.target.value as 'Si' | 'No' }))}
+                          className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none"
+                        >
+                          <option value="Si">Sí</option>
+                          <option value="No">No</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Efecto WOW?</label>
+                        <select
+                          value={formState.efectoWOW || 'Si'}
+                          onChange={e => setFormState(prev => ({ ...prev, efectoWOW: e.target.value as 'Si' | 'No' }))}
+                          className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none"
+                        >
+                          <option value="Si">Sí</option>
+                          <option value="No">No</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Anuncio cautivador?</label>
+                        <select
+                          value={formState.anuncioCautivador || 'No'}
+                          onChange={e => setFormState(prev => ({ ...prev, anuncioCautivador: e.target.value as 'Si' | 'No' }))}
+                          className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none"
+                        >
+                          <option value="Si">Sí</option>
+                          <option value="No">No</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Alta percepción de valor?</label>
+                        <select
+                          value={formState.altaPercepcionValor || 'Si'}
+                          onChange={e => setFormState(prev => ({ ...prev, altaPercepcionValor: e.target.value as 'Si' | 'No' }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none transition-all cursor-pointer"
+                        >
+                          <option value="Si">Sí</option>
+                          <option value="No">No</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Es nicho Black?</label>
+                        <select
+                          value={formState.esBlack || 'No'}
+                          onChange={e => setFormState(prev => ({ ...prev, esBlack: e.target.value as 'Si' | 'No' }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none transition-all cursor-pointer"
+                        >
+                          <option value="Si">Sí (Mayor censura / riesgo)</option>
+                          <option value="No">No (White legal seguro)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Qué necesidad específica suple?</label>
+                      <textarea
+                        rows={2}
+                        placeholder="Define el problema real continuo que soluciona de forma directa..."
+                        value={formState.necesidadSuple || ''}
+                        onChange={e => setFormState(prev => ({ ...prev, necesidadSuple: e.target.value }))}
+                        className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* CARD DE DESARROLLO DE PRODUCTO (COLLAPSIBLE) */}
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden text-zinc-900 dark:text-zinc-100 mb-6">
+                  <div 
+                    onClick={() => setIsDevCardExpanded(!isDevCardExpanded)}
+                    className="border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50 cursor-pointer select-none"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Lightbulb className="w-4 h-4 text-amber-500" />
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Desarrollo e Investigación</h3>
+                      <span className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 rounded-md font-semibold font-mono">IA Ready</span>
+                    </div>
+                    <div>
+                      {isDevCardExpanded ? (
+                        <ChevronUp className="w-4 h-4 text-zinc-400" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-zinc-400" />
+                      )}
+                    </div>
+                  </div>
+
+                  {isDevCardExpanded && (
+                    <div className="p-5 space-y-4">
+                      {/* Strategic warning message preserving user's absolute rule (Collapsible, collapsed by default) */}
+                      <div className="bg-amber-500/5 border border-amber-500/20 text-xs rounded-xl overflow-hidden transition-all duration-300">
+                        <button
+                          type="button"
+                          onClick={() => setIsCriticalRuleExpanded(!isCriticalRuleExpanded)}
+                          className="w-full flex items-center justify-between p-3 text-left font-bold text-amber-805 dark:text-amber-205 select-none cursor-pointer focus:outline-none"
+                        >
+                          <span className="flex items-center gap-1.5 text-xs">
+                            ⚠️ Regla Crítica de Desarrollo: {isCriticalRuleExpanded ? "" : "Hacer click para leer..."}
+                          </span>
+                          <span className="text-[10px] text-amber-600 dark:text-amber-400 underline decoration-dotted">
+                            {isCriticalRuleExpanded ? "Ocultar" : "Mostrar"}
+                          </span>
+                        </button>
+                        {isCriticalRuleExpanded && (
+                          <div className="px-3 pb-3 border-t border-amber-550/10 pt-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                            Evita iniciar la fase de producción o publicidad de este producto sin antes haber entablado comunicación con el proveedor. Almacenar esta ficha previene que pierdas tiempo volviendo a investigar información que ya habías analizado en Mercado Libre o Amazon.
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Producto de Referencia (Nombre / Link de Amazon / Marketplace)</label>
+                        <input
+                          type="text"
+                          placeholder="Ej: Organizador de cocina de acero inoxidable recubierto - Amazon"
+                          value={formState.devNombreReferencia || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, devNombreReferencia: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Descripción e Información de control recopilada</label>
+                        <textarea
+                          rows={3}
+                          placeholder="Pega las especificaciones técnicas, características más vendidas o descripciones que encuentres en otras tiendas..."
+                          value={formState.devDescripcionInput || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, devDescripcionInput: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none text-zinc-800 dark:text-zinc-200"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Opiniones y Reviews del público objetivo (Dolores / Elogios)</label>
+                        <textarea
+                          rows={3}
+                          placeholder="Pega las opiniones más comunes de compradores, dolores críticos del cliente, o malas experiencias que sirvan para tus ángulos..."
+                          value={formState.devReviewsInput || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, devReviewsInput: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none text-zinc-800 dark:text-zinc-200"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Recursos Gráficos (Links separados por saltos de línea)</label>
+                          <textarea
+                            rows={3}
+                            placeholder="Ej: https://canva.com/...&#10;https://drive.google.com/..."
+                            value={formState.devRecursosGraficos || ''}
+                            onChange={e => setFormState(prev => ({ ...prev, devRecursosGraficos: e.target.value }))}
+                            className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-zinc-800 dark:text-zinc-200 font-mono text-xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Recursos de Video (Links separados por saltos de línea)</label>
+                          <textarea
+                            rows={3}
+                            placeholder="Ej: https://tiktok.com/...&#10;https://youtube.com/..."
+                            value={formState.devRecursosVideo || ''}
+                            onChange={e => setFormState(prev => ({ ...prev, devRecursosVideo: e.target.value }))}
+                            className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-zinc-800 dark:text-zinc-200 font-mono text-xs"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* CARD 4: CAMPAÑA */}
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden pb-4">
+                  <div className="border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center gap-2 bg-zinc-50/50 dark:bg-zinc-900/50">
+                    <Video className="w-4 h-4 text-indigo-500" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Datos de Campaña</h3>
+                  </div>
+
+                  <div className="p-5 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Tienda</label>
+                          <button
+                            type="button"
+                            onClick={() => setActiveConfigKey('stores')}
+                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                            title="Gestionar tiendas disponibles"
+                          >
+                            <Settings className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <select
+                          value={formState.tienda || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, tienda: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
+                        >
+                          <option value="">Seleccionar...</option>
+                          {stores.map(s => (
+                            <option key={s} value={s}>{s}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Colección</label>
+                          <button
+                            type="button"
+                            onClick={() => setActiveConfigKey('collections')}
+                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                            title="Gestionar colecciones disponibles"
+                          >
+                            <Settings className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <select
+                          value={formState.coleccion || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, coleccion: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
+                        >
+                          <option value="">Seleccionar...</option>
+                          {collections.map(c => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Estado de Campaña</label>
+                        <select
+                          value={formState.estadoCampana || 'APAGADO'}
+                          onChange={e => setFormState(prev => ({ ...prev, estadoCampana: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none transition-all cursor-pointer"
+                        >
+                          <option value="APAGADO">🔴 APAGADO</option>
+                          <option value="ENCENDIDO">🟢 ENCENDIDO</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Acción (PT)</label>
+                          <button
+                            type="button"
+                            onClick={() => setActiveConfigKey('actions')}
+                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                            title="Gestionar acciones de testeo"
+                          >
+                            <Settings className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <select
+                          value={formState.accionPT || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, accionPT: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
+                        >
+                          <option value="">Seleccionar...</option>
+                          {actions.map(a => (
+                            <option key={a} value={a}>{a}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Enlace Video Anuncio</label>
+                        <div className="relative">
+                          <input
+                            type="url"
+                            placeholder="p. ej. https://tiktok.com/..."
+                            value={formState.linkVideo || ''}
+                            onChange={e => setFormState(prev => ({ ...prev, linkVideo: e.target.value }))}
+                            className="w-full pl-9 pr-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
+                          />
+                          <LinkIcon className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Quién Desarrolla / Crea</label>
+                          <button
+                            type="button"
+                            onClick={() => setActiveConfigKey('developers')}
+                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                            title="Gestionar creadores disponibles"
+                          >
+                            <Settings className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <select
+                          value={formState.quienDesarrolla || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, quienDesarrolla: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
+                        >
+                          <option value="">Seleccionar...</option>
+                          {developers.map(d => (
+                            <option key={d} value={d}>{d}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Ángulo de Venta Principal</label>
+                      <input
+                        type="text"
+                        placeholder="ej. Olvídate de dolores de espaldas permanentes"
+                        value={formState.anguloVenta || ''}
+                        onChange={e => setFormState(prev => ({ ...prev, anguloVenta: e.target.value }))}
+                        className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Nombres Campaña (CP)</label>
+                      <input
+                        type="text"
+                        placeholder="ej. BER_HUMIDIFICADOR_T1"
+                        value={formState.campanasCP || ''}
+                        onChange={e => setFormState(prev => ({ ...prev, campanasCP: e.target.value }))}
+                        className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Notas adicionales</label>
+                      <textarea
+                        rows={2}
+                        placeholder="Apuntes, detalles del proveedor o logística..."
+                        value={formState.notas || ''}
+                        onChange={e => setFormState(prev => ({ ...prev, notas: e.target.value }))}
+                        className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* ── RECOMMENDED SAVE PLACEMENT STICKY ACTIONS BAR ── */}
+                <div className="sticky bottom-4 z-20 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/90 rounded-2xl p-4 shadow-xl flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleNewForm}
+                      className="px-4 py-2.5 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl text-xs font-bold text-zinc-600 dark:text-zinc-400 transition-all flex items-center gap-1.5"
+                    >
+                      <PlusCircle className="w-4 h-4" />
+                      Nuevo
+                    </button>
+
+                    {editingId && (
+                      <button
+                        type="button"
+                        onClick={handleDeleteProduct}
+                        className="px-4 py-2.5 bg-rose-50/50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-900/50 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        Eliminar
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="px-8 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-extrabold shadow-lg shadow-indigo-600/10 hover:shadow-indigo-600/25 transition-all flex items-center gap-2"
+                  >
+                    <Save className="w-4 h-4" />
+                    {editingId ? 'Actualizar Análisis' : 'Guardar Análisis'}
+                  </button>
+                </div>
+
+              </form>
+            </div>
+
+            {/* RIGHT COLUMN: INSIGHTS & REAL-TIME PREVIEW SCORE (Span 2/5) */}
+            <div className="lg:col-span-2 space-y-6 lg:sticky lg:top-[90px]">
+              
+              {/* PRIMARY VISUAL VERDICT & PHOTO CONTAINER */}
+              <div className="bg-transparent border border-zinc-200 dark:border-zinc-805/85 rounded-3xl p-6 flex flex-col items-center justify-center text-center relative overflow-hidden">
+                {/* Visual Grid overlay for premium Geometric Balance feel */}
+                <div className="absolute inset-0 opacity-[0.02] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#6366f1 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+
+                <span className="text-[10px] uppercase tracking-widest font-extrabold text-zinc-400 dark:text-zinc-500 mb-4 z-10">Puntuación de Rendimiento</span>
+                
+                {/* PREVENT GAUGE DUMB BACKGROUND COLORS - TRANSPARENT RADIAL */}
+                <div className="relative mb-4 flex items-center justify-center z-10">
+                  <svg className="w-32 h-32 transform -rotate-90" viewBox="0 0 128 128">
+                    <circle
+                      cx="64"
+                      cy="64"
+                      r="56"
+                      stroke="currentColor"
+                      strokeWidth="6"
+                      fill="transparent"
+                      className="text-zinc-100 dark:text-zinc-800"
+                    />
+                    <circle
+                      cx="64"
+                      cy="64"
+                      r="56"
+                      stroke={catColors.accentHex}
+                      strokeWidth="8"
+                      fill="transparent"
+                      strokeDasharray={2 * Math.PI * 56}
+                      strokeDashoffset={2 * Math.PI * 56 * (1 - Math.max(0, Math.min(10, scoreResult.scoreFinal)) / 10)}
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  
+                  {/* CENTRAL CONTAINER WITH ZERO BACKGROUND FILL PATTERNS ON ACTIVE PHOTO */}
+                  <div className="absolute inset-0 flex items-center justify-center p-2 rounded-full overflow-hidden bg-transparent">
+                    {formState.foto ? (
+                      <div className="w-[104px] h-[104px] rounded-full overflow-hidden border border-zinc-200 dark:border-zinc-850 bg-transparent">
+                        <img src={formState.foto} alt="Target" className="w-full h-full object-cover rounded-full" />
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center text-zinc-400 dark:text-zinc-500 bg-transparent">
+                        <span className="text-3xl font-black">{scoreResult.scoreFinal}</span>
+                        <span className="text-[9px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest mt-0.5">Puntos</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 w-full mt-2">
+                  <div className={`inline-block px-4 py-1 rounded-full text-xs font-bold leading-tight uppercase tracking-wider ${catColors.badge}`}>
+                    {scoreResult.category}
+                  </div>
+                  <h4 className="text-sm font-bold mt-2">
+                    {formState.producto || <span className="text-zinc-400/80 italic font-normal">Sin nombre de producto</span>}
+                  </h4>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Criterio Base: {scoreResult.scoreBase} pts | Penalización Competencia: {scoreResult.pricePenalty}
+                  </p>
+                </div>
+              </div>
+
+              {/* COLLAPSIBLE BREAKDOWN LIST */}
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl overflow-hidden shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setBreakdownVisible(!breakdownVisible)}
+                  className="w-full border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50 cursor-pointer hover:bg-zinc-100/40 dark:hover:bg-zinc-800/40 transition"
+                >
+                  <div className="flex items-center gap-2">
+                    <Info className="w-4 h-4 text-indigo-500" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Desglose de Puntos</h3>
+                  </div>
+                  {breakdownVisible ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
+                </button>
+
+                <AnimatePresence>
+                  {breakdownVisible && (
+                    <motion.div
+                      initial={{ height: 0 }}
+                      animate={{ height: 'auto' }}
+                      exit={{ height: 0 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="p-4 space-y-1 text-xs">
+                        {scoreResult.breakdownItems.map((item, idx) => (
+                          <div key={idx} className="flex items-center justify-between py-1.5 border-b border-zinc-50 dark:border-zinc-900 last:border-0 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 rounded-lg px-2 text-zinc-600 dark:text-zinc-400 transition-colors">
+                            <span>{item.label}</span>
+                            <span className={`font-bold ${
+                              item.points > 0
+                                ? 'text-emerald-500 dark:text-emerald-400'
+                                : item.points < 0
+                                ? 'text-rose-500 dark:text-rose-400'
+                                : 'text-zinc-400 dark:text-zinc-600'
+                            }`}>
+                              {item.points > 0 ? `+${item.points}` : item.points}
+                            </span>
+                          </div>
+                        ))}
+                        <div className="flex items-center justify-between border-t-2 border-zinc-200 dark:border-zinc-800/80 pt-3 mt-2 px-2 font-bold text-sm text-zinc-800 dark:text-zinc-200">
+                          <span>Total</span>
+                          <span style={{ color: catColors.accentHex }} className="text-base font-black">
+                            {scoreResult.scoreFinal} pts
+                          </span>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* LIVE MARKET CONTEXT DIAGRAMS */}
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-5 shadow-sm space-y-4">
+                <span className="text-xs font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider block">Contexto Operacional</span>
+                
+                <div className={`p-4 rounded-xl border flex gap-3 text-xs leading-relaxed ${catColors.bg} ${catColors.border} ${catColors.text}`}>
+                  <CheckCircle className="w-5 h-5 shrink-0" />
+                  <div>
+                    <span className="font-extrabold block mb-1">Resultado sugerido</span>
+                    El veredicto final califica como <span className="font-semibold">{scoreResult.category}</span>. {scoreResult.scoreFinal >= 8 ? 'Excelente opción de lanzamiento inmediato.' : 'Comprueba cuidadosamente tus márgenes financieros.'}
+                  </div>
+                </div>
+
+                {scoreResult.extraMessage && (
+                  <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-400 flex gap-3 text-xs leading-relaxed">
+                    <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />
+                    <div>
+                      <span className="font-extrabold block mb-1">Advertencia de competencia</span>
+                      {scoreResult.extraMessage}
+                    </div>
+                  </div>
+                )}
+
+                <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/45 text-xs rounded-xl overflow-hidden transition-all duration-300">
+                  <button
+                    type="button"
+                    onClick={() => setIsMarketplaceMessageExpanded(!isMarketplaceMessageExpanded)}
+                    className="w-full flex items-center justify-between p-3 text-left font-bold text-zinc-800 dark:text-zinc-200 select-none cursor-pointer focus:outline-none"
+                  >
+                    <span className="flex items-center gap-1.5 text-xs">
+                      <HelpCircle className="w-4 h-4 text-zinc-400 shrink-0" />
+                      Presencia en Marketplace
+                    </span>
+                    <span className="text-[10px] text-zinc-400 dark:text-zinc-500 underline decoration-dotted">
+                      {isMarketplaceMessageExpanded ? "Ocultar" : "Mostrar"}
+                    </span>
+                  </button>
+                  {isMarketplaceMessageExpanded && (
+                    <div className="px-3 pb-3 border-t border-zinc-150 dark:border-zinc-850 pt-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                      {scoreResult.marketMessage}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* REAL-TIME PREVIEW PRICE SUMMARY */}
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-5 shadow-sm space-y-3.5">
+                <span className="text-xs font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider block">Resumen de Precios</span>
+                
+                <div className="space-y-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="flex justify-between py-1 px-1 border-b border-zinc-100/30 dark:border-zinc-800 last:border-0">
+                    <span>Precio Costo Proveedor</span>
+                    <span className="font-extrabold text-rose-500 dark:text-rose-400 text-sm">
+                      {formState.precioProveedor ? formatCurrency(formState.precioProveedor, 'Colombia') : '—'}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between py-1 bg-indigo-50/20 dark:bg-indigo-950/10 px-2 rounded-lg border border-indigo-100/30 dark:border-indigo-900/30 font-semibold text-indigo-700 dark:text-indigo-400">
+                    <span>Precio Venta Sugerido (15% UT)</span>
+                    <span className="font-black text-sm">
+                      {currentCalcResult.precioSugerido ? formatCurrency(currentCalcResult.precioSugerido, 'Colombia') : '—'}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between py-1 px-1 border-b border-zinc-100/30 dark:border-zinc-800 last:border-0">
+                    <span>Precio de Venta Real fijado</span>
+                    <span className={`font-extrabold text-sm ${
+                      formState.precioCompetencia > 0 && formState.precioVentaReal > formState.precioCompetencia
+                        ? 'text-rose-500 dark:text-rose-400'
+                        : 'text-emerald-500 dark:text-emerald-400'
+                    }`}>
+                      {formState.precioVentaReal ? formatCurrency(formState.precioVentaReal, 'Colombia') : '—'}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between py-1 px-1 border-b border-zinc-100/30 dark:border-zinc-800 last:border-0">
+                    <span>Precio Competencia mercado</span>
+                    <span className="font-bold text-zinc-800 dark:text-zinc-200">
+                      {formState.precioCompetencia ? formatCurrency(formState.precioCompetencia, 'Colombia') : '—'}
+                    </span>
+                  </div>
+
+                  {formState.precioVentaReal && formState.precioProveedor ? (
+                    <div className="flex justify-between pt-2 border-t border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 font-bold px-1">
+                      <span>Utilidad Estimada</span>
+                      <span className="font-extrabold text-sm text-emerald-600 dark:text-emerald-400">
+                        {formatCurrency(formState.precioVentaReal - formState.precioProveedor, 'Colombia')} ({((formState.precioVentaReal - formState.precioProveedor) / formState.precioVentaReal * 100).toFixed(1)}%)
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+            </div>
+
+          </div>
+        )}
+
+        {/* TAB 2: PRICE CALCULATOR ENGINE */}
+        {activeTab === 'calculadora' && (
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+            
+            {/* CALCULATOR PARAMS (2/5 Span) */}
+            <div className="lg:col-span-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-6 shadow-sm space-y-5">
+              <div className="flex items-center gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-3">
+                <Coins className="w-5 h-5 text-indigo-500" />
+                <h3 className="font-bold text-zinc-800 dark:text-zinc-200 text-sm uppercase tracking-wider">Parámetros de Costos</h3>
+              </div>
+
+              <div className="space-y-4 text-xs">
+                <div>
+                  <div className="flex items-center justify-between mb-1.55">
+                    <label className="block font-bold text-zinc-500 dark:text-zinc-400 flex justify-between w-full items-center">
+                      <span>País Destino</span>
+                      <span className="text-zinc-400 font-normal">Cambia constantes base</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setActiveConfigKey('paises')}
+                      className="p-1 ml-2 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                      title="Gestionar países de destino"
+                    >
+                      <Settings className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <select
+                    value={calcParams.pais}
+                    onChange={e => handleCountryChange(e.target.value)}
+                    className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 cursor-pointer"
+                  >
+                    <option value="">Seleccionar país...</option>
+                    {paises.map(p => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Precio Proveedor ($)</label>
+                    <input
+                      type="number"
+                      value={calcParams.precioProveedor || ''}
+                      onChange={e => setCalcParams(p => ({ ...p, precioProveedor: Number(e.target.value) }))}
+                      className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none focus:ring-2"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block font-semibold text-zinc-500 dark:text-zinc-400">Flete Base ($)</label>
+                      <button
+                        type="button"
+                        onClick={() => setActiveConfigKey('fletes')}
+                        className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                        title="Gestionar fletes por país"
+                      >
+                        <Settings className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <select
+                      value={fletes.find(f => Number(f.split(' - ')[1]) === calcParams.fleteBase) || (calcParams.fleteBase !== null ? 'manual' : '')}
+                      onChange={e => {
+                        const val = e.target.value;
+                        if (val === 'manual') {
+                          setCalcParams(p => ({ ...p, fleteBase: p.fleteBase !== null ? p.fleteBase : 0 }));
+                        } else if (val) {
+                          const num = Number(val.split(' - ')[1]);
+                          setCalcParams(p => ({ ...p, fleteBase: num }));
+                        } else {
+                          setCalcParams(p => ({ ...p, fleteBase: null }));
+                        }
+                      }}
+                      className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none focus:ring-2 cursor-pointer"
+                    >
+                      <option value="">Seleccionar flete...</option>
+                      {fletes.map(f => (
+                        <option key={f} value={f}>{f}</option>
+                      ))}
+                      <option value="manual">Manual / Personalizado</option>
+                    </select>
+
+                    {calcParams.fleteBase !== null && !fletes.some(f => Number(f.split(' - ')[1]) === calcParams.fleteBase) && (
+                      <div className="mt-1.5">
+                        <input
+                          type="number"
+                          value={calcParams.fleteBase}
+                          onChange={e => setCalcParams(p => ({ ...p, fleteBase: e.target.value ? Number(e.target.value) : null }))}
+                          placeholder="Flete manual ($)"
+                          className="w-full px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block font-semibold text-zinc-500 dark:text-zinc-400">Costos Administrativos ($)</label>
+                      <button
+                        type="button"
+                        onClick={() => setActiveConfigKey('costosAdm')}
+                        className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                        title="Gestionar costos administrativos por país"
+                      >
+                        <Settings className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <select
+                      value={costosAdm.find(c => Number(c.split(' - ')[1]) === calcParams.costAdm) || (calcParams.costAdm !== null && calcParams.costAdm !== 0 ? 'manual' : '')}
+                      onChange={e => {
+                        const val = e.target.value;
+                        if (val === 'manual') {
+                          setCalcParams(p => ({ ...p, costAdm: p.costAdm || 0 }));
+                        } else if (val) {
+                          const num = Number(val.split(' - ')[1]);
+                          setCalcParams(p => ({ ...p, costAdm: num }));
+                        } else {
+                          setCalcParams(p => ({ ...p, costAdm: 0 }));
+                        }
+                      }}
+                      className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none focus:ring-2 cursor-pointer"
+                    >
+                      <option value="">Seleccionar costo adm...</option>
+                      {costosAdm.map(c => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                      <option value="manual">Manual / Personalizado</option>
+                    </select>
+
+                    {calcParams.costAdm !== null && calcParams.costAdm !== 0 && !costosAdm.some(c => Number(c.split(' - ')[1]) === calcParams.costAdm) && (
+                      <div className="mt-1.5">
+                        <input
+                          type="number"
+                          value={calcParams.costAdm}
+                          onChange={e => setCalcParams(p => ({ ...p, costAdm: e.target.value ? Number(e.target.value) : 0 }))}
+                          placeholder="Costo adm manual ($)"
+                          className="w-full px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block font-semibold text-zinc-500 dark:text-zinc-400">Costo Fulfillment ($)</label>
+                      <button
+                        type="button"
+                        onClick={() => setActiveConfigKey('fulfillments')}
+                        className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                        title="Gestionar costos de fulfillment"
+                      >
+                        <Settings className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <select
+                      value={fulfillments.find(f => Number(f.split(' - ')[1]) === calcParams.fullfilment) || (calcParams.fullfilment !== null && calcParams.fullfilment !== 0 ? 'manual' : '')}
+                      onChange={e => {
+                        const val = e.target.value;
+                        if (val === 'manual') {
+                          setCalcParams(p => ({ ...p, fullfilment: p.fullfilment || 0 }));
+                        } else if (val) {
+                          const num = Number(val.split(' - ')[1]);
+                          setCalcParams(p => ({ ...p, fullfilment: num }));
+                        } else {
+                          setCalcParams(p => ({ ...p, fullfilment: 0 }));
+                        }
+                      }}
+                      className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none focus:ring-2 cursor-pointer"
+                    >
+                      <option value="">Seleccionar fulfillment...</option>
+                      {fulfillments.map(f => (
+                        <option key={f} value={f}>{f}</option>
+                      ))}
+                      <option value="manual">Manual / Personalizado</option>
+                    </select>
+
+                    {calcParams.fullfilment !== null && calcParams.fullfilment !== 0 && !fulfillments.some(f => Number(f.split(' - ')[1]) === calcParams.fullfilment) && (
+                      <div className="mt-1.5">
+                        <input
+                          type="number"
+                          value={calcParams.fullfilment}
+                          onChange={e => setCalcParams(p => ({ ...p, fullfilment: e.target.value ? Number(e.target.value) : 0 }))}
+                          placeholder="Fulfillment manual ($)"
+                          className="w-full px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block font-semibold text-zinc-400 mb-1">% Utilidad</label>
+                    <input
+                      type="number"
+                      value={calcParams.pctUtilidad}
+                      onChange={e => setCalcParams(p => ({ ...p, pctUtilidad: Number(e.target.value) }))}
+                      className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-zinc-400 mb-1">% Efectivid.</label>
+                    <input
+                      type="number"
+                      value={calcParams.pctEfectividad}
+                      onChange={e => setCalcParams(p => ({ ...p, pctEfectividad: Number(e.target.value) }))}
+                      className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-zinc-400 mb-1">% CPA</label>
+                    <input
+                      type="number"
+                      value={calcParams.pctCPA}
+                      onChange={e => setCalcParams(p => ({ ...p, pctCPA: Number(e.target.value) }))}
+                      className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block font-semibold text-zinc-400 mb-1">% Cancel.</label>
+                    <input
+                      type="number"
+                      value={calcParams.pctCancelados}
+                      onChange={e => setCalcParams(p => ({ ...p, pctCancelados: Number(e.target.value) }))}
+                      className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-zinc-400 mb-1">% Impuest.</label>
+                    <input
+                      type="number"
+                      value={calcParams.pctImpuestos}
+                      onChange={e => setCalcParams(p => ({ ...p, pctImpuestos: Number(e.target.value) }))}
+                      className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-zinc-400 mb-1">CPA 2 ($)</label>
+                    <input
+                      type="number"
+                      value={calcParams.cpa2 !== null ? calcParams.cpa2 : ''}
+                      onChange={e => setCalcParams(p => ({ ...p, cpa2: e.target.value ? Number(e.target.value) : null }))}
+                      className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* CALCULATOR RESULTS (3/5 Span) */}
+            <div className="lg:col-span-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-6 shadow-sm space-y-6">
+              <div className="border-b border-zinc-100 dark:border-zinc-800 pb-3 flex justify-between items-center">
+                <span className="font-bold text-zinc-800 dark:text-zinc-200 text-sm uppercase tracking-wider">Desglose Analítico</span>
+                <span className="text-xs text-indigo-500 font-bold">{calcParams.pais}</span>
+              </div>
+
+              {!calcParams.precioProveedor ? (
+                <div className="p-12 text-center text-zinc-400 font-medium">
+                  Establece un precio de proveedor para iniciar la corrida financiera interactiva.
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  
+                  {/* CENTRAL SUGGESTED VENTA CARD */}
+                  <div className="bg-indigo-600 rounded-2xl p-5 text-white shadow-xl shadow-indigo-600/10 flex flex-col md:flex-row justify-between items-center gap-4">
+                    <div>
+                      <span className="text-xs uppercase font-extrabold tracking-widest opacity-80 block">PRECIO VENTA RECOMENDADO</span>
+                      <h4 className="text-3xl font-black mt-1">
+                        {formatCurrency(currentCalcResult.precioSugerido, calcParams.pais)}
+                      </h4>
+                      <p className="text-[10px] sm:text-xs opacity-75 mt-0.5 font-medium">
+                        Cubre costos de adquisición, CPA, cancelaciones, comisiones e impuestos con 15% de utilidad libre.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFormState(prev => ({
+                          ...prev,
+                          precioProveedor: calcParams.precioProveedor,
+                          precioVentaSugerido: currentCalcResult.precioSugerido,
+                          precioVentaReal: currentCalcResult.precioSugerido
+                        }));
+                        setActiveTab('analisis');
+                        showToastMsg('Valores sugeridos aplicados al Análisis');
+                      }}
+                      className="px-4 py-2 bg-white text-indigo-600 hover:bg-zinc-100 rounded-xl text-xs font-black shrink-0 transition shadow-md"
+                    >
+                      Aplicar al Análisis
+                    </button>
+                  </div>
+
+                  {/* FINANCIAL TABLE ROWS */}
+                  <div className="space-y-1.5 text-xs">
+                    {[
+                      { l: 'Flete Envío Base', v: currentCalcResult.fleteBase },
+                      { l: 'Flete con Devoluciones prorrateado', v: currentCalcResult.fleteDev },
+                      { l: 'CPA Comercial Parametrizado', v: currentCalcResult.cpaParam },
+                      { l: 'CPA 2 (Mínimo de soporte)', v: currentCalcResult.cpa2 },
+                      { l: 'CPA Costeado Neto de Cancelación', v: currentCalcResult.cpaCosteado },
+                      { l: 'Costo Proveedor de Compra', v: calcParams.precioProveedor },
+                      { l: 'Costes Administrativos fijos', v: calcParams.costAdm },
+                      { l: 'Costo Fullfilment logístico', v: calcParams.fullfilment },
+                      { l: 'Provisiones e Impuestos', v: currentCalcResult.impuestos },
+                      { l: 'TOTAL COSTOS GESTIONADOS', v: currentCalcResult.costosTotales, isTotal: true },
+                      { l: 'Utilidad Neta Esperada', v: currentCalcResult.utilidad, isUt: true },
+                      { l: 'CPA Breakeven (Límite de campaña)', v: currentCalcResult.cpaBreakeven, isBreak: true },
+                    ].map((row, idx) => (
+                      <div key={idx} className={`flex justify-between items-center py-2 px-3 rounded-xl border transition-colors ${
+                        row.isTotal ? 'bg-zinc-50 dark:bg-zinc-800 font-extrabold border-zinc-200 dark:border-zinc-750 text-base py-3' :
+                        row.isUt ? 'bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-950 px-3' :
+                        row.isBreak ? 'bg-rose-50/20 dark:bg-rose-950/10 text-rose-600 dark:text-rose-400 border-rose-100/30' :
+                        'border-zinc-50/30 dark:border-zinc-900 border-b border-zinc-100/50 dark:border-zinc-800 last:border-0 hover:bg-zinc-50/40 dark:hover:bg-zinc-950/40'
+                      }`}>
+                        <span>{row.l}</span>
+                        <span className="font-extrabold">
+                          {formatCurrency(row.v, calcParams.pais)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* PROMOTIONAL BUNDLE PRODUCERS */}
+                  <div className="border-t border-zinc-100 dark:border-zinc-800 pt-5 space-y-4">
+                    <span className="text-xs font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider block">Propuestas de Ofertas por Cantidad</span>
+                    
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="border border-zinc-150 dark:border-zinc-800 rounded-2xl p-4 space-y-2">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 rounded-md">Combo Lleva 2</span>
+                        <div className="flex justify-between items-end">
+                          <div>
+                            <span className="text-xs text-zinc-400 block">Venta Combo (-20%)</span>
+                            <span className="text-lg font-black">{formatCurrency(currentCalcResult.oferta2U.valorVenta, calcParams.pais)}</span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-xs text-zinc-400 block">Ganancia Combo</span>
+                            <span className={`text-md font-extrabold ${currentCalcResult.oferta2U.utilidad >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                              {formatCurrency(currentCalcResult.oferta2U.utilidad, calcParams.pais)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="border border-zinc-150 dark:border-zinc-800 rounded-2xl p-4 space-y-2">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 rounded-md">Combo Lleva 3</span>
+                        <div className="flex justify-between items-end">
+                          <div>
+                            <span className="text-xs text-zinc-400 block">Venta Combo (-30%)</span>
+                            <span className="text-lg font-black">{formatCurrency(currentCalcResult.oferta3U.valorVenta, calcParams.pais)}</span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-xs text-zinc-400 block">Ganancia Combo</span>
+                            <span className={`text-md font-extrabold ${currentCalcResult.oferta3U.utilidad >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                              {formatCurrency(currentCalcResult.oferta3U.utilidad, calcParams.pais)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                </div>
+              )}
+            </div>
+
+          </div>
+        )}
+
+        {/* TAB 3: SAVED HISTORY TABLES */}
+        {activeTab === 'productos' && (
+          <div className="space-y-6">
+            
+            {/* SEARCHING AND OPERATIONS CONTROL BAR */}
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-4 md:p-6 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
+              
+              <div className="relative w-full md:w-80">
+                <input
+                  type="text"
+                  placeholder="Buscar producto por nombre..."
+                  value={searchTerm}
+                  onChange={e => setSearchTerm(e.target.value)}
+                  className="w-full pl-9 pr-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs focus:outline-none transition-all"
+                />
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+              </div>
+
+              <div className="flex flex-wrap gap-2 w-full md:w-auto">
+                <select
+                  value={filterColeccion}
+                  onChange={e => setFilterColeccion(e.target.value)}
+                  className="px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs cursor-pointer focus:outline-none flex-1 md:flex-none"
+                >
+                  <option value="">Todas las colecciones</option>
+                  {collections.map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+
+                <select
+                  value={filterVeredicto}
+                  onChange={e => setFilterVeredicto(e.target.value)}
+                  className="px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs cursor-pointer focus:outline-none flex-1 md:flex-none"
+                >
+                  <option value="">Todos los veredictos</option>
+                  <option value="Testeo fijo">✅ Testeo fijo</option>
+                  <option value="Alta posibilidad de testeo">⚠️ Alta posibilidad</option>
+                  <option value="No se debería testear">❌ No se debería testear</option>
+                </select>
+              </div>
+
+              <div className="flex gap-2 w-full md:w-auto border-t md:border-t-0 border-zinc-100 dark:border-zinc-800 pt-3 md:pt-0">
+                <button
+                  onClick={handleExportAllJSON}
+                  className="px-3 py-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-bold rounded-xl text-zinc-700 dark:text-zinc-300 transition-all flex items-center gap-1.5 flex-1 md:flex-none cursor-pointer"
+                  title="Exportar base completa a archivo JSON"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  JSON
+                </button>
+
+                <label className="px-3 py-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-bold rounded-xl text-zinc-700 dark:text-zinc-300 transition-all flex items-center gap-1.5 cursor-pointer justify-center flex-1 md:flex-none">
+                  <FileUp className="w-3.5 h-3.5" />
+                  Importar
+                  <input type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
+                </label>
+
+                <button
+                  onClick={handleClearDatabase}
+                  className="px-3 py-2 border border-rose-200 dark:border-rose-950 bg-rose-50/50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 flex-1 md:flex-none cursor-pointer"
+                  title="Eliminar todos los registros de la app"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Vaciar
+                </button>
+              </div>
+
+            </div>
+
+            {/* TABLE GRID */}
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/30 text-zinc-400 font-bold text-xs uppercase tracking-wider">
+                      <th className="py-3 px-4 w-12">Foto</th>
+                      <th className="py-3 px-4">Producto</th>
+                      <th className="py-3 px-4 text-center w-16">Score</th>
+                      <th className="py-3 px-4">Veredicto Criterio</th>
+                      <th className="py-3 px-4">Colección</th>
+                      <th className="py-3 px-4">Lanzamiento</th>
+                      <th className="py-3 px-4 text-right">Monto Real</th>
+                      <th className="py-3 px-4 text-center w-28">Controles</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 text-xs font-medium">
+                    {productList
+                      .filter(p => {
+                        const matchSearch = p.producto.toLowerCase().includes(searchTerm.toLowerCase());
+                        const matchCol = filterColeccion ? p.coleccion === filterColeccion : true;
+                        const matchVer = filterVeredicto ? p.categoria === filterVeredicto : true;
+                        return matchSearch && matchCol && matchVer;
+                      })
+                      .map((product) => {
+                        const cardTheme = getCategoryTheme(product.categoria);
+                        return (
+                          <tr key={product.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/40 transition-colors">
+                            <td className="py-3 px-4">
+                              {/* NO HARSH UNDERLYING COLORS OR PADDING ARTIFACTS ON HOVER PREVIEWS */}
+                              <div className="w-10 h-10 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden flex items-center justify-center">
+                                {product.foto ? (
+                                  <img src={product.foto} className="w-full h-full object-cover" alt="minipreview" />
+                                ) : (
+                                  <span className="text-zinc-300 dark:text-zinc-650 font-semibold">📷</span>
+                                )}
+                              </div>
+                            </td>
+                            
+                            <td className="py-3 px-4">
+                              <span className="font-bold text-zinc-800 dark:text-zinc-200 block text-sm">
+                                {product.producto}
+                              </span>
+                              <span className="text-zinc-400 font-medium text-[10px]">
+                                Creado {new Date(product.fechaCreacion || '').toLocaleDateString('es-ES')}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-4 text-center font-bold">
+                              <span
+                                style={{ stroke: cardTheme.accentHex }}
+                                className={`inline-block w-7 h-7 leading-7 text-center rounded-full font-black text-xs ${cardTheme.bg} ${cardTheme.text}`}
+                              >
+                                {product.score}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <span className={`inline-block px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase tracking-wider ${cardTheme.badge}`}>
+                                {product.categoria}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-4 text-zinc-500 font-bold">
+                              {product.coleccion || '—'}
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <span className={`font-semibold rounded-lg px-2 py-0.5 ${
+                                product.estadoCampana === 'ENCENDIDO'
+                                  ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'
+                              }`}>
+                                {product.estadoCampana}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-4 text-right font-black text-indigo-600 dark:text-indigo-400">
+                              {product.precioVentaReal ? formatCurrency(product.precioVentaReal, 'Colombia') : '—'}
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  onClick={() => openDetailItem(product)}
+                                  className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-zinc-600 dark:text-zinc-300 font-bold transition flex items-center gap-1"
+                                  title="Ver detalles completos en panel de lectura"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  Ver
+                                </button>
+                                
+                                <button
+                                  onClick={() => triggerSearchEdit(product.id || 0)}
+                                  className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-indigo-600 dark:text-indigo-400 font-bold transition flex items-center gap-1"
+                                  title="Cargar análisis al formulario de edición"
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                  Editar
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    {productList.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="py-12 px-4 text-center text-zinc-400 font-medium">
+                          No tienes productos grabados de momento. Comienza creando un análisis nuevo.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+        )}
+
+        {/* TAB 4: SEGUIMIENTO DE TIENDAS */}
+        {activeTab === 'seguimiento' && (
+          <div className="space-y-6">
+            
+            {/* 2-COLUMN GRID FOR INPUTS AND KEYWORDS */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              
+              {/* STICKY COLUMN 1: KEYWORDS DAILY CHECKLIST */}
+              <div className="lg:col-span-4 space-y-6">
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden p-5 space-y-4">
+                  <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3 bg-transparent">
+                    <div className="flex items-center gap-2">
+                      <ListTodo className="w-5 h-5 text-indigo-500" />
+                      <h3 className="font-extrabold text-sm uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                        Keywords del Día
+                      </h3>
+                    </div>
+                    {seguimientoKeywords.length > 0 && (
+                      <button
+                        onClick={handleResetKeywordsToday}
+                        className="text-[10px] uppercase font-extrabold text-zinc-500 hover:text-indigo-650 dark:hover:text-indigo-400 border border-zinc-200 dark:border-zinc-805 px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                        title="Desmarcar todas las palabras para un nuevo día"
+                      >
+                        Reiniciar
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-zinc-400 leading-relaxed text-left">
+                    Usa esta lista para tachar las palabras clave de búsqueda que normalmente usas al revisar el mercado durante el día.
+                  </p>
+
+                  {/* QUICK ADD KEYWORD FORM */}
+                  <form onSubmit={handleAddKeyword} className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Nueva palabra clave..."
+                      value={newKeywordText}
+                      onChange={e => setNewKeywordText(e.target.value)}
+                      maxLength={40}
+                      className="flex-1 px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 font-semibold"
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </form>
+
+                  {/* KEYWORDS LIST */}
+                  <div className="space-y-1.5 max-h-72 overflow-y-auto scrollbar-thin pr-1 bg-transparent">
+                    {seguimientoKeywords.map(kw => (
+                      <div
+                        key={kw.id}
+                        className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
+                          kw.usado
+                            ? 'bg-zinc-50/50 dark:bg-zinc-950/20 border-zinc-150 dark:border-zinc-850/50 opacity-60'
+                            : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50/30'
+                        }`}
+                      >
+                        <label className="flex items-center gap-2.5 flex-1 cursor-pointer select-none bg-transparent">
+                          <input
+                            type="checkbox"
+                            checked={kw.usado}
+                            onChange={() => handleToggleKeyword(kw.id)}
+                            className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-200 dark:border-zinc-700 dark:bg-zinc-950 cursor-pointer"
+                          />
+                          <span
+                            className={`text-xs font-semibold ${
+                              kw.usado
+                                ? 'line-through text-zinc-400 font-normal'
+                                : 'text-zinc-750 dark:text-zinc-205'
+                            }`}
+                          >
+                            {kw.texto}
+                          </span>
+                        </label>
+                        <button
+                          onClick={() => handleDeleteKeyword(kw.id)}
+                          className="text-zinc-400 hover:text-rose-500 p-1 rounded-lg transition"
+                          title="Eliminar palabra"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+
+                    {seguimientoKeywords.length === 0 && (
+                      <div className="py-8 text-center text-zinc-400 text-xs font-semibold uppercase tracking-wider border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl bg-transparent">
+                        Sin palabras clave registradas
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* STICKY COLUMN 2: STORE TRACK CRUD INPUT FORM */}
+              <div id="form-seguimiento-tiendas" className="lg:col-span-8 space-y-6">
+                <form
+                  onSubmit={handleSaveStoreCheck}
+                  className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden text-left"
+                >
+                  <div className="border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
+                    <div className="flex items-center gap-2 bg-transparent">
+                      <h3 className="font-extrabold text-sm uppercase tracking-wider text-zinc-700 dark:text-zinc-300 bg-transparent">
+                        {editingStoreCheckId ? 'Editar Tienda en Monitoreo' : 'Registrar Nueva Tienda en Monitoreo'}
+                      </h3>
+                    </div>
+                  </div>
+
+                  <div className="p-5 space-y-4">
+                    {/* ROW 1: PRODUCT & STORE */}
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Producto Monitoreado</label>
+                        <input
+                          type="text"
+                          placeholder="p. ej. Cepillo Alisador de Cabello"
+                          value={formSeguimiento.nombreProducto || ''}
+                          onChange={e => setFormSeguimiento(prev => ({ ...prev, nombreProducto: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold text-zinc-800 dark:text-zinc-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Nombre de la Tienda</label>
+                        <input
+                          type="text"
+                          placeholder="p. ej. Bellahair Store"
+                          value={formSeguimiento.nombreTienda || ''}
+                          onChange={e => setFormSeguimiento(prev => ({ ...prev, nombreTienda: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold text-zinc-800 dark:text-zinc-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Dirección Internet (URL)</label>
+                        <input
+                          type="url"
+                          placeholder="https://bellahairstore.com"
+                          value={formSeguimiento.linkTienda || ''}
+                          onChange={e => setFormSeguimiento(prev => ({ ...prev, linkTienda: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold text-zinc-800 dark:text-zinc-100 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Fecha de Avistamiento</label>
+                        <input
+                          type="date"
+                          value={formSeguimiento.fechaVisualizacion || ''}
+                          onChange={e => setFormSeguimiento(prev => ({ ...prev, fechaVisualizacion: e.target.value }))}
+                          onClick={e => {
+                            try {
+                              (e.target as any).showPicker();
+                            } catch (_) {}
+                          }}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer font-semibold text-zinc-800 dark:text-zinc-100"
+                        />
+                      </div>
+                    </div>
+
+                    {/* ROW 2: FANPAGE DETAILS */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Fan Page en Facebook (Nombre)</label>
+                        <input
+                          type="text"
+                          placeholder="p. ej. Bellahair Colombia"
+                          value={formSeguimiento.fanPage || ''}
+                          onChange={e => setFormSeguimiento(prev => ({ ...prev, fanPage: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Link de Fan Page (URL)</label>
+                        <input
+                          type="url"
+                          placeholder="https://facebook.com/bellahairco"
+                          value={formSeguimiento.linkFanPage || ''}
+                          onChange={e => setFormSeguimiento(prev => ({ ...prev, linkFanPage: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    {/* ROW 3: AD LIBRARIES */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Facebook Ad Library Link (Vigías / Anuncios)</label>
+                        <input
+                          type="url"
+                          placeholder="https://facebook.com/ads/library/?active_status=all&..."
+                          value={formSeguimiento.linkAdLibraryFB || ''}
+                          onChange={e => setFormSeguimiento(prev => ({ ...prev, linkAdLibraryFB: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">TikTok Creative Center / Ad Library Link</label>
+                        <input
+                          type="url"
+                          placeholder="https://ads.tiktok.com/business/creativecenter/..."
+                          value={formSeguimiento.linkAdLibraryTikTok || ''}
+                          onChange={e => setFormSeguimiento(prev => ({ ...prev, linkAdLibraryTikTok: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-xs font-semibold"
+                        />
+                      </div>
+                    </div>
+
+                    {/* ROW 4: PHOTO UPLOAD AND NOTE */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Foto de Referencia del Producto</label>
+                        <div className="flex items-center gap-3">
+                          <label className="flex-1 border-2 border-dashed border-zinc-250 dark:border-zinc-805 hover:border-indigo-500 dark:hover:border-indigo-500 rounded-xl p-4 text-center cursor-pointer bg-transparent hover:bg-indigo-50/5 dark:hover:bg-indigo-950/10 transition-all">
+                            <input type="file" accept="image/*" onChange={handleStoreFileChange} className="hidden" />
+                            <div className="flex flex-col items-center gap-1.5">
+                              <span className="text-xs text-zinc-400 dark:text-zinc-500 font-semibold flex items-center gap-2 select-none">
+                                <FileUp className="w-4 h-4 text-zinc-400" />
+                                Cargar foto de producto
+                              </span>
+                            </div>
+                          </label>
+                          {formSeguimiento.foto && (
+                            <div className="relative group shrink-0">
+                              <div className="w-16 h-16 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden flex items-center justify-center p-0.5 animate-fade-in">
+                                <img src={formSeguimiento.foto} alt="preview" className="w-full h-full object-cover rounded-lg" />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setFormSeguimiento(prev => ({ ...prev, foto: '' }))}
+                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full text-xs flex items-center justify-center shadow-md hover:bg-rose-600 transition"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Notas o Comentario Especial</label>
+                        <textarea
+                          rows={2}
+                          placeholder="Escribe comentarios, observaciones clave, precios vistos en su tienda o detalles del ángulo de venta..."
+                          value={formSeguimiento.comentario || ''}
+                          onChange={e => setFormSeguimiento(prev => ({ ...prev, comentario: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all leading-relaxed text-zinc-800 dark:text-zinc-200 font-semibold"
+                        />
+                      </div>
+                    </div>
+
+                    {/* SUBMIT BUTTON */}
+                    <div className="flex justify-end gap-2 pt-2">
+                      {editingStoreCheckId && (
+                        <button
+                          type="button"
+                          onClick={handleCancelStoreCheckEdit}
+                          className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-extrabold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-850 transition cursor-pointer"
+                        >
+                          Cancelar Edición
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-xl text-xs transition shadow-md shadow-indigo-600/10 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Save className="w-4 h-4" />
+                        {editingStoreCheckId ? 'Actualizar Registro' : 'Guardar en Monitoreo'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+
+            </div>
+
+            {/* SEGUIMIENTO HISTORY TABLE / CARDS AREA */}
+            <div className="space-y-4">
+              
+              {/* SEARCH AND TITLE BAR */}
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-4 md:p-6 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 text-left">
+                <div>
+                  <h4 className="font-extrabold text-sm uppercase tracking-wider text-zinc-750 dark:text-zinc-350 flex items-center gap-2">
+                    Monitoreo y Seguimiento Activo ({seguimientoTiendas.length})
+                  </h4>
+                  <p className="text-[11px] text-zinc-400">Compara las tiendas de la competencia, revisa sus bibliotecas de anuncios y saca ideas ganadoras</p>
+                </div>
+
+                <div className="relative w-full sm:w-72">
+                  <input
+                    type="text"
+                    placeholder="Buscar producto, tienda o comentario..."
+                    value={filterStoreSearch}
+                    onChange={e => setFilterStoreSearch(e.target.value)}
+                    className="w-full pl-9 pr-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs focus:outline-none transition-all font-semibold"
+                  />
+                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                </div>
+              </div>
+
+              {/* LIST / CARDS */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(() => {
+                  const filtered = seguimientoTiendas.filter(item => {
+                    const search = filterStoreSearch.toLowerCase().trim();
+                    if (!search) return true;
+                    return (
+                      (item.nombreProducto || '').toLowerCase().includes(search) ||
+                      (item.nombreTienda || '').toLowerCase().includes(search) ||
+                      (item.comentario || '').toLowerCase().includes(search) ||
+                      (item.fanPage || '').toLowerCase().includes(search)
+                    );
+                  });
+
+                  return filtered.map(item => (
+                    <div
+                      key={item.id}
+                      className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 rounded-2xl p-4 shadow-sm hover:shadow-md transition-all flex flex-col gap-4 relative overflow-hidden text-left"
+                    >
+                      <div className="flex gap-4 w-full">
+                        {/* PRODUCT PHOTO */}
+                        <div className="shrink-0 bg-transparent">
+                          {item.foto ? (
+                            <div className="w-20 h-20 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent flex items-center justify-center p-0.5">
+                              <img src={item.foto} alt={item.nombreProducto} className="w-full h-full object-cover rounded-lg" />
+                            </div>
+                          ) : (
+                            <div className="w-20 h-20 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 flex flex-col items-center justify-center text-zinc-400 bg-zinc-50/20 dark:bg-zinc-950/20 p-1">
+                              <ImageIcon className="w-5 h-5 mb-1 opacity-70 text-zinc-400" />
+                              <span className="uppercase font-extrabold text-[9px] tracking-wider text-zinc-400">Sin foto</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* CORE DATA AND LINKS */}
+                        <div className="space-y-2 flex-1 min-w-0 bg-transparent">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 rounded">
+                              Visto el: {item.fechaVisualizacion}
+                            </span>
+                            {item.nombreTienda && (
+                              <span className="text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded">
+                                Tienda: {item.nombreTienda}
+                              </span>
+                            )}
+                          </div>
+
+                          <h5 className="font-black text-sm text-zinc-850 dark:text-zinc-100 truncate">
+                            {item.nombreProducto || '— Producto sin asignar —'}
+                          </h5>
+
+                          {item.comentario && (
+                            <p className="text-xs text-zinc-500 dark:text-zinc-450 leading-relaxed font-semibold bg-zinc-50/50 dark:bg-zinc-950/40 p-2.5 rounded-xl border border-zinc-150 dark:border-zinc-850">
+                              {item.comentario}
+                            </p>
+                          )}
+
+                          {/* LINKS IN ROW */}
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {item.linkTienda && (
+                              <a
+                                href={item.linkTienda}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-teal-600 hover:text-teal-700 bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 dark:text-teal-400 dark:hover:text-teal-300 rounded-lg transition-all"
+                              >
+                                <span>Ver Tienda</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                            {item.linkFanPage && (
+                              <a
+                                href={item.linkFanPage}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-zinc-600 hover:text-indigo-600 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 border border-zinc-200 dark:border-zinc-800 dark:text-zinc-450 dark:hover:text-zinc-200 rounded-lg transition-all"
+                              >
+                                <span>FanPage ({item.fanPage || 'Ver Link'})</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                            {item.linkAdLibraryFB && (
+                              <a
+                                href={item.linkAdLibraryFB}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-zinc-50 dark:bg-zinc-950 text-indigo-600 border border-indigo-100 dark:border-indigo-950 rounded-lg hover:border-indigo-300 dark:hover:border-indigo-900 transition-all font-semibold"
+                              >
+                                <span>Facebook Ads</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                            {item.linkAdLibraryTikTok && (
+                              <a
+                                href={item.linkAdLibraryTikTok}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-zinc-50 dark:bg-zinc-950 text-emerald-600 border border-emerald-100 dark:border-emerald-950 rounded-lg hover:border-emerald-300 dark:hover:border-emerald-950 transition-all font-semibold"
+                              >
+                                <span>TikTok Ads</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* ACTIONS ROW - AT THE BOTTOM */}
+                      <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800/65 w-full bg-transparent">
+                        <button
+                          onClick={() => handleEditStoreCheck(item)}
+                          className="px-3.5 py-1.5 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-455 transition cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                          title="Editar registro"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                          <span>Editar</span>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteStoreCheck(item.id)}
+                          className="px-3.5 py-1.5 border border-rose-100 dark:border-rose-955 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/20 text-rose-500 transition cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                          title="Eliminar registro"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Eliminar</span>
+                        </button>
+                      </div>
+                    </div>
+                  ));
+                })()}
+
+                {seguimientoTiendas.length === 0 && (
+                  <div className="col-span-1 md:col-span-2 py-12 text-center text-zinc-400 font-medium bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 rounded-2xl">
+                    No tienes tiendas registradas en seguimiento. Usa el formulario superior para comenzar.
+                  </div>
+                )}
+              </div>
+            </div>
+
+          </div>
+        )}
+
+      </main>
+
+      {/* ── DETAIL DRAWER PANEL (SLIDE WINDOW) ── */}
+      <AnimatePresence>
+        {detailItem && (
+          <>
+            {/* BACKDROP */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.4 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setDetailItem(null)}
+              className="fixed inset-0 z-50 bg-black backdrop-blur-xs cursor-pointer"
+            />
+            {/* PANEL DRAG */}
+            <motion.div
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              className="fixed right-0 top-0 bottom-0 z-50 w-full sm:w-[540px] bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden"
+            >
+              <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
+                <div className="flex items-center gap-2">
+                  <span className="p-1.5 bg-indigo-50 dark:bg-indigo-950 rounded-lg text-indigo-600 dark:text-indigo-400">
+                    <Layers className="w-4 h-4" />
+                  </span>
+                  <h3 className="font-extrabold text-sm uppercase tracking-wider text-zinc-650">Ficha Técnica de Producto</h3>
+                </div>
+                <button
+                  onClick={() => setDetailItem(null)}
+                  className="p-1.5 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition text-zinc-400"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-6 space-y-6 scrollbar-thin">
+                
+                {detailItem.foto ? (
+                  <div className="w-full h-44 rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-805 bg-transparent flex items-center justify-center p-1">
+                    <img src={detailItem.foto} alt="Detail" className="w-full h-full object-contain rounded-xl" />
+                  </div>
+                ) : (
+                  <div className="w-full h-32 rounded-2xl border-2 border-dashed border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-400 text-xs font-semibold uppercase tracking-wider bg-transparent">
+                    Imagen del producto no provista
+                  </div>
+                )}
+
+                <div className={`p-4 rounded-xl border flex gap-3 text-xs leading-relaxed ${getCategoryTheme(detailItem.categoria).bg} ${getCategoryTheme(detailItem.categoria).border} ${getCategoryTheme(detailItem.categoria).text}`}>
+                  <CheckCircle className="w-5 h-5 shrink-0" />
+                  <div>
+                    <span className="font-extrabold block mb-1">Veredicto Criterio</span>
+                    El producto fue clasificado con un score de <span className="font-bold">{detailItem.score} puntos</span> en la categoría <span className="font-extrabold">{detailItem.categoria}</span>.
+                  </div>
+                </div>
+
+                {/* FIELDS BREAKDOWN */}
+                <div className="space-y-4">
+                  {[
+                    {
+                      groupName: 'Datos Generales',
+                      items: [
+                        { label: 'Producto', val: detailItem.producto },
+                        { label: 'Ingreso', val: detailItem.fecha },
+                        { label: 'Plataforma', val: detailItem.plataforma },
+                        { label: 'Enlace', val: detailItem.enlaceProducto, isLink: true },
+                        { label: 'Palabras clave', val: detailItem.palabrasClave }
+                      ]
+                    },
+                    {
+                      groupName: 'Finanzas e Inventarios',
+                      items: [
+                        { label: 'Precio Unitario Proveedor', val: detailItem.precioProveedor ? formatCurrency(detailItem.precioProveedor, 'Colombia') : '—', highlight: true },
+                        { label: 'Cantidad competidores', val: detailItem.cantidadCompetidores },
+                        { label: 'Precio Competencia promedio', val: detailItem.precioCompetencia ? formatCurrency(detailItem.precioCompetencia, 'Colombia') : '—' },
+                        { label: 'Precio Sugerido 15% Ut', val: detailItem.precioVentaSugerido ? formatCurrency(detailItem.precioVentaSugerido, 'Colombia') : '—' },
+                        { label: 'Precio Real Fijado', val: detailItem.precioVentaReal ? formatCurrency(detailItem.precioVentaReal, 'Colombia') : '—', highlight: true },
+                        { label: 'Mapeo de proveedores', val: Array.isArray(detailItem.proveedores) ? detailItem.proveedores.join(', ') : '—' }
+                      ]
+                    },
+                    {
+                      groupName: 'Criterios Evaluados',
+                      items: [
+                        { label: 'Análisis de Catálogo Público', val: detailItem.disponibleCatalogo === 'Si' ? 'Sí' : 'No' },
+                        { label: 'Permite Importación directa', val: detailItem.puedeImportar === 'Si' ? 'Sí' : 'No' },
+                        { label: 'Nivel conversión ticket', val: detailItem.ticket },
+                        { label: 'Satisface necesidad real', val: detailItem.supleNecesidad === 'Si' ? 'Sí' : 'No' },
+                        { label: 'Causa efecto WOW', val: detailItem.efectoWOW === 'Si' ? 'Sí' : 'No' },
+                        { label: 'Desencadena nicho Black', val: detailItem.esBlack === 'Si' ? 'Sí' : 'No' },
+                        { label: 'Problema que resuelve', val: detailItem.necesidadSuple || '—' }
+                      ]
+                    },
+                    {
+                      groupName: 'Desarrollo de Producto (IA Ready)',
+                      isDev: true,
+                      items: [
+                        { label: 'Producto de Referencia', val: detailItem.devNombreReferencia || '—' },
+                        { label: 'Descripción Competencia', val: detailItem.devDescripcionInput || '—' },
+                        { label: 'Opiniones y Reviews', val: detailItem.devReviewsInput || '—' },
+                        { label: 'Recursos Gráficos', val: detailItem.devRecursosGraficos || '—' },
+                        { label: 'Recursos de Video', val: detailItem.devRecursosVideo || '—' }
+                      ]
+                    },
+                    {
+                      groupName: 'Campaña y Marketing',
+                      items: [
+                        { label: 'Tienda destino', val: detailItem.tienda },
+                        { label: 'Colección de tienda', val: detailItem.coleccion },
+                        { label: 'Estado activo campaña', val: detailItem.estadoCampana },
+                        { label: 'Link de video creativo', val: detailItem.linkVideo, isLink: true },
+                        { label: 'Ángulo principal de venta', val: detailItem.anguloVenta },
+                        { label: 'Acción de testeo', val: detailItem.accionPT },
+                        { label: 'Quien desarrolla activo', val: detailItem.quienDesarrolla },
+                        { label: 'Notas adicionales', val: detailItem.notas || '—' }
+                      ]
+                    }
+                  ].map((group, gIdx) => (
+                    <div key={gIdx} className="space-y-2 border-b border-zinc-100 dark:border-zinc-800 pb-4 last:border-0 last:pb-0">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="text-[10px] uppercase font-extrabold tracking-widest text-zinc-400 dark:text-zinc-500 block">{group.groupName}</span>
+                        {group.isDev && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyDetailItemDevInfo(detailItem)}
+                            className="text-[10px] text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline transition flex items-center gap-1 cursor-pointer"
+                          >
+                            <Copy className="w-3 h-3" />
+                            Copiar Prompt IA
+                          </button>
+                        )}
+                      </div>
+                      <div className="space-y-1.5 text-xs">
+                        {group.isDev ? (
+                          group.items.map((field, fIdx) => {
+                            let isExpanded = false;
+                            let setIsExpanded = (val: boolean | ((prev: boolean) => boolean)) => {};
+                            let limit = 8;
+                            
+                            if (fIdx === 0) {
+                              isExpanded = isDetailRefNameExpanded;
+                              setIsExpanded = setIsDetailRefNameExpanded;
+                              limit = 3;
+                            } else if (fIdx === 1) {
+                              isExpanded = isDetailDescExpanded;
+                              setIsExpanded = setIsDetailDescExpanded;
+                              limit = 8;
+                            } else if (fIdx === 2) {
+                              isExpanded = isDetailReviewsExpanded;
+                              setIsExpanded = setIsDetailReviewsExpanded;
+                              limit = 8;
+                            } else if (fIdx === 3) {
+                              isExpanded = isDetailRecursosGraficosExpanded;
+                              setIsExpanded = setIsDetailRecursosGraficosExpanded;
+                              limit = 8;
+                            } else if (fIdx === 4) {
+                              isExpanded = isDetailRecursosVideoExpanded;
+                              setIsExpanded = setIsDetailRecursosVideoExpanded;
+                              limit = 8;
+                            }
+
+                            const hasContent = field.val && field.val !== '—' && field.val.trim() !== '';
+
+                            return (
+                              <div key={fIdx} className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
+                                <div className="flex justify-between items-center bg-transparent">
+                                  <span className="text-zinc-500 dark:text-zinc-400 font-bold text-xs">{field.label}</span>
+                                  {hasContent && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setIsExpanded(prev => !prev)}
+                                      className="text-[10px] text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline select-none cursor-pointer"
+                                    >
+                                      {isExpanded ? 'Ver menos' : 'Ver más'}
+                                    </button>
+                                  )}
+                                </div>
+                                <div
+                                  className="text-xs text-zinc-800 dark:text-zinc-205 font-semibold whitespace-pre-wrap leading-relaxed break-words text-left"
+                                  style={isExpanded ? {} : {
+                                    display: '-webkit-box',
+                                    WebkitLineClamp: limit,
+                                    WebkitBoxOrient: 'vertical',
+                                    overflow: 'hidden'
+                                  }}
+                                >
+                                  {(() => {
+                                    const text = field.val || '—';
+                                    if (text === '—') return '—';
+                                    const lines = text.split('\n');
+                                    return lines.map((line, lIdx) => {
+                                      const trimmed = line.trim();
+                                      if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+                                        return (
+                                          <div key={lIdx} className="truncate">
+                                            <a
+                                              href={trimmed}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              referrerPolicy="no-referrer"
+                                              className="text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline"
+                                            >
+                                              {trimmed}
+                                            </a>
+                                          </div>
+                                        );
+                                      }
+                                      return <div key={lIdx}>{line}</div>;
+                                    });
+                                  })()}
+                                </div>
+                              </div>
+                            );
+                          })
+                        ) : (
+                          group.items.map((field, fIdx) => (
+                            <div key={fIdx} className="flex justify-between items-start py-1 px-1">
+                              <span className="text-zinc-500 dark:text-zinc-400 font-medium shrink-0 w-36">{field.label}</span>
+                              <span className={`text-right word-break break-words font-semibold text-zinc-850 dark:text-zinc-100 ${field.highlight ? 'text-indigo-600 dark:text-indigo-400 font-extrabold text-xs' : ''}`}>
+                                {field.isLink && field.val ? (
+                                  <a href={field.val} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-bold underline hover:text-indigo-500 transition-colors">
+                                    {field.val.length > 40 ? 'Ver enlace web' : field.val}
+                                  </a>
+                                ) : (
+                                  field.val || '—'
+                                )}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+              </div>
+
+              <div className="p-4 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex gap-2">
+                <button
+                  onClick={() => handleExportSingleJSON(detailItem)}
+                  className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-400 bg-white dark:bg-zinc-900 transition hover:bg-zinc-50 flex-1 flex items-center justify-center gap-1.5"
+                >
+                  <Download className="w-4 h-4" />
+                  Descargar JSON
+                </button>
+                <button
+                  onClick={() => {
+                    triggerSearchEdit(detailItem.id || 0);
+                    setDetailItem(null);
+                  }}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition flex-1 flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/10 cursor-pointer"
+                >
+                  <Edit className="w-4 h-4" />
+                  Editar Análisis
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* ── MODULAR CONFIG POPUP MODAL (EDIT SELECTS) ── */}
+      <AnimatePresence>
+        {activeConfigKey && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.4 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setActiveConfigKey(null)}
+              className="fixed inset-0 z-50 bg-black backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="fixed inset-x-4 top-1/4 md:top-1/3 md:max-w-md mx-auto z-50 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-2xl space-y-4"
+            >
+              <div className="flex justify-between items-center border-b border-zinc-100 dark:border-zinc-800 pb-3">
+                <span className="font-extrabold text-sm uppercase tracking-wider text-zinc-750 flex items-center gap-1.5 flex-1">
+                  <Settings className="w-4 h-4 text-indigo-500" />
+                  Gestionar Variables
+                </span>
+                <button onClick={() => setActiveConfigKey(null)} className="p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-400">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3.5">
+                {activeConfigKey === 'fletes' || activeConfigKey === 'costosAdm' || activeConfigKey === 'fulfillments' ? (
+                  <div className="space-y-2.5">
+                    <div className="text-[11px] text-zinc-500 font-medium">
+                      {activeConfigKey === 'fletes' ? 'Configure País/Código de flete y su valor base:' :
+                       activeConfigKey === 'costosAdm' ? 'Configure País/Código de costo adm. y su valor:' :
+                       'Configure País/Código de costo de fulfillment y su valor:'}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={newFleteCountry}
+                        onChange={e => setNewFleteCountry(e.target.value)}
+                        placeholder="Ej. CO o Colombia"
+                        maxLength={20}
+                        className="px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 rounded-xl text-xs focus:outline-none"
+                      />
+                      <input
+                        type="number"
+                        value={newFleteValue}
+                        onChange={e => setNewFleteValue(e.target.value)}
+                        placeholder="Valor base ($)"
+                        className="px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 rounded-xl text-xs focus:outline-none"
+                        onKeyDown={e => { if (e.key === 'Enter') handleAddConfigItem(); }}
+                      />
+                    </div>
+                    <button
+                      onClick={handleAddConfigItem}
+                      className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition shadow-md shadow-indigo-100/50 dark:shadow-none cursor-pointer"
+                    >
+                      {activeConfigKey === 'fletes' ? 'Agregar Flete por País' :
+                       activeConfigKey === 'costosAdm' ? 'Agregar Costo Administrativo' :
+                       'Agregar Costo Fulfillment'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newConfigItem}
+                      onChange={e => setNewConfigItem(e.target.value)}
+                      placeholder={
+                        activeConfigKey === 'paises' ? 'Agregar nuevo país...' : 'Agregar nuevo elemento...'
+                      }
+                      maxLength={60}
+                      className="flex-1 px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 rounded-xl text-xs focus:outline-none"
+                      onKeyDown={e => { if (e.key === 'Enter') handleAddConfigItem(); }}
+                    />
+                    <button
+                      onClick={handleAddConfigItem}
+                      className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition shadow-md shadow-indigo-100 dark:shadow-none cursor-pointer"
+                    >
+                      Agregar
+                    </button>
+                  </div>
+                )}
+
+                <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1 scrollbar-thin text-xs">
+                  {((activeConfigKey === 'developers' ? developers :
+                     activeConfigKey === 'stores' ? stores :
+                     activeConfigKey === 'collections' ? collections :
+                     activeConfigKey === 'actions' ? actions :
+                     activeConfigKey === 'fletes' ? fletes :
+                     activeConfigKey === 'costosAdm' ? costosAdm :
+                     activeConfigKey === 'fulfillments' ? fulfillments :
+                     activeConfigKey === 'paises' ? paises :
+                     platforms) || []).map((item, idx) => (
+                    <div key={idx} className="flex justify-between items-center bg-zinc-50 dark:bg-zinc-950 p-2 rounded-xl border border-zinc-100 dark:border-zinc-800/80">
+                      <span className="font-bold text-zinc-800 dark:text-zinc-200">{item}</span>
+                      <button
+                        onClick={() => handleDeleteConfigItem(item)}
+                        className="p-1 hover:bg-rose-100/50 dark:hover:bg-rose-950/20 text-rose-500 rounded-lg transition"
+                        title="Quitar elemento"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  onClick={() => setActiveConfigKey(null)}
+                  className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold hover:bg-zinc-50 transition"
+                >
+                  Cerrar
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* ── CENTRAL CONFIRMATION DIALOG ── */}
+      <AnimatePresence>
+        {confirmDialog && confirmDialog.show && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.4 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setConfirmDialog(null)}
+              className="fixed inset-0 z-55 bg-black"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="fixed inset-x-4 top-1/3 md:max-w-md mx-auto z-55 bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-950 p-6 rounded-2xl shadow-2xl space-y-4"
+            >
+              <div className="flex items-center gap-2 text-rose-500 border-b border-rose-50 dark:border-rose-950 pb-3">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <h4 className="font-extrabold text-sm uppercase tracking-wider">{confirmDialog.title}</h4>
+              </div>
+
+              <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                {confirmDialog.message}
+              </p>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  onClick={() => setConfirmDialog(null)}
+                  className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 rounded-xl text-xs font-bold text-zinc-650 hover:bg-zinc-50 transition"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={async () => {
+                    await confirmDialog.action();
+                    setConfirmDialog(null);
+                  }}
+                  className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition shadow-md shadow-rose-600/10"
+                >
+                  Confirmar operación
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+    </div>
+  );
+}
