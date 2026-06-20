@@ -357,20 +357,6 @@ export default function App() {
     }
   }, [currentCalcResult.precioSugerido]);
 
-  // Listen for config panel requests from child components (e.g., ProductLaunchPanel)
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail;
-      if (detail === 'adAccounts' || detail === 'developers' || detail === 'stores' || detail === 'collections' || detail === 'actions' || detail === 'platforms') {
-        setActiveConfigKey(detail);
-        setActiveTab('analisis');
-        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-      }
-    };
-    window.addEventListener('open-config', handler);
-    return () => window.removeEventListener('open-config', handler);
-  }, []);
-
   // Helper to extract value by country code or name from configured string lists
   const getValueForCountry = (country: string, list: string[]): number | null => {
     const searchUpper = country.toUpperCase();
@@ -3050,6 +3036,20 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
           <ProductLaunchPanel
             refreshTrigger={refreshLaunchesTrigger}
             adAccounts={adAccounts}
+            onAddAdAccount={(name) => {
+              if (adAccounts.includes(name)) { showToastMsg('Esta cuenta ya existe', 'error'); return; }
+              const updated = [...adAccounts, name].sort();
+              saveAdAccounts(updated);
+              setAdAccounts(updated);
+              showToastMsg('Cuenta agregada');
+            }}
+            onRemoveAdAccount={(name) => {
+              if (adAccounts.length <= 1) { showToastMsg('Se requiere al menos una cuenta disponible', 'error'); return; }
+              const updated = adAccounts.filter(a => a !== name);
+              saveAdAccounts(updated);
+              setAdAccounts(updated);
+              showToastMsg('Cuenta eliminada');
+            }}
           />
         )}
 

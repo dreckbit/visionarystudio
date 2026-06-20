@@ -22,6 +22,7 @@ import {
   MessageSquare,
   Plus,
   Save,
+  Settings,
   Trash2,
   AlertTriangle,
   GripVertical,
@@ -515,16 +516,20 @@ const ActivityLog: React.FC<{ log: LaunchLogEntry[] }> = ({ log }) => {
 interface ProductLaunchPanelProps {
   refreshTrigger: number;
   adAccounts: string[];
+  onAddAdAccount: (name: string) => void;
+  onRemoveAdAccount: (name: string) => void;
   onRefreshDone?: () => void;
 }
 
-export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onRefreshDone }: ProductLaunchPanelProps) {
+export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAdAccount, onRemoveAdAccount, onRefreshDone }: ProductLaunchPanelProps) {
   const [launches, setLaunches] = useState<ProductLaunch[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<LaunchStatus | ''>('');
   const [expandedId, setExpandedId] = useState<number | null>(null);
-  const [editingAdAccount, setEditingAdAccount] = useState<number | null>(null);
+  const [adAccountFilter, setAdAccountFilter] = useState<string>('');
+  const [showAdAccountConfig, setShowAdAccountConfig] = useState(false);
+  const [newAdAccountName, setNewAdAccountName] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
 
   // Load launches
@@ -550,9 +555,10 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onRefre
     return launches.filter(l => {
       const matchSearch = l.producto.toLowerCase().includes(searchTerm.toLowerCase());
       const matchStatus = statusFilter ? l.estado === statusFilter : true;
-      return matchSearch && matchStatus;
+      const matchAdAccount = adAccountFilter ? l.adAccount === adAccountFilter : true;
+      return matchSearch && matchStatus && matchAdAccount;
     });
-  }, [launches, searchTerm, statusFilter]);
+  }, [launches, searchTerm, statusFilter, adAccountFilter]);
 
   // Toggle item completion
   const handleToggleItem = useCallback(async (stageId: string, itemId: string) => {
@@ -673,7 +679,6 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onRefre
     const updated = { ...launch, adAccount };
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === launchId ? updated : l));
-    setEditingAdAccount(null);
   }, [launches]);
 
   // Expanded launch
@@ -706,10 +711,99 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onRefre
               { value: 'lanzado', label: '🚀 Lanzado' },
               { value: 'cancelado', label: '❌ Cancelado' }
             ]}
-            className="flex-1 md:flex-none md:min-w-[180px]"
+            className="flex-1 md:flex-none md:min-w-[160px]"
           />
+          <div className="flex items-center gap-1">
+            <CustomSelect
+              value={adAccountFilter}
+              onChange={(v) => setAdAccountFilter(v)}
+              placeholder="Todas las cuentas"
+              options={[
+                { value: '', label: 'Todas las cuentas' },
+                ...adAccounts.map(a => ({ value: a, label: a }))
+              ]}
+              className="flex-1 md:flex-none md:min-w-[160px]"
+            />
+            <button
+              onClick={() => setShowAdAccountConfig(!showAdAccountConfig)}
+              className={`p-1.5 rounded-lg transition cursor-pointer ${
+                showAdAccountConfig
+                  ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/30'
+                  : 'text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60'
+              }`}
+              title="Gestionar cuentas publicitarias"
+            >
+              <Settings className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* ── INLINE AD ACCOUNT CONFIG PANEL ── */}
+      {showAdAccountConfig && (
+        <motion.div
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: 'auto', opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          className="overflow-hidden"
+        >
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-4 md:p-5 space-y-3 shadow-sm">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">Cuentas Publicitarias</h4>
+              <button
+                onClick={() => setShowAdAccountConfig(false)}
+                className="p-1 text-zinc-400 hover:text-zinc-600 transition cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newAdAccountName}
+                onChange={e => setNewAdAccountName(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && newAdAccountName.trim()) {
+                    onAddAdAccount(newAdAccountName.trim());
+                    setNewAdAccountName('');
+                  }
+                  if (e.key === 'Escape') {
+                    setNewAdAccountName('');
+                    setShowAdAccountConfig(false);
+                  }
+                }}
+                placeholder="Nombre de la cuenta..."
+                className="flex-1 px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 rounded-xl text-xs focus:outline-none"
+              />
+              <button
+                onClick={() => {
+                  if (newAdAccountName.trim()) {
+                    onAddAdAccount(newAdAccountName.trim());
+                    setNewAdAccountName('');
+                  }
+                }}
+                className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+              >
+                Agregar
+              </button>
+            </div>
+            <div className="max-h-40 overflow-y-auto space-y-1.5">
+              {adAccounts.map(acc => (
+                <div key={acc} className="flex justify-between items-center bg-zinc-50 dark:bg-zinc-950 p-2 rounded-xl border border-zinc-100 dark:border-zinc-800/80">
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">{acc}</span>
+                  <button
+                    onClick={() => onRemoveAdAccount(acc)}
+                    className="p-1 hover:bg-rose-100/50 dark:hover:bg-rose-950/20 text-rose-500 rounded-lg transition cursor-pointer"
+                    title="Quitar cuenta"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </motion.div>
+      )}
 
       {/* Content */}
       {loading ? (
@@ -766,7 +860,7 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onRefre
                     initial={{ height: 0, opacity: 0 }}
                     animate={{ height: 'auto', opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }}
-                    className="overflow-hidden"
+                    className="overflow-visible"
                   >
                     <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-4 md:p-5 space-y-4 shadow-sm mt-2">
                       {/* Meta info */}
@@ -780,55 +874,14 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onRefre
                           <span className="font-bold text-zinc-700 dark:text-zinc-300">{expandedLaunch.campaignName || '—'}</span>
                         </div>
                         <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3 relative">
-                          <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-zinc-400 block">Ad Account</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                // Close the expanded launch and switch to analysis tab
-                                // where the global config panel lives
-                                setEditingAdAccount(null);
-                                // Trigger config panel via custom event or just set the key
-                                window.dispatchEvent(new CustomEvent('open-config', { detail: 'adAccounts' }));
-                              }}
-                              className="p-0.5 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
-                              title="Gestionar cuentas publicitarias"
-                            >
-                              <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-                            </button>
-                          </div>
-                          {editingAdAccount === expandedLaunch.id ? (
-                            <div className="flex flex-wrap gap-1 mt-1">
-                              {adAccounts.map(acc => (
-                                <button
-                                  key={acc}
-                                  onClick={() => handleUpdateAdAccount(expandedLaunch.id, acc)}
-                                  className={`text-[10px] px-2 py-1 rounded-lg font-bold transition cursor-pointer ${
-                                    expandedLaunch.adAccount === acc
-                                      ? 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-400'
-                                      : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700'
-                                  }`}
-                                >
-                                  {acc}
-                                </button>
-                              ))}
-                              <button
-                                onClick={() => setEditingAdAccount(null)}
-                                className="text-[10px] px-2 py-1 rounded-lg font-bold text-zinc-400 hover:text-zinc-600 transition cursor-pointer"
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              onClick={() => setEditingAdAccount(expandedLaunch.id)}
-                              className="font-bold text-zinc-700 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer text-left"
-                            >
-                              {expandedLaunch.adAccount || (
-                                <span className="text-zinc-400 italic font-normal">Seleccionar</span>
-                              )}
-                            </button>
-                          )}
+                          <span className="text-zinc-400 block">Ad Account</span>
+                          <CustomSelect
+                            value={expandedLaunch.adAccount}
+                            onChange={(val) => handleUpdateAdAccount(expandedLaunch.id, val)}
+                            placeholder="Seleccionar cuenta..."
+                            options={adAccounts.map(a => ({ value: a, label: a }))}
+                            className="w-full -mx-1"
+                          />
                         </div>
                         <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
                           <span className="text-zinc-400 block">Ejecutor</span>
