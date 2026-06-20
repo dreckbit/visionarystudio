@@ -1168,27 +1168,6 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
             {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
           </button>
 
-          {activeTab === 'analisis' && (
-            <div className="flex items-center gap-2 border-l border-zinc-250 dark:border-zinc-800 pl-3">
-              {editingId && (
-                <button
-                  type="button"
-                  onClick={handleNewForm}
-                  className="px-3 py-2 text-xs font-bold text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 transition cursor-pointer uppercase tracking-wider"
-                >
-                  Nuevo
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => handleSaveProduct()}
-                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full text-xs font-bold shadow-lg shadow-indigo-100 dark:shadow-none transition-all flex items-center gap-1.5 uppercase tracking-wider cursor-pointer font-sans"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {editingId ? 'Actualizar' : 'Guardar Análisis'}
-              </button>
-            </div>
-          )}
         </div>
       </nav>
 
