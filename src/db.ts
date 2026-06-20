@@ -98,6 +98,8 @@ export function sanitizeAnalisis(data: Partial<Analisis>): Analisis {
     devNombreReferencia: data.devNombreReferencia || '',
     devDescripcionInput: data.devDescripcionInput || '',
     devReviewsInput: data.devReviewsInput || '',
+    devRecursosGraficos: data.devRecursosGraficos || '',
+    devRecursosVideo: data.devRecursosVideo || '',
     // Computed fields
     score: Number(data.score) || 0,
     resultado: data.resultado || '',

@@ -3153,8 +3153,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         { label: 'Producto de Referencia', val: detailItem.devNombreReferencia || '—' },
                         { label: 'Descripción Competencia', val: detailItem.devDescripcionInput || '—' },
                         { label: 'Opiniones y Reviews', val: detailItem.devReviewsInput || '—' },
-                        { label: 'Recursos Gráficos', val: detailItem.devRecursosGraficos || '—' },
-                        { label: 'Recursos de Video', val: detailItem.devRecursosVideo || '—' }
+                        { label: 'Recursos Gráficos', val: detailItem.devRecursosGraficos || '', copyable: true },
+                        { label: 'Recursos de Video', val: detailItem.devRecursosVideo || '', copyable: true }
                       ]
                     },
                     {
@@ -3207,11 +3207,11 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             } else if (fIdx === 3) {
                               isExpanded = isDetailRecursosGraficosExpanded;
                               setIsExpanded = setIsDetailRecursosGraficosExpanded;
-                              limit = 8;
+                              limit = 3;
                             } else if (fIdx === 4) {
                               isExpanded = isDetailRecursosVideoExpanded;
                               setIsExpanded = setIsDetailRecursosVideoExpanded;
-                              limit = 8;
+                              limit = 3;
                             }
 
                             const hasContent = field.val && field.val !== '—' && field.val.trim() !== '';
@@ -3232,16 +3232,55 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                                 </div>
                                 <div
                                   className="text-xs text-zinc-800 dark:text-zinc-205 font-semibold whitespace-pre-wrap leading-relaxed break-words text-left"
-                                  style={isExpanded ? {} : {
+                                  style={fIdx === 3 || fIdx === 4 ? {} : (isExpanded ? {} : {
                                     display: '-webkit-box',
                                     WebkitLineClamp: limit,
                                     WebkitBoxOrient: 'vertical',
                                     overflow: 'hidden'
-                                  }}
+                                  })}
                                 >
                                   {(() => {
                                     const text = field.val || '—';
                                     if (text === '—') return '—';
+
+                                    if (fIdx === 3 || fIdx === 4) {
+                                      const lines = text.split('\n');
+                                      const urlLines: { trimmed: string; lIdx: number }[] = [];
+                                      const nonUrlLines: { line: string; lIdx: number }[] = [];
+
+                                      lines.forEach((line, lIdx) => {
+                                        const trimmed = line.trim();
+                                        if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+                                          urlLines.push({ trimmed, lIdx });
+                                        } else {
+                                          nonUrlLines.push({ line, lIdx });
+                                        }
+                                      });
+
+                                      const displayUrlCount = isExpanded ? urlLines.length : Math.min(3, urlLines.length);
+
+                                      return (
+                                        <>
+                                          {nonUrlLines.map(({ line, lIdx }) => (
+                                            <div key={lIdx}>{line}</div>
+                                          ))}
+                                          {urlLines.slice(0, displayUrlCount).map(({ trimmed, lIdx }) => (
+                                            <div key={lIdx} className="flex items-center gap-2 justify-between">
+                                              <span className="text-indigo-600 dark:text-indigo-400 font-extrabold text-xs truncate">
+                                                {trimmed.slice(0, 30)}...
+                                              </span>
+                                              <button
+                                                onClick={() => { navigator.clipboard.writeText(trimmed); showToastMsg('Enlace copiado'); }}
+                                                className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 bg-indigo-50 dark:bg-indigo-950/30 px-2 py-0.5 rounded-lg transition cursor-pointer shrink-0"
+                                              >
+                                                Copiar enlace
+                                              </button>
+                                            </div>
+                                          ))}
+                                        </>
+                                      );
+                                    }
+
                                     const lines = text.split('\n');
                                     return lines.map((line, lIdx) => {
                                       const trimmed = line.trim();
@@ -3276,6 +3315,18 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                                   <a href={field.val} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-bold underline hover:text-indigo-500 transition-colors">
                                     {field.val.length > 40 ? 'Ver enlace web' : field.val}
                                   </a>
+                                ) : (field as any).copyable && field.val ? (
+                                  <div className="flex items-center gap-2 justify-end">
+                                    <span className="text-xs text-zinc-600 dark:text-zinc-400 truncate max-w-[120px] md:max-w-[200px]">
+                                      {field.val.slice(0, 20)}...
+                                    </span>
+                                    <button
+                                      onClick={() => { navigator.clipboard.writeText(field.val); showToastMsg('Enlace copiado'); }}
+                                      className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 bg-indigo-50 dark:bg-indigo-950/30 px-2 py-0.5 rounded-lg transition cursor-pointer shrink-0"
+                                    >
+                                      Copiar enlace
+                                    </button>
+                                  </div>
                                 ) : (
                                   field.val || '—'
                                 )}
