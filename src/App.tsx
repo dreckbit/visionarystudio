@@ -41,7 +41,7 @@ import {
   Store,
   ListTodo,
   ExternalLink,
-  Image as ImageIcon,
+
   Rocket
 } from 'lucide-react';
 
@@ -1634,7 +1634,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         />
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                         <div>
                           <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Recursos Gráficos (Links separados por saltos de línea)</label>
                           <textarea
@@ -2901,19 +2901,14 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 rounded-2xl p-4 shadow-sm hover:shadow-md transition-all flex flex-col gap-4 relative overflow-hidden text-left"
                     >
                       <div className="flex gap-4 w-full">
-                        {/* PRODUCT PHOTO */}
-                        <div className="shrink-0 bg-transparent">
-                          {sanitizeImageUrl(item.foto) ? (
+                        {/* PRODUCT PHOTO — only show if there's a photo */}
+                        {sanitizeImageUrl(item.foto) && (
+                          <div className="shrink-0 bg-transparent">
                             <div className="w-20 h-20 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent flex items-center justify-center p-0.5">
                               <img src={sanitizeImageUrl(item.foto)} alt={item.nombreProducto} className="w-full h-full object-cover rounded-lg" />
                             </div>
-                          ) : (
-                            <div className="w-20 h-20 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 flex flex-col items-center justify-center text-zinc-400 bg-zinc-50/20 dark:bg-zinc-950/20 p-1">
-                              <ImageIcon className="w-5 h-5 mb-1 opacity-70 text-zinc-400" />
-                              <span className="uppercase font-extrabold text-[9px] tracking-wider text-zinc-400">Sin foto</span>
-                            </div>
-                          )}
-                        </div>
+                          </div>
+                        )}
 
                         {/* CORE DATA AND LINKS */}
                         <div className="space-y-2 flex-1 min-w-0 bg-transparent">
@@ -2928,9 +2923,11 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             )}
                           </div>
 
-                          <h5 className="font-black text-sm text-zinc-850 dark:text-zinc-100 truncate">
-                            {item.nombreProducto || '— Producto sin asignar —'}
-                          </h5>
+                          {item.nombreProducto && (
+                            <h5 className="font-black text-sm text-zinc-850 dark:text-zinc-100 truncate">
+                              {item.nombreProducto}
+                            </h5>
+                          )}
 
                           {item.comentario && (
                             <p className="text-xs text-zinc-500 dark:text-zinc-450 leading-relaxed font-semibold bg-zinc-50/50 dark:bg-zinc-950/40 p-2.5 rounded-xl border border-zinc-150 dark:border-zinc-850">
@@ -2958,7 +2955,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-zinc-600 hover:text-indigo-600 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 border border-zinc-200 dark:border-zinc-800 dark:text-zinc-450 dark:hover:text-zinc-200 rounded-lg transition-all"
                               >
-                                <span>FanPage ({item.fanPage || 'Ver Link'})</span>
+                                <span>FanPage {item.fanPage ? `(${item.fanPage.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)})` : ''}</span>
                                 <ExternalLink className="w-3 h-3" />
                               </a>
                             )}
