@@ -100,6 +100,54 @@ import {
   formatCurrency
 } from './utils/calculator';
 
+const ExpandableTextCard: React.FC<{
+  label: string;
+  text: string;
+  isExpanded: boolean;
+  onToggle: () => void;
+  lineLimit?: number;
+}> = ({ label, text, isExpanded, onToggle, lineLimit = 8 }) => {
+  const textRef = useRef<HTMLDivElement>(null);
+  const [needsTruncation, setNeedsTruncation] = useState(false);
+
+  useEffect(() => {
+    if (textRef.current) {
+      setNeedsTruncation(textRef.current.scrollHeight > textRef.current.clientHeight);
+    }
+  }, [text]);
+
+  const hasContent = text && text !== '—' && text.trim() !== '';
+
+  return (
+    <div className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
+      <div className="flex justify-between items-center bg-transparent">
+        <span className="text-zinc-500 dark:text-zinc-400 font-bold text-xs">{label}</span>
+        {needsTruncation && (
+          <button
+            type="button"
+            onClick={onToggle}
+            className="text-[10px] text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline select-none cursor-pointer"
+          >
+            {isExpanded ? 'Ver menos' : 'Ver más'}
+          </button>
+        )}
+      </div>
+      <div
+        ref={textRef}
+        className="text-xs text-zinc-800 dark:text-zinc-205 font-semibold whitespace-pre-wrap leading-relaxed break-words text-left"
+        style={isExpanded ? {} : {
+          display: '-webkit-box',
+          WebkitLineClamp: lineLimit,
+          WebkitBoxOrient: 'vertical',
+          overflow: 'hidden'
+        }}
+      >
+        {hasContent ? text : '—'}
+      </div>
+    </div>
+  );
+};
+
 export default function App() {
   // Navigation tabs
   const [activeTab, setActiveTab] = useState<'analysis' | 'calculator' | 'products' | 'tracking' | 'launch'>('analysis');
@@ -205,6 +253,9 @@ export default function App() {
   const [isDetailReviewsExpanded, setIsDetailReviewsExpanded] = useState<boolean>(false);
   const [isDetailRecursosGraficosExpanded, setIsDetailRecursosGraficosExpanded] = useState<boolean>(false);
   const [isDetailRecursosVideoExpanded, setIsDetailRecursosVideoExpanded] = useState<boolean>(false);
+  const [expandedLongText, setExpandedLongText] = useState<Record<string, boolean>>({});
+
+  const toggleLongText = (key: string) => setExpandedLongText(prev => ({ ...prev, [key]: !prev[key] }));
 
   const openDetailItem = (product: Analysis) => {
     setIsDetailRefNameExpanded(false);
@@ -212,6 +263,7 @@ export default function App() {
     setIsDetailReviewsExpanded(false);
     setIsDetailRecursosGraficosExpanded(false);
     setIsDetailRecursosVideoExpanded(false);
+    setExpandedLongText({});
     setDetailItem(product);
   };
 
@@ -674,6 +726,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
       await saveLaunch(launch);
       showToastMsg(`"${showStartLaunch.productName}" enviado a desarrollo 🚀`);
       setShowStartLaunch(null);
+      setDetailItem(null);
       setStartLaunchStock(false);
       setStartLaunchProveedor(false);
       setRefreshLaunchesTrigger(prev => prev + 1);
@@ -3143,11 +3196,11 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       items: [
                         { label: 'Análisis de Catálogo Público', val: detailItem.catalogAvailable === 'Si' ? 'Sí' : 'No' },
                         { label: 'Permite Importación directa', val: detailItem.canImport === 'Si' ? 'Sí' : 'No' },
-                        { label: 'Nivel conversión ticket', val: detailItem.aov },
+                        { label: 'Nivel ticket', val: detailItem.aov },
                         { label: 'Satisface necesidad real', val: detailItem.satisfiesNeed === 'Si' ? 'Sí' : 'No' },
                         { label: 'Causa efecto WOW', val: detailItem.wowEffect === 'Si' ? 'Sí' : 'No' },
                         { label: 'Desencadena nicho Black', val: detailItem.isBlackProduct === 'Si' ? 'Sí' : 'No' },
-                        { label: 'Problema que resuelve', val: detailItem.needFulfilled || '—' }
+                        { label: 'Problema que resuelve', val: detailItem.needFulfilled || '—', longText: true }
                       ]
                     },
                     {
@@ -3168,10 +3221,10 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         { label: 'Colección de tienda', val: detailItem.collection },
                         { label: 'Estado activo campaña', val: detailItem.campaignStatus },
                         { label: 'Link de video creativo', val: detailItem.videoLink, isLink: true },
-                        { label: 'Ángulo principal de venta', val: detailItem.sellingAngle },
-                        { label: 'Acción de testeo', val: detailItem.testAction },
+                        { label: 'Ángulo principal de venta', val: detailItem.sellingAngle, longText: true },
+                        { label: 'Acción de testeo', val: detailItem.testAction, longText: true },
                         { label: 'Quien desarrolla activo', val: detailItem.developer },
-                        { label: 'Notas adicionales', val: detailItem.notes || '—' }
+                        { label: 'Notas adicionales', val: detailItem.notes || '—', longText: true }
                       ]
                     }
                   ].map((group, gIdx) => (
@@ -3219,12 +3272,19 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             }
 
                             const hasContent = field.val && field.val !== '—' && field.val.trim() !== '';
+                            const rawText = field.val || '—';
+                            let showToggle = hasContent;
+                            if (fIdx === 3 || fIdx === 4) {
+                              const lines = rawText.split('\n');
+                              const urlCount = lines.filter(l => l.trim().startsWith('http://') || l.trim().startsWith('https://')).length;
+                              showToggle = urlCount > 3;
+                            }
 
                             return (
                               <div key={fIdx} className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
                                 <div className="flex justify-between items-center bg-transparent">
                                   <span className="text-zinc-500 dark:text-zinc-400 font-bold text-xs">{field.label}</span>
-                                  {hasContent && (
+                                  {showToggle && (
                                     <button
                                       type="button"
                                       onClick={() => setIsExpanded(prev => !prev)}
@@ -3311,32 +3371,45 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             );
                           })
                         ) : (
-                          group.items.map((field, fIdx) => (
-                            <div key={fIdx} className="flex justify-between items-start py-1 px-1">
-                              <span className="text-zinc-500 dark:text-zinc-400 font-medium shrink-0 w-36">{field.label}</span>
-                              <span className={`text-right word-break break-words font-semibold text-zinc-850 dark:text-zinc-100 ${field.highlight ? 'text-indigo-600 dark:text-indigo-400 font-extrabold text-xs' : ''}`}>
-                                {field.isLink && sanitizeUrl(field.val) ? (
-                                  <a href={sanitizeUrl(field.val) || '#'} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-bold underline hover:text-indigo-500 transition-colors">
-                                    {field.val.length > 40 ? 'Ver enlace web' : field.val}
-                                  </a>
-                                ) : (field as any).copyable && field.val ? (
-                                  <div className="flex items-center gap-2 justify-end">
-                                    <span className="text-xs text-zinc-600 dark:text-zinc-400 truncate max-w-[120px] md:max-w-[200px]">
-                                      {field.val.slice(0, 20)}...
-                                    </span>
-                                    <button
-                                      onClick={() => { navigator.clipboard.writeText(field.val); showToastMsg('Enlace copiado'); }}
-                                      className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 bg-indigo-50 dark:bg-indigo-950/30 px-2 py-0.5 rounded-lg transition cursor-pointer shrink-0"
-                                    >
-                                      Copiar enlace
-                                    </button>
-                                  </div>
-                                ) : (
-                                  field.val || '—'
-                                )}
-                              </span>
-                            </div>
-                          ))
+                          group.items.map((field, fIdx) => {
+                            if (field.longText) {
+                              return (
+                                <ExpandableTextCard
+                                  key={fIdx}
+                                  label={field.label}
+                                  text={field.val || ''}
+                                  isExpanded={!!expandedLongText[field.label]}
+                                  onToggle={() => toggleLongText(field.label)}
+                                />
+                              );
+                            }
+                            return (
+                              <div key={fIdx} className="flex justify-between items-start py-1 px-1">
+                                <span className="text-zinc-500 dark:text-zinc-400 font-medium shrink-0 w-36">{field.label}</span>
+                                <span className={`text-right word-break break-words font-semibold text-zinc-850 dark:text-zinc-100 ${field.highlight ? 'text-indigo-600 dark:text-indigo-400 font-extrabold text-xs' : ''}`}>
+                                  {field.isLink && sanitizeUrl(field.val) ? (
+                                    <a href={sanitizeUrl(field.val) || '#'} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-bold underline hover:text-indigo-500 transition-colors">
+                                      {field.val.length > 40 ? 'Ver enlace web' : field.val}
+                                    </a>
+                                  ) : (field as any).copyable && field.val ? (
+                                    <div className="flex items-center gap-2 justify-end">
+                                      <span className="text-xs text-zinc-600 dark:text-zinc-400 truncate max-w-[120px] md:max-w-[200px]">
+                                        {field.val.slice(0, 20)}...
+                                      </span>
+                                      <button
+                                        onClick={() => { navigator.clipboard.writeText(field.val); showToastMsg('Enlace copiado'); }}
+                                        className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 bg-indigo-50 dark:bg-indigo-950/30 px-2 py-0.5 rounded-lg transition cursor-pointer shrink-0"
+                                      >
+                                        Copiar enlace
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    field.val || '—'
+                                  )}
+                                </span>
+                              </div>
+                            );
+                          })
                         )}
                       </div>
                     </div>
