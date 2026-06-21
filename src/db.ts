@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Analisis, TiendaSeguimiento, KeywordSeguimiento, ProductLaunch, LAUNCH_STAGES } from './types';
+import { Analysis, StoreTrackingEntry, KeywordTrackingEntry, ProductLaunch, LAUNCH_STAGES } from './types';
 
 const DB_NAME = 'AnalizadorProductos';
-const DB_VERSION = 2;
-const STORE_NAME = 'analisis';
-const CONFIG_STORE = 'configuracion';
+const DB_VERSION = 3;
+const STORE_NAME = 'analysis';
+const CONFIG_STORE = 'configuration';
 
 export const DEVELOPERS_DEFAULT = ['Juan', 'María', 'Carlos', 'Pedro', 'Ana'];
 export const AD_ACCOUNTS_DEFAULT = ['Ads Manager Principal', 'Cuenta Backup', 'Agencia Externa'];
@@ -16,10 +16,10 @@ export const STORES_DEFAULT = ['Tienda Propia', 'Amazon', 'Mercado Libre', 'Shop
 export const COLLECTIONS_DEFAULT = ['Hogar', 'Cuidado Personal', 'Accesorios', 'Tecnología', 'Deportes', 'Otro'];
 export const ACTIONS_DEFAULT = ['TESTEAR', 'DESARROLLAR', 'ESCALAR', 'PAUSADO', 'SIN ACCIÓN'];
 export const PLATFORMS_DEFAULT = ['Dropi', 'Mercado Libre', 'Shopify', 'Otra'];
-export const FLETES_DEFAULT = ['CO - 15500', 'MX - 180', 'EC - 7', 'ES - 5', 'CL - 6500', 'PE - 15'];
-export const PAISES_DEFAULT = ['Colombia', 'Mexico', 'Ecuador', 'España', 'Chile', 'Peru'];
-export const COSTOS_ADM_DEFAULT = ['CO - 2000', 'MX - 20', 'EC - 2', 'ES - 1', 'CL - 800', 'PE - 2'];
-export const FULFILLMENTS_DEFAULT = ['CO - 4500', 'MX - 35', 'EC - 3', 'ES - 2', 'CL - 1500', 'PE - 3'];
+export const FREIGHT_COSTS_DEFAULT = ['CO - 15500', 'MX - 180', 'EC - 7', 'ES - 5', 'CL - 6500', 'PE - 15'];
+export const COUNTRIES_DEFAULT = ['Colombia', 'Mexico', 'Ecuador', 'España', 'Chile', 'Peru'];
+export const ADMIN_COSTS_DEFAULT = ['CO - 2000', 'MX - 20', 'EC - 2', 'ES - 1', 'CL - 800', 'PE - 2'];
+export const FULFILLMENT_COSTS_DEFAULT = ['CO - 4500', 'MX - 35', 'EC - 3', 'ES - 2', 'CL - 1500', 'PE - 3'];
 
 export function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -27,21 +27,21 @@ export function openDB(): Promise<IDBDatabase> {
 
     request.onupgradeneeded = (event) => {
       const db = (event.target as IDBOpenDBRequest).result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        const store = db.createObjectStore(STORE_NAME, {
-          keyPath: 'id',
-          autoIncrement: true,
-        });
-        store.createIndex('producto', 'producto', { unique: false });
-        store.createIndex('fecha', 'fecha', { unique: false });
-        store.createIndex('coleccion', 'coleccion', { unique: false });
-        store.createIndex('score', 'score', { unique: false });
-      }
-      if (!db.objectStoreNames.contains(CONFIG_STORE)) {
-        db.createObjectStore(CONFIG_STORE, {
-          keyPath: 'clave',
-        });
-      }
+      // Clean slate on version change (test data reset)
+      Array.from(db.objectStoreNames).forEach(name => db.deleteObjectStore(name));
+
+      const store = db.createObjectStore(STORE_NAME, {
+        keyPath: 'id',
+        autoIncrement: true,
+      });
+      store.createIndex('productName', 'productName', { unique: false });
+      store.createIndex('date', 'date', { unique: false });
+      store.createIndex('collection', 'collection', { unique: false });
+      store.createIndex('score', 'score', { unique: false });
+
+      db.createObjectStore(CONFIG_STORE, {
+        keyPath: 'key',
+      });
     };
 
     request.onsuccess = (event) => resolve((event.target as IDBOpenDBRequest).result);
@@ -49,71 +49,71 @@ export function openDB(): Promise<IDBDatabase> {
   });
 }
 
-export function validateAnalisis(data: Partial<Analisis>): void {
-  if (!data.producto || !data.producto.trim()) {
+export function validateAnalysis(data: Partial<Analysis>): void {
+  if (!data.productName || !data.productName.trim()) {
     throw new Error('El nombre del producto es obligatorio');
   }
-  if (!data.fecha) {
+  if (!data.date) {
     throw new Error('La fecha es obligatoria');
   }
 }
 
-export function sanitizeAnalisis(data: Partial<Analisis>): Analisis {
+export function sanitizeAnalysis(data: Partial<Analysis>): Analysis {
   const getBoolValue = (val: any): boolean | 'Si' | 'No' => {
     if (val === true || val === 'Si' || val === 'Sí') return 'Si';
     return 'No';
   };
 
   return {
-    producto: data.producto || '',
-    fecha: data.fecha || '',
-    plataforma: data.plataforma || '',
-    enlaceProducto: data.enlaceProducto || '',
-    palabrasClave: data.palabrasClave || '',
-    foto: data.foto || '',
-    precioProveedor: Number(data.precioProveedor) || 0,
-    proveedores: Array.isArray(data.proveedores) ? data.proveedores : [],
-    precioVentaSugerido: Number(data.precioVentaSugerido) || 0,
-    precioVentaReal: Number(data.precioVentaReal) || 0,
-    cantidadCompetidores: data.cantidadCompetidores || 'Menos de 2',
-    precioCompetencia: Number(data.precioCompetencia) || 0,
-    disponibleCatalogo: getBoolValue(data.disponibleCatalogo),
-    puedeImportar: getBoolValue(data.puedeImportar),
-    ticket: data.ticket || 'Bajo',
-    supleNecesidad: getBoolValue(data.supleNecesidad),
-    necesidadSuple: data.necesidadSuple || '',
-    efectoWOW: getBoolValue(data.efectoWOW),
-    anuncioCautivador: getBoolValue(data.anuncioCautivador),
-    altaPercepcionValor: getBoolValue(data.altaPercepcionValor),
-    esBlack: getBoolValue(data.esBlack),
-    tienda: data.tienda || '',
-    linkVideo: data.linkVideo || '',
-    anguloVenta: data.anguloVenta || '',
-    campanasCP: data.campanasCP || '',
-    accionPT: data.accionPT || '',
-    coleccion: data.coleccion || '',
-    estadoCampana: data.estadoCampana || 'APAGADO',
-    quienDesarrolla: data.quienDesarrolla || '',
-    notas: data.notas || '',
-    devNombreReferencia: data.devNombreReferencia || '',
-    devDescripcionInput: data.devDescripcionInput || '',
-    devReviewsInput: data.devReviewsInput || '',
-    devRecursosGraficos: data.devRecursosGraficos || '',
-    devRecursosVideo: data.devRecursosVideo || '',
+    productName: data.productName || '',
+    date: data.date || '',
+    platform: data.platform || '',
+    productLink: data.productLink || '',
+    keywords: data.keywords || '',
+    photo: data.photo || '',
+    supplierPrice: Number(data.supplierPrice) || 0,
+    suppliers: Array.isArray(data.suppliers) ? data.suppliers : [],
+    suggestedPrice: Number(data.suggestedPrice) || 0,
+    sellPrice: Number(data.sellPrice) || 0,
+    competitorCount: data.competitorCount || 'Menos de 2',
+    competitorPrice: Number(data.competitorPrice) || 0,
+    catalogAvailable: getBoolValue(data.catalogAvailable),
+    canImport: getBoolValue(data.canImport),
+    aov: data.aov || 'Bajo',
+    satisfiesNeed: getBoolValue(data.satisfiesNeed),
+    needFulfilled: data.needFulfilled || '',
+    wowEffect: getBoolValue(data.wowEffect),
+    captivatingAd: getBoolValue(data.captivatingAd),
+    highValuePerception: getBoolValue(data.highValuePerception),
+    isBlackProduct: getBoolValue(data.isBlackProduct),
+    store: data.store || '',
+    videoLink: data.videoLink || '',
+    sellingAngle: data.sellingAngle || '',
+    campaignName: data.campaignName || '',
+    testAction: data.testAction || '',
+    collection: data.collection || '',
+    campaignStatus: data.campaignStatus || 'APAGADO',
+    developer: data.developer || '',
+    notes: data.notes || '',
+    devReferenceName: data.devReferenceName || '',
+    devDescription: data.devDescription || '',
+    devReviews: data.devReviews || '',
+    devGraphicResources: data.devGraphicResources || '',
+    devVideoResources: data.devVideoResources || '',
     // Computed fields
     score: Number(data.score) || 0,
-    resultado: data.resultado || '',
-    categoria: data.categoria || '',
-    mensajeMarketplace: data.mensajeMarketplace || '',
+    result: data.result || '',
+    category: data.category || '',
+    marketplaceMessage: data.marketplaceMessage || '',
     // Metadata
-    fechaCreacion: data.fechaCreacion || new Date().toISOString(),
-    fechaModificacion: new Date().toISOString(),
+    createdAt: data.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
   };
 }
 
-export async function guardarAnalisis(data: Partial<Analisis>): Promise<number> {
-  validateAnalisis(data);
-  const clean = sanitizeAnalisis(data);
+export async function saveAnalysis(data: Partial<Analysis>): Promise<number> {
+  validateAnalysis(data);
+  const clean = sanitizeAnalysis(data);
   const db = await openDB();
 
   return new Promise((resolve, reject) => {
@@ -123,10 +123,10 @@ export async function guardarAnalisis(data: Partial<Analisis>): Promise<number> 
     let request: IDBRequest;
     if (data.id && data.id > 0) {
       clean.id = Number(data.id);
-      clean.fechaCreacion = data.fechaCreacion || new Date().toISOString();
+      clean.createdAt = data.createdAt || new Date().toISOString();
       request = store.put(clean);
     } else {
-      clean.fechaCreacion = new Date().toISOString();
+      clean.createdAt = new Date().toISOString();
       request = store.add(clean);
     }
 
@@ -142,7 +142,7 @@ export async function guardarAnalisis(data: Partial<Analisis>): Promise<number> 
   });
 }
 
-export async function obtenerTodos(): Promise<Analisis[]> {
+export async function getAll(): Promise<Analysis[]> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readonly');
@@ -150,10 +150,10 @@ export async function obtenerTodos(): Promise<Analisis[]> {
     const request = store.getAll();
 
     request.onsuccess = (event) => {
-      const items = ((event.target as IDBRequest).result || []) as Analisis[];
+      const items = ((event.target as IDBRequest).result || []) as Analysis[];
       items.sort((a, b) => {
-        const dateA = new Date(a.fechaCreacion || 0).getTime();
-        const dateB = new Date(b.fechaCreacion || 0).getTime();
+        const dateA = new Date(a.createdAt || 0).getTime();
+        const dateB = new Date(b.createdAt || 0).getTime();
         return dateB - dateA; // newest first
       });
       resolve(items);
@@ -167,21 +167,21 @@ export async function obtenerTodos(): Promise<Analisis[]> {
   });
 }
 
-export async function obtenerPorId(id: number): Promise<Analisis | null> {
+export async function getById(id: number): Promise<Analysis | null> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readonly');
     const store = tx.objectStore(STORE_NAME);
     const request = store.get(Number(id));
 
-    request.onsuccess = (event) => resolve(((event.target as IDBRequest).result || null) as Analisis | null);
+    request.onsuccess = (event) => resolve(((event.target as IDBRequest).result || null) as Analysis | null);
     request.onerror = (event) => reject(new Error('Error al leer: ' + (event.target as IDBRequest).error?.message));
 
     tx.oncomplete = () => db.close();
   });
 }
 
-export async function eliminarAnalisis(id: number): Promise<boolean> {
+export async function deleteAnalysis(id: number): Promise<boolean> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -195,7 +195,7 @@ export async function eliminarAnalisis(id: number): Promise<boolean> {
   });
 }
 
-export async function limpiarTodo(): Promise<boolean> {
+export async function clearAll(): Promise<boolean> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -209,7 +209,7 @@ export async function limpiarTodo(): Promise<boolean> {
   });
 }
 
-export async function contarProductos(): Promise<number> {
+export async function countProducts(): Promise<number> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readonly');
@@ -227,39 +227,39 @@ export async function contarProductos(): Promise<number> {
    CONFIGURACIÓN (key-value store)
    ═══════════════════════════════════════════════════════ */
 
-export async function saveConfig(clave: string, valor: string[]): Promise<boolean> {
+export async function saveConfig(key: string, value: string[]): Promise<boolean> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(CONFIG_STORE, 'readwrite');
     const store = tx.objectStore(CONFIG_STORE);
-    const request = store.put({ clave, valor });
+    const request = store.put({ key, value });
     request.onsuccess = () => resolve(true);
     request.onerror = (event) => reject(new Error('Error al guardar config: ' + (event.target as IDBRequest).error?.message));
     tx.oncomplete = () => db.close();
   });
 }
 
-export async function getConfig(clave: string): Promise<string[] | null> {
+export async function getConfig(key: string): Promise<string[] | null> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(CONFIG_STORE, 'readonly');
     const store = tx.objectStore(CONFIG_STORE);
-    const request = store.get(clave);
+    const request = store.get(key);
     request.onsuccess = (event) => {
       const result = (event.target as IDBRequest).result;
-      resolve(result ? result.valor : null);
+      resolve(result ? result.value : null);
     };
     request.onerror = (event) => reject(new Error('Error al leer config: ' + (event.target as IDBRequest).error?.message));
     tx.oncomplete = () => db.close();
   });
 }
 
-export async function deleteConfig(clave: string): Promise<boolean> {
+export async function deleteConfig(key: string): Promise<boolean> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(CONFIG_STORE, 'readwrite');
     const store = tx.objectStore(CONFIG_STORE);
-    const request = store.delete(clave);
+    const request = store.delete(key);
     request.onsuccess = () => resolve(true);
     request.onerror = (event) => reject(new Error('Error al eliminar config: ' + (event.target as IDBRequest).error?.message));
     tx.oncomplete = () => db.close();
@@ -330,70 +330,70 @@ export async function savePlatforms(lista: string[]): Promise<void> {
   await saveStrList('platforms', lista);
 }
 
-export async function getFletes(): Promise<string[]> {
-  return getStrList('fletes', FLETES_DEFAULT);
+export async function getFreightCosts(): Promise<string[]> {
+  return getStrList('freightCosts', FREIGHT_COSTS_DEFAULT);
 }
 
-export async function saveFletes(lista: string[]): Promise<void> {
-  await saveStrList('fletes', lista);
+export async function saveFreightCosts(lista: string[]): Promise<void> {
+  await saveStrList('freightCosts', lista);
 }
 
-export async function getPaisesDestino(): Promise<string[]> {
-  return getStrList('paises_destino', PAISES_DEFAULT);
+export async function getDestinationCountries(): Promise<string[]> {
+  return getStrList('destinationCountries', COUNTRIES_DEFAULT);
 }
 
-export async function savePaisesDestino(lista: string[]): Promise<void> {
-  await saveStrList('paises_destino', lista);
+export async function saveDestinationCountries(lista: string[]): Promise<void> {
+  await saveStrList('destinationCountries', lista);
 }
 
-export async function getCostosAdm(): Promise<string[]> {
-  return getStrList('costos_adm', COSTOS_ADM_DEFAULT);
+export async function getAdminCosts(): Promise<string[]> {
+  return getStrList('adminCosts', ADMIN_COSTS_DEFAULT);
 }
 
-export async function saveCostosAdm(lista: string[]): Promise<void> {
-  await saveStrList('costos_adm', lista);
+export async function saveAdminCosts(lista: string[]): Promise<void> {
+  await saveStrList('adminCosts', lista);
 }
 
-export async function getFulfillments(): Promise<string[]> {
-  return getStrList('fulfillments', FULFILLMENTS_DEFAULT);
+export async function getFulfillmentCosts(): Promise<string[]> {
+  return getStrList('fulfillmentCosts', FULFILLMENT_COSTS_DEFAULT);
 }
 
-export async function saveFulfillments(lista: string[]): Promise<void> {
-  await saveStrList('fulfillments', lista);
+export async function saveFulfillmentCosts(lista: string[]): Promise<void> {
+  await saveStrList('fulfillmentCosts', lista);
 }
 
-export async function getSeguimientoTiendas(): Promise<TiendaSeguimiento[]> {
-  const rawList = await getConfig('seguimiento_tiendas');
+export async function getStoreTracking(): Promise<StoreTrackingEntry[]> {
+  const rawList = await getConfig('storeTracking');
   if (!rawList || !Array.isArray(rawList)) return [];
   return rawList.map(str => {
     try {
-      return JSON.parse(str) as TiendaSeguimiento;
+      return JSON.parse(str) as StoreTrackingEntry;
     } catch {
       return null;
     }
-  }).filter((x): x is TiendaSeguimiento => x !== null);
+  }).filter((x): x is StoreTrackingEntry => x !== null);
 }
 
-export async function saveSeguimientoTiendas(lista: TiendaSeguimiento[]): Promise<void> {
+export async function saveStoreTracking(lista: StoreTrackingEntry[]): Promise<void> {
   const stringified = lista.map(item => JSON.stringify(item));
-  await saveConfig('seguimiento_tiendas', stringified);
+  await saveConfig('storeTracking', stringified);
 }
 
-export async function getSeguimientoKeywords(): Promise<KeywordSeguimiento[]> {
-  const rawList = await getConfig('seguimiento_keywords');
+export async function getKeywordTracking(): Promise<KeywordTrackingEntry[]> {
+  const rawList = await getConfig('keywordTracking');
   if (!rawList || !Array.isArray(rawList)) return [];
   return rawList.map(str => {
     try {
-      return JSON.parse(str) as KeywordSeguimiento;
+      return JSON.parse(str) as KeywordTrackingEntry;
     } catch {
       return null;
     }
-  }).filter((x): x is KeywordSeguimiento => x !== null);
+  }).filter((x): x is KeywordTrackingEntry => x !== null);
 }
 
-export async function saveSeguimientoKeywords(lista: KeywordSeguimiento[]): Promise<void> {
+export async function saveKeywordTracking(lista: KeywordTrackingEntry[]): Promise<void> {
   const stringified = lista.map(item => JSON.stringify(item));
-  await saveConfig('seguimiento_keywords', stringified);
+  await saveConfig('keywordTracking', stringified);
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -411,12 +411,12 @@ export async function getLaunches(): Promise<ProductLaunch[]> {
         data.campaignName = data.adAccount;
         data.adAccount = '';
       }
-      // Migrate stage orden values to match current LAUNCH_STAGES definition
+      // Migrate stage order values to match current LAUNCH_STAGES definition
       if (data.stages && Array.isArray(data.stages)) {
         data.stages = data.stages.map((stage: any) => {
           const def = LAUNCH_STAGES.find(s => s.type === stage.type);
-          if (def && stage.orden !== def.orden) {
-            stage.orden = def.orden;
+          if (def && stage.order !== def.order) {
+            stage.order = def.order;
           }
           return stage;
         });

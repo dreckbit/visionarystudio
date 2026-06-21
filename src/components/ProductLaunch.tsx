@@ -68,51 +68,51 @@ function formatDuration(fromISO: string, toISO: string): string {
   return 'menos de 1 hora';
 }
 
-function createDefaultStages(ejecutor: string): LaunchStage[] {
+function createDefaultStages(assignee: string): LaunchStage[] {
   return LAUNCH_STAGES.map(stageDef => ({
     id: `stage-${stageDef.type}`,
     type: stageDef.type,
-    nombre: stageDef.nombre,
-    orden: stageDef.orden,
+    name: stageDef.name,
+    order: stageDef.order,
     items: stageDef.defaultItems.map((item, i) => ({
       id: `item-${stageDef.type}-${i}`,
-      descripcion: item,
-      completado: false
+      description: item,
+      completed: false
     })),
-    completado: false,
-    ejecutor: stageDef.orden === 0 ? ejecutor : undefined
+    completed: false,
+    assignee: stageDef.order === 0 ? assignee : undefined
   }));
 }
 
 function calcStageProgress(stage: LaunchStage): number {
   if (stage.items.length === 0) return 0;
-  const done = stage.items.filter(i => i.completado).length;
+  const done = stage.items.filter(i => i.completed).length;
   return Math.round((done / stage.items.length) * 100);
 }
 
 function calcTotalProgress(stages: LaunchStage[]): number {
   const total = stages.reduce((acc, s) => acc + s.items.length, 0);
   if (total === 0) return 0;
-  const done = stages.reduce((acc, s) => acc + s.items.filter(i => i.completado).length, 0);
+  const done = stages.reduce((acc, s) => acc + s.items.filter(i => i.completed).length, 0);
   return Math.round((done / total) * 100);
 }
 
 function calcTotalCost(stages: LaunchStage[]): number {
   return stages.reduce((sum, s) =>
-    sum + s.items.reduce((itemSum, i) => itemSum + (i.costo || 0), 0), 0);
+    sum + s.items.reduce((itemSum, i) => itemSum + (i.cost || 0), 0), 0);
 }
 
 function isStageBlocked(stages: LaunchStage[], stage: LaunchStage): boolean {
-  if (stage.orden === 0) return false;
-  return stages.some(s => s.orden < stage.orden && !s.completado);
+  if (stage.order === 0) return false;
+  return stages.some(s => s.order < stage.order && !s.completed);
 }
 
-function addLogEntry(launch: ProductLaunch, accion: string, detalle?: string): ProductLaunch {
+function addLogEntry(launch: ProductLaunch, action: string, detail?: string): ProductLaunch {
   return {
     ...launch,
     log: [
       ...launch.log,
-      { fecha: nowISO(), accion, detalle }
+      { date: nowISO(), action, detail }
     ]
   };
 }
@@ -204,40 +204,40 @@ const StageItemRow: React.FC<{
   blocked,
   autoEdit
 }) => {
-  const [editing, setEditing] = useState<'desc' | 'costo' | 'notas' | null>(
+  const [editing, setEditing] = useState<'desc' | 'cost' | 'notes' | null>(
     autoEdit ? 'desc' : null
   );
   const [editValue, setEditValue] = useState(autoEdit ? '' : '');
 
-  const startEdit = (field: 'desc' | 'costo' | 'notas') => {
+  const startEdit = (field: 'desc' | 'cost' | 'notes') => {
     setEditing(field);
     setEditValue(
-      field === 'desc' ? item.descripcion :
-      field === 'costo' ? (item.costo?.toString() || '') :
-      (item.notas || '')
+      field === 'desc' ? item.description :
+      field === 'cost' ? (item.cost?.toString() || '') :
+      (item.notes || '')
     );
   };
 
   const saveEdit = () => {
     if (!editing) return;
     const updates: Partial<LaunchStageItem> = {};
-    if (editing === 'desc' && editValue.trim()) updates.descripcion = editValue.trim();
-    if (editing === 'costo') updates.costo = Number(editValue) || 0;
-    if (editing === 'notas') updates.notas = editValue;
+    if (editing === 'desc' && editValue.trim()) updates.description = editValue.trim();
+    if (editing === 'cost') updates.cost = Number(editValue) || 0;
+    if (editing === 'notes') updates.notes = editValue;
     onUpdateItem(stageId, item.id, updates);
     setEditing(null);
   };
 
   return (
-    <div className={`flex items-start gap-2 py-1.5 px-2 rounded-lg transition-colors ${item.completado ? 'bg-zinc-50/50 dark:bg-zinc-800/20' : ''} ${blocked ? 'opacity-60' : ''}`}>
+    <div className={`flex items-start gap-2 py-1.5 px-2 rounded-lg transition-colors ${item.completed ? 'bg-zinc-50/50 dark:bg-zinc-800/20' : ''} ${blocked ? 'opacity-60' : ''}`}>
       {/* Checkbox */}
       <button
-        onClick={() => !blocked && item.descripcion && onToggle(stageId, item.id)}
-        disabled={blocked || !item.descripcion}
+        onClick={() => !blocked && item.description && onToggle(stageId, item.id)}
+        disabled={blocked || !item.description}
         className="mt-0.5 shrink-0 cursor-pointer disabled:cursor-not-allowed"
-        title={!item.descripcion ? 'Guarda un nombre primero' : (blocked ? 'Completa la etapa anterior primero' : (item.completado ? 'Marcar como pendiente' : 'Marcar como completado'))}
+        title={!item.description ? 'Guarda un name primero' : (blocked ? 'Completa la etapa anterior primero' : (item.completed ? 'Marcar como pendiente' : 'Marcar como completado'))}
       >
-        {item.completado ? (
+        {item.completed ? (
           <div className="w-5 h-5 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#00c896' }}>
             <Check className="w-3 h-3 text-white stroke-[3]" />
           </div>
@@ -260,18 +260,18 @@ const StageItemRow: React.FC<{
             />
           </div>
         ) : (
-          <span className={`text-xs font-medium ${item.completado ? 'text-zinc-400 dark:text-zinc-500 line-through' : 'text-zinc-700 dark:text-zinc-300'}`}>
-            {item.descripcion}
+          <span className={`text-xs font-medium ${item.completed ? 'text-zinc-400 dark:text-zinc-500 line-through' : 'text-zinc-700 dark:text-zinc-300'}`}>
+            {item.description}
           </span>
         )}
 
-        {/* Meta row: costo + notas + fechas */}
+        {/* Meta row: cost + notes + dates */}
         <div className="flex items-center gap-2 mt-0.5">
-          {item.costo ? (
-            <span className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500">💰 {formatCurrency(item.costo, launch.country)}</span>
+          {item.cost ? (
+            <span className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500">💰 {formatCurrency(item.cost, launch.country)}</span>
           ) : null}
-          {item.notas ? (
-            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 italic truncate max-w-[150px]">{item.notas}</span>
+          {item.notes ? (
+            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 italic truncate max-w-[150px]">{item.notes}</span>
           ) : null}
         </div>
       </div>
@@ -279,7 +279,7 @@ const StageItemRow: React.FC<{
       {/* Actions (only when not blocked) */}
       {!blocked && (
         <div className="flex items-center gap-0.5 shrink-0">
-          {editing === 'costo' ? (
+          {editing === 'cost' ? (
             <div className="flex gap-0.5 items-center">
               <input
                 type="number"
@@ -293,11 +293,11 @@ const StageItemRow: React.FC<{
               <button onClick={saveEdit} className="p-0.5 text-indigo-500 cursor-pointer select-none"><Check className="w-3 h-3" /></button>
             </div>
           ) : (
-            <button onClick={() => startEdit('costo')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-all duration-300 cursor-pointer select-none" title="Agregar costo">
+            <button onClick={() => startEdit('cost')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-all duration-300 cursor-pointer select-none" title="Agregar costo">
               <DollarSign className="w-4 h-4" />
             </button>
           )}
-          {editing === 'notas' ? (
+          {editing === 'notes' ? (
             <div className="flex gap-0.5 items-center">
               <input
                 type="text"
@@ -311,7 +311,7 @@ const StageItemRow: React.FC<{
               <button onClick={saveEdit} className="p-0.5 text-indigo-500 cursor-pointer select-none"><Check className="w-3 h-3" /></button>
             </div>
           ) : (
-            <button onClick={() => startEdit('notas')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-all duration-300 cursor-pointer select-none" title="Agregar nota">
+            <button onClick={() => startEdit('notes')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-all duration-300 cursor-pointer select-none" title="Agregar nota">
               <MessageSquare className="w-4 h-4" />
             </button>
           )}
@@ -352,7 +352,7 @@ const StageSection: React.FC<{
   const blocked = isStageBlocked(launch.stages, stage);
   const progress = calcStageProgress(stage);
   const [editingDeadline, setEditingDeadline] = useState(false);
-  const [editingEjecutor, setEditingEjecutor] = useState(false);
+  const [editingAssignee, setEditingEjecutor] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
   const [lastCreatedItemId, setLastCreatedItemId] = useState<string | null>(null);
 
@@ -364,20 +364,20 @@ const StageSection: React.FC<{
   }, [notification]);
 
   return (
-    <div className={`border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden transition-all ${blocked ? 'opacity-70' : ''} ${stage.completado ? 'border-emerald-200 dark:border-emerald-900' : ''}`}>
+    <div className={`border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden transition-all ${blocked ? 'opacity-70' : ''} ${stage.completed ? 'border-emerald-200 dark:border-emerald-900' : ''}`}>
       {/* Stage header */}
       <div
-        className={`flex items-center justify-between px-3 py-2 cursor-pointer transition-colors ${stage.completado ? 'bg-emerald-50/50 dark:bg-emerald-950/10' : 'bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100 dark:hover:bg-zinc-800/40'}`}
+        className={`flex items-center justify-between px-3 py-2 cursor-pointer transition-colors ${stage.completed ? 'bg-emerald-50/50 dark:bg-emerald-950/10' : 'bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100 dark:hover:bg-zinc-800/40'}`}
         onClick={() => setExpanded(!expanded)}
       >
         <div className="flex items-center gap-2 min-w-0">
-          {blocked ? <Lock className="w-3.5 h-3.5 text-zinc-400" /> : stage.completado ? (
+          {blocked ? <Lock className="w-3.5 h-3.5 text-zinc-400" /> : stage.completed ? (
   <div className="w-4 h-4 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#00c896' }}>
     <Check className="w-2.5 h-2.5 text-white stroke-[3]" />
   </div>
 ) : <Circle className="w-3.5 h-3.5 text-amber-400" />}
-          <span className={`text-xs font-bold ${stage.completado ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-700 dark:text-zinc-300'}`}>
-            {stage.nombre}
+          <span className={`text-xs font-bold ${stage.completed ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-700 dark:text-zinc-300'}`}>
+            {stage.name}
           </span>
           <span className="text-[10px] font-bold text-zinc-400">{progress}%</span>
         </div>
@@ -436,19 +436,19 @@ const StageSection: React.FC<{
                 ) : (
                   <button onClick={() => setEditingDeadline(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
                     <Calendar className="w-3 h-3" />
-                    {stage.deadline ? formatDate(stage.deadline) : 'Agregar fecha límite'}
+                    {stage.deadline ? formatDate(stage.deadline) : 'Agregar date límite'}
                   </button>
                 )}
 
                 {/* Ejecutor */}
-                {editingEjecutor ? (
+                {editingAssignee ? (
                   <div className="flex gap-1 items-center">
                     <span className="text-[10px] text-zinc-400">👤</span>
                     <input
                       type="text"
-                      value={stage.ejecutor || ''}
+                      value={stage.assignee || ''}
                       onChange={e => {
-                        onUpdateStage(stage.id, { ejecutor: e.target.value });
+                        onUpdateStage(stage.id, { assignee: e.target.value });
                       }}
                       onKeyDown={e => { if (e.key === 'Enter') setEditingEjecutor(false); if (e.key === 'Escape') setEditingEjecutor(false); }}
                       className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 w-24"
@@ -460,7 +460,7 @@ const StageSection: React.FC<{
                 ) : (
                   <button onClick={() => setEditingEjecutor(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
                     <span>👤</span>
-                    {stage.ejecutor || 'Asignar'}
+                    {stage.assignee || 'Asignar'}
                   </button>
                 )}
               </div>
@@ -487,15 +487,15 @@ const StageSection: React.FC<{
                 <>
                   <button
                     onClick={() => {
-                      const hasPending = stage.items.some(item => !item.descripcion);
+                      const hasPending = stage.items.some(item => !item.description);
                       if (hasPending) {
                         setNotification('Guarda la substage actual antes de agregar otra');
                         return;
                       }
                       const newItem: LaunchStageItem = {
                         id: generateId(),
-                        descripcion: '',
-                        completado: false
+                        description: '',
+                        completed: false
                       };
                       setLastCreatedItemId(newItem.id);
                       onUpdateItem(stage.id, newItem.id, newItem);
@@ -549,9 +549,9 @@ const ActivityLog: React.FC<{ log: LaunchLogEntry[] }> = ({ log }) => {
               ) : (
                 [...log].reverse().map((entry, i) => (
                   <div key={i} className="flex items-start gap-2 py-1 border-b border-zinc-100 dark:border-zinc-800 last:border-0">
-                    <span className="text-[10px] text-zinc-400 shrink-0 w-14">{formatDate(entry.fecha)}</span>
-                    <span className="text-[10px] font-medium text-zinc-600 dark:text-zinc-400 shrink-0">{entry.accion}</span>
-                    {entry.detalle && <span className="text-[10px] text-zinc-400 italic">{entry.detalle}</span>}
+                    <span className="text-[10px] text-zinc-400 shrink-0 w-14">{formatDate(entry.date)}</span>
+                    <span className="text-[10px] font-medium text-zinc-600 dark:text-zinc-400 shrink-0">{entry.action}</span>
+                    {entry.detail && <span className="text-[10px] text-zinc-400 italic">{entry.detail}</span>}
                   </div>
                 ))
               )}
@@ -607,8 +607,8 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
   // Filter launches
   const filteredLaunches = useMemo(() => {
     return launches.filter(l => {
-      const matchSearch = l.producto.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchStatus = statusFilter ? l.estado === statusFilter : true;
+      const matchSearch = l.productName.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchStatus = statusFilter ? l.status === statusFilter : true;
       const matchAdAccount = adAccountFilter ? l.adAccount === adAccountFilter : true;
       return matchSearch && matchStatus && matchAdAccount;
     });
@@ -623,35 +623,35 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
       if (stage.id !== stageId) return stage;
       const updatedItems = stage.items.map(item => {
         if (item.id !== itemId) return item;
-        const nowCompleting = !item.completado;
+        const nowCompleting = !item.completed;
         return {
           ...item,
-          completado: nowCompleting
+          completed: nowCompleting
         };
       });
-      const allDone = updatedItems.every(i => i.completado);
-      return { ...stage, items: updatedItems, completado: allDone };
+      const allDone = updatedItems.every(i => i.completed);
+      return { ...stage, items: updatedItems, completed: allDone };
     });
 
-    let updated = { ...launch, stages: updatedStages, costoTotal: calcTotalCost(updatedStages) };
+    let updated = { ...launch, stages: updatedStages, totalCost: calcTotalCost(updatedStages) };
 
     // Log the action
     const item = launch.stages.find(s => s.id === stageId)?.items.find(i => i.id === itemId);
-    const wasCompleted = launch.stages.find(s => s.id === stageId)?.items.find(i => i.id === itemId)?.completado;
+    const wasCompleted = launch.stages.find(s => s.id === stageId)?.items.find(i => i.id === itemId)?.completed;
     if (item) {
-      updated = addLogEntry(updated, wasCompleted ? 'Item desmarcado' : 'Item completado', `${item.descripcion}`);
+      updated = addLogEntry(updated, wasCompleted ? 'Item desmarcado' : 'Item completado', `${item.description}`);
     }
 
     // If stage just got completed, log it
-    const stageJustCompleted = !launch.stages.find(s => s.id === stageId)?.completado && updatedStages.find(s => s.id === stageId)?.completado;
+    const stageJustCompleted = !launch.stages.find(s => s.id === stageId)?.completed && updatedStages.find(s => s.id === stageId)?.completed;
     if (stageJustCompleted) {
-      const stageName = launch.stages.find(s => s.id === stageId)?.nombre || '';
+      const stageName = launch.stages.find(s => s.id === stageId)?.name || '';
       updated = addLogEntry(updated, 'Etapa completada', stageName);
     }
 
     // If all stages completed, auto-launch
-    if (updatedStages.every(s => s.completado)) {
-      updated = { ...updated, estado: 'lanzado', fechaLanzamiento: nowISO() };
+    if (updatedStages.every(s => s.completed)) {
+      updated = { ...updated, status: 'lanzado', launchDate: nowISO() };
       updated = addLogEntry(updated, '🚀 Producto lanzado automáticamente', 'Todas las etapas completadas');
     }
 
@@ -659,7 +659,7 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
   }, [launches, expandedId]);
 
-  // Update item (edit desc, costo, notas)
+  // Update item (edit desc, cost, notes)
   const handleUpdateItem = useCallback(async (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => {
     const launch = launches.find(l => l.id === expandedId);
     if (!launch) return;
@@ -676,7 +676,7 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
           if (item.id !== itemId) return item;
 
           // Handling new item creation (empty desc → set desc)
-          if (updates.descripcion !== undefined && item.descripcion === '' && updates.descripcion === '') {
+          if (updates.description !== undefined && item.description === '' && updates.description === '') {
             return item;
           }
 
@@ -686,7 +686,7 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
       return { ...stage, items: updatedItems };
     });
 
-    const updated = { ...launch, stages: updatedStages, costoTotal: calcTotalCost(updatedStages) };
+    const updated = { ...launch, stages: updatedStages, totalCost: calcTotalCost(updatedStages) };
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
   }, [launches, expandedId]);
@@ -698,17 +698,17 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
     const updatedStages = launch.stages.map(stage => {
       if (stage.id !== stageId) return stage;
       const updatedItems = stage.items.filter(item => item.id !== itemId);
-      const allDone = updatedItems.length > 0 && updatedItems.every(i => i.completado);
-      return { ...stage, items: updatedItems, completado: allDone };
+      const allDone = updatedItems.length > 0 && updatedItems.every(i => i.completed);
+      return { ...stage, items: updatedItems, completed: allDone };
     });
     const deletedItem = launch.stages.find(s => s.id === stageId)?.items.find(i => i.id === itemId);
-    let updated = { ...launch, stages: updatedStages, costoTotal: calcTotalCost(updatedStages) };
-    updated = addLogEntry(updated, 'Item eliminado', deletedItem?.descripcion || '');
+    let updated = { ...launch, stages: updatedStages, totalCost: calcTotalCost(updatedStages) };
+    updated = addLogEntry(updated, 'Item eliminado', deletedItem?.description || '');
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
   }, [launches, expandedId]);
 
-  // Update stage (deadline, ejecutor)
+  // Update stage (deadline, assignee)
   const handleUpdateStage = useCallback(async (stageId: string, updates: Partial<LaunchStage>) => {
     const launch = launches.find(l => l.id === expandedId);
     if (!launch) return;
@@ -735,11 +735,11 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
       cancelado: 'Cancelado'
     };
 
-    let updated = { ...launch, estado: newStatus };
+    let updated = { ...launch, status: newStatus };
     if (newStatus === 'lanzado') {
-      updated.fechaLanzamiento = nowISO();
+      updated.launchDate = nowISO();
     } else if (newStatus === 'en_desarrollo' || newStatus === 'pausado') {
-      updated.fechaLanzamiento = undefined;
+      updated.launchDate = undefined;
     }
     updated = addLogEntry(updated, `Estado cambiado: ${statusLabels[newStatus]}`);
     await saveLaunch(updated);
@@ -773,7 +773,7 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
         <div className="relative w-full md:w-80">
           <input
             type="text"
-            placeholder="Buscar producto en desarrollo..."
+            placeholder="Buscar productName en desarrollo..."
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
             className="w-full pl-9 pr-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs focus:outline-none transition-all"
@@ -785,7 +785,7 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
           <CustomSelect
             value={statusFilter}
             onChange={(v) => setStatusFilter(v as LaunchStatus | '')}
-            placeholder="Todos los estados"
+            placeholder="Todos los statuss"
             options={[
               { value: '', label: 'Todos los estados' },
               { value: 'en_desarrollo', label: '🟡 En Desarrollo' },
@@ -897,8 +897,8 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
           <Rocket className="w-12 h-12 mx-auto text-zinc-300 dark:text-zinc-700 mb-3" />
           <p className="text-sm font-bold text-zinc-500 dark:text-zinc-400">
             {launches.length === 0
-              ? 'No hay productos en desarrollo. Ve al Historial y selecciona "Iniciar Desarrollo" en un producto analizado.'
-              : 'No se encontraron productos con los filtros actuales.'}
+              ? 'No hay productNames en desarrollo. Ve al Historial y selecciona "Iniciar Desarrollo" en un productName analizado.'
+              : 'No se encontraron productNames con los filtros actuales.'}
           </p>
         </div>
       ) : (
@@ -915,21 +915,21 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className={`w-2 h-2 rounded-full ${STATUS_CONFIG[launch.estado].dot}`} />
-                        <h3 className="font-bold text-sm text-zinc-800 dark:text-zinc-200 truncate">{launch.producto}</h3>
-                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${STATUS_CONFIG[launch.estado].bg} ${STATUS_CONFIG[launch.estado].text}`}>
-                          {STATUS_CONFIG[launch.estado].label}
+                        <span className={`w-2 h-2 rounded-full ${STATUS_CONFIG[launch.status].dot}`} />
+                        <h3 className="font-bold text-sm text-zinc-800 dark:text-zinc-200 truncate">{launch.productName}</h3>
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${STATUS_CONFIG[launch.status].bg} ${STATUS_CONFIG[launch.status].text}`}>
+                          {STATUS_CONFIG[launch.status].label}
                         </span>
                       </div>
                       <div className="flex items-center gap-3 mt-1.5 text-[10px] text-zinc-400">
                         <span>🎯 Progreso: {calcTotalProgress(launch.stages)}%</span>
                         <span>💰 {formatCurrency(calcTotalCost(launch.stages), launch.country)}</span>
-                        <span>📅 Inicio: {formatDate(launch.fechaInicio)}</span>
-                        {launch.fechaLanzamiento && (
-                          <span>🏁 Fin: {formatDate(launch.fechaLanzamiento)}</span>
+                        <span>📅 Inicio: {formatDate(launch.startDate)}</span>
+                        {launch.launchDate && (
+                          <span>🏁 Fin: {formatDate(launch.launchDate)}</span>
                         )}
-                        {launch.fechaLanzamiento && (
-                          <span>⏱ {formatDuration(launch.fechaInicio, launch.fechaLanzamiento)}</span>
+                        {launch.launchDate && (
+                          <span>⏱ {formatDuration(launch.startDate, launch.launchDate)}</span>
                         )}
                       </div>
                     </div>
@@ -955,7 +955,7 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
                       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-[10px]">
                         <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
                           <span className="text-zinc-400 block">Tienda</span>
-                          <span className="font-bold text-zinc-700 dark:text-zinc-300">{expandedLaunch.tienda || '—'}</span>
+                          <span className="font-bold text-zinc-700 dark:text-zinc-300">{expandedLaunch.store || '—'}</span>
                         </div>
                         <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
                           <span className="text-zinc-400 block">Campaign Name</span>
@@ -973,7 +973,7 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
                         </div>
                         <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
                           <span className="text-zinc-400 block">Ejecutor</span>
-                          <span className="font-bold text-zinc-700 dark:text-zinc-300">{expandedLaunch.ejecutor || '—'}</span>
+                          <span className="font-bold text-zinc-700 dark:text-zinc-300">{expandedLaunch.assignee || '—'}</span>
                         </div>
                         <div className="bg-zinc-50 dark:bg-zinc-800/40 rounded-xl p-3">
                           <span className="text-zinc-400 block">Costo Total</span>
@@ -993,7 +993,7 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
                       {/* Stages */}
                       <div className="space-y-2">
                         {[...expandedLaunch.stages]
-                          .sort((a, b) => a.orden - b.orden)
+                          .sort((a, b) => a.order - b.order)
                           .map(stage => (
                             <StageSection
                               key={stage.id}
@@ -1013,25 +1013,25 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
 
                       {/* Actions */}
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                        {expandedLaunch.estado === 'en_desarrollo' && (
+                        {expandedLaunch.status === 'en_desarrollo' && (
                           <button onClick={() => handleChangeStatus('pausado')} className="px-3 py-1.5 text-[10px] font-bold bg-blue-50 dark:bg-blue-950/25 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/40 transition flex items-center gap-1 cursor-pointer">
                             <Pause className="w-3 h-3" />
                             Pausar
                           </button>
                         )}
-                        {expandedLaunch.estado === 'pausado' && (
+                        {expandedLaunch.status === 'pausado' && (
                           <button onClick={() => handleChangeStatus('en_desarrollo')} className="px-3 py-1.5 text-[10px] font-bold bg-amber-50 dark:bg-amber-950/25 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 rounded-xl hover:bg-amber-100 dark:hover:bg-amber-900/40 transition flex items-center gap-1 cursor-pointer">
                             <Play className="w-3 h-3" />
                             Reanudar
                           </button>
                         )}
-                        {(expandedLaunch.estado === 'en_desarrollo' || expandedLaunch.estado === 'pausado') && (
+                        {(expandedLaunch.status === 'en_desarrollo' || expandedLaunch.status === 'pausado') && (
                           <button onClick={() => handleChangeStatus('lanzado')} className="px-3 py-1.5 text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/25 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded-xl hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition flex items-center gap-1 cursor-pointer">
                             <Flag className="w-3 h-3" />
                             Marcar como Lanzado
                           </button>
                         )}
-                        {expandedLaunch.estado !== 'cancelado' && (
+                        {expandedLaunch.status !== 'cancelado' && (
                           <button onClick={() => handleChangeStatus('cancelado')} className="px-3 py-1.5 text-[10px] font-bold bg-rose-50 dark:bg-rose-950/25 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-xl hover:bg-rose-100 dark:hover:bg-rose-900/40 transition flex items-center gap-1 cursor-pointer">
                             <XCircle className="w-3 h-3" />
                             Cancelar

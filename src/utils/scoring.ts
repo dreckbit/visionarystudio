@@ -3,27 +3,27 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Analisis } from '../types';
+import { Analysis } from '../types';
 
 export interface ScoreResult {
   scoreBase: number;
   scoreFinal: number;
   pricePenalty: number;
   category: string;
-  resultado: string;
+  result: string;
   extraMessage: string;
   marketMessage: string;
   breakdownItems: { label: string; points: number }[];
 }
 
-export function getProveedoresCount(proveedoresStr: string): number {
-  if (!proveedoresStr || !proveedoresStr.trim()) return 0;
-  return proveedoresStr.split(',').filter(p => p.trim().length > 0).length;
+export function getSuppliersCount(suppliersStr: string): number {
+  if (!suppliersStr || !suppliersStr.trim()) return 0;
+  return suppliersStr.split(',').filter(p => p.trim().length > 0).length;
 }
 
-export function getProveedoresArray(proveedoresStr: string): string[] {
-  if (!proveedoresStr || !proveedoresStr.trim()) return [];
-  return proveedoresStr.split(',').map(p => p.trim()).filter(p => p.length > 0);
+export function getSuppliersArray(suppliersStr: string): string[] {
+  if (!suppliersStr || !suppliersStr.trim()) return [];
+  return suppliersStr.split(',').map(p => p.trim()).filter(p => p.length > 0);
 }
 
 export function getBool(val: any): boolean {
@@ -31,19 +31,19 @@ export function getBool(val: any): boolean {
 }
 
 export function evaluateProduct(
-  formState: Partial<Analisis>,
-  proveedoresInputStr: string
+  formState: Partial<Analysis>,
+  suppliersInputStr: string
 ): ScoreResult {
-  const provCount = getProveedoresCount(proveedoresInputStr);
-  const cCompetidores = formState.cantidadCompetidores || 'Menos de 2';
-  const cTicket = formState.ticket || 'Bajo';
-  const cAltaPercepcion = getBool(formState.altaPercepcionValor || 'Si');
-  const cEsBlack = getBool(formState.esBlack || 'No');
-  const cDisponible = getBool(formState.disponibleCatalogo || 'Si');
-  const cPuedeImportar = getBool(formState.puedeImportar || 'Si');
-  const cSuple = getBool(formState.supleNecesidad || 'Si');
-  const cEfectoWOW = getBool(formState.efectoWOW || 'Si');
-  const cAnuncio = getBool(formState.anuncioCautivador || 'No');
+  const provCount = getSuppliersCount(suppliersInputStr);
+  const cCompetidores = formState.competitorCount || 'Menos de 2';
+  const cTicket = formState.aov || 'Bajo';
+  const cAltaPercepcion = getBool(formState.highValuePerception || 'Si');
+  const cEsBlack = getBool(formState.isBlackProduct || 'No');
+  const cDisponible = getBool(formState.catalogAvailable || 'Si');
+  const cPuedeImportar = getBool(formState.canImport || 'Si');
+  const cSuple = getBool(formState.satisfiesNeed || 'Si');
+  const cEfectoWOW = getBool(formState.wowEffect || 'Si');
+  const cAnuncio = getBool(formState.captivatingAd || 'No');
 
   // 1. Base Score calculation
   let scoreBase = 0;
@@ -62,8 +62,8 @@ export function evaluateProduct(
   scoreBase += siFields.filter(Boolean).length;
 
   // 2. Pricing penalty
-  const cPrecioCompetencia = Number(formState.precioCompetencia) || 0;
-  const cPrecioVenta = Number(formState.precioVentaReal) || 0;
+  const cPrecioCompetencia = Number(formState.competitorPrice) || 0;
+  const cPrecioVenta = Number(formState.sellPrice) || 0;
   const pricePenalty = (cPrecioCompetencia > 0 && cPrecioCompetencia < cPrecioVenta) ? -1 : 1;
   
   const scoreFinal = scoreBase + pricePenalty;
@@ -95,13 +95,13 @@ export function evaluateProduct(
   }
 
   // 4. Clean human verdict labels
-  let resultado = '';
+  let result = '';
   if (scoreBase >= 8) {
-    resultado = cCompetidores === 'Menos de 2'
+    result = cCompetidores === 'Menos de 2'
       ? `Testeo fijo, Puntuación: ${scoreFinal}`
       : `Puntuación: ${scoreFinal}`;
   } else {
-    resultado = `${category}, Puntuación: ${scoreFinal}`;
+    result = `${category}, Puntuación: ${scoreFinal}`;
   }
 
   // 5. Secondary system tips
@@ -130,7 +130,7 @@ export function evaluateProduct(
     scoreFinal,
     pricePenalty,
     category,
-    resultado,
+    result,
     extraMessage,
     marketMessage,
     breakdownItems,

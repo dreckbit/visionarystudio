@@ -26,86 +26,86 @@ export const CPA2_BY_COUNTRY: Record<Country, number> = {
 export function calcularPrecios(params: CalcParams): CalcResults {
   const {
     country,
-    precioProveedor = 0,
-    fleteBase,
+    supplierPrice = 0,
+    baseFreight,
     costAdm = 0,
-    fullfilment = 0,
-    pctUtilidad = 15,
-    pctEfectividad = 75,
+    fulfillmentCost = 0,
+    profitPct = 15,
+    effectivenessPct = 75,
     pctCPA = 20,
-    pctCancelados = 10,
-    pctImpuestos = 0,
+    cancellationPct = 10,
+    taxPct = 0,
     cpa2,
   } = params;
 
-  const flete = fleteBase !== null ? fleteBase : (FREIGHT_BASE[country] || 0);
+  const flete = baseFreight !== null ? baseFreight : (FREIGHT_BASE[country] || 0);
   const cpa2Val = cpa2 !== null ? cpa2 : (CPA2_BY_COUNTRY[country] || 0);
 
-  const ef = pctEfectividad / 100;   
+  const ef = effectivenessPct / 100;   
   const cp = pctCPA / 100;           
-  const ca = pctCancelados / 100;    
-  const im = pctImpuestos / 100;     
-  const ut = pctUtilidad / 100;      
+  const ca = cancellationPct / 100;    
+  const im = taxPct / 100;     
+  const ut = profitPct / 100;      
 
   // Flete con devoluciones = Flete base / Efectividad
-  const fleteDev = ef > 0 ? flete / ef : 0;
+  const returnFreight = ef > 0 ? flete / ef : 0;
 
   // CPA Parametrizado = ((PrecioProv + FleteDev + CostAdm + Fullfilment) / 0.6) * CPA%
-  const cpaParam = ((precioProveedor + fleteDev + costAdm + fullfilment) / 0.6) * cp;
+  const cpaParam = ((supplierPrice + returnFreight + costAdm + fulfillmentCost) / 0.6) * cp;
 
   // CPA Costeado = MAX(CPA Param, CPA2) / (Efectividad - Cancelados)
   const divisor = ef - ca;
-  const cpaCosteado = divisor > 0 ? Math.max(cpaParam, cpa2Val) / divisor : 0;
+  const cpaCosted = divisor > 0 ? Math.max(cpaParam, cpa2Val) / divisor : 0;
 
   // Impuestos
   const divisorImp = 1 - cp;
-  const impuestos = divisorImp > 0 ? Math.max(0, ((precioProveedor + fleteDev + costAdm + fullfilment + cpaCosteado) / divisorImp - ut - im) * im) : 0;
+  const taxes = divisorImp > 0 ? Math.max(0, ((supplierPrice + returnFreight + costAdm + fulfillmentCost + cpaCosted) / divisorImp - ut - im) * im) : 0;
 
   // Costos totales
-  const costosTotales = precioProveedor + fleteDev + costAdm + fullfilment + cpaCosteado;
+  const totalCosts = supplierPrice + returnFreight + costAdm + fulfillmentCost + cpaCosted;
 
   // Utilidad = Costos totales * %Utilidad
-  const utilidad = costosTotales * ut;
+  const profit = totalCosts * ut;
 
   // Precio Venta Sugerido = Costos totales + Utilidad
-  const precioSugerido = Math.round(costosTotales + utilidad);
+  const suggestedPrice = Math.round(totalCosts + profit);
 
   // Suggested values based on real sales value (coincides with suggested price by default)
-  const precioVentaReal = params.precioProveedor ? precioSugerido : 0; 
-  const utilidadReal = precioVentaReal - costosTotales;
-  const pctUtilidadReal = costosTotales > 0 ? (utilidadReal / costosTotales) : 0;
+  const actualSellPrice = params.supplierPrice ? suggestedPrice : 0; 
+  const actualProfit = actualSellPrice - totalCosts;
+  const actualProfitPct = totalCosts > 0 ? (actualProfit / totalCosts) : 0;
 
   // CPA Breakeven = UtilidadReal + MAX(CPA Param, CPA2)
-  const cpaBreakeven = Math.round(utilidadReal + Math.max(cpaParam, cpa2Val));
+  const breakEvenCpa = Math.round(actualProfit + Math.max(cpaParam, cpa2Val));
 
   // Multi-unit bundle discount offers
-  const oferta2U = {
-    valorVenta: Math.round((precioSugerido * 2) - ((precioSugerido * 2) * 0.20) + (flete * 0.20)),
-    utilidad: 0,
+  const twoUnitOffer = {
+    sellingPrice: Math.round((suggestedPrice * 2) - ((suggestedPrice * 2) * 0.20) + (flete * 0.20)),
+    profit: 0,
   };
-  oferta2U.utilidad = Math.round(oferta2U.valorVenta - cpaCosteado - precioProveedor);
+  twoUnitOffer.profit = Math.round(twoUnitOffer.sellingPrice - cpaCosted - supplierPrice);
 
-  const oferta3U = {
-    valorVenta: Math.round((precioSugerido * 3) - ((precioSugerido * 3) * 0.30) + (flete * 0.20)),
-    utilidad: 0,
+  const threeUnitOffer = {
+    sellingPrice: Math.round((suggestedPrice * 3) - ((suggestedPrice * 3) * 0.30) + (flete * 0.20)),
+    profit: 0,
   };
-  oferta3U.utilidad = Math.round(oferta3U.valorVenta - cpaCosteado - (precioProveedor * 2));
+  threeUnitOffer.profit = Math.round(threeUnitOffer.sellingPrice - cpaCosted - (supplierPrice * 2));
 
   return {
-    fleteBase: flete,
-    fleteDev: Math.round(fleteDev),
+    baseFreight: flete,
+    returnFreight: Math.round(returnFreight),
     cpaParam: Math.round(cpaParam),
     cpa2: Math.round(cpa2Val),
-    cpaCosteado: Math.round(cpaCosteado),
-    impuestos: Math.round(impuestos),
-    costosTotales: Math.round(costosTotales),
-    utilidad: Math.round(utilidad),
-    precioSugerido,
-    utilidadReal: Math.round(utilidadReal),
-    pctUtilidadReal,
-    cpaBreakeven,
-    oferta2U,
-    oferta3U,
+    cpaCosted: Math.round(cpaCosted),
+    taxes: Math.round(taxes),
+    totalCosts: Math.round(totalCosts),
+    profit: Math.round(profit),
+    suggestedPrice,
+    actualProfit: Math.round(actualProfit),
+    actualProfitPct,
+    breakEvenCpa,
+    twoUnitOffer,
+    threeUnitOffer,
   };
 }
 

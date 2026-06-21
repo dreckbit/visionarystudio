@@ -46,14 +46,14 @@ import {
 } from 'lucide-react';
 
 import { sanitizeUrl, sanitizeImageUrl } from './utils/sanitize';
-import { Analisis, CalcParams, Country, KeywordSeguimiento, TiendaSeguimiento, LAUNCH_STAGES } from './types';
+import { Analysis, CalcParams, Country, KeywordTrackingEntry, StoreTrackingEntry, LAUNCH_STAGES } from './types';
 import {
-  guardarAnalisis,
-  obtenerTodos,
-  obtenerPorId,
-  eliminarAnalisis,
-  limpiarTodo,
-  contarProductos,
+  saveAnalysis,
+  getAll,
+  getById,
+  deleteAnalysis,
+  clearAll,
+  countProducts,
   getDevelopers,
   saveDevelopers,
   getAdAccounts,
@@ -66,18 +66,18 @@ import {
   saveActions,
   getPlatforms,
   savePlatforms,
-  getFletes,
-  saveFletes,
-  getPaisesDestino,
-  savePaisesDestino,
-  getCostosAdm,
-  saveCostosAdm,
-  getFulfillments,
-  saveFulfillments,
-  getSeguimientoTiendas,
-  saveSeguimientoTiendas,
-  getSeguimientoKeywords,
-  saveSeguimientoKeywords,
+  getFreightCosts,
+  saveFreightCosts,
+  getDestinationCountries,
+  saveDestinationCountries,
+  getAdminCosts,
+  saveAdminCosts,
+  getFulfillmentCosts,
+  saveFulfillmentCosts,
+  getStoreTracking,
+  saveStoreTracking,
+  getKeywordTracking,
+  saveKeywordTracking,
   getLaunches,
   saveLaunch,
   getLaunchByAnalysisId,
@@ -89,8 +89,8 @@ import CustomSelect from './components/CustomSelect';
 
 import {
   evaluateProduct,
-  getProveedoresArray,
-  getProveedoresCount
+  getSuppliersArray,
+  getSuppliersCount
 } from './utils/scoring';
 
 import {
@@ -102,13 +102,13 @@ import {
 
 export default function App() {
   // Navigation tabs
-  const [activeTab, setActiveTab] = useState<'analisis' | 'calculadora' | 'productos' | 'seguimiento' | 'launch'>('analisis');
+  const [activeTab, setActiveTab] = useState<'analysis' | 'calculator' | 'products' | 'tracking' | 'launch'>('analysis');
 
   // Application theme
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
   // State configurations
-  const [productList, setProductList] = useState<Analisis[]>([]);
+  const [productList, setProductList] = useState<Analysis[]>([]);
   const [totalProducts, setTotalProducts] = useState<number>(0);
 
   // Dynamic selector values
@@ -119,27 +119,27 @@ export default function App() {
   const [actions, setActions] = useState<string[]>([]);
   const [platforms, setPlatforms] = useState<string[]>([]);
   const [fletes, setFletes] = useState<string[]>([]);
-  const [paises, setPaises] = useState<string[]>([]);
-  const [costosAdm, setCostosAdm] = useState<string[]>([]);
+  const [countries, setCountries] = useState<string[]>([]);
+  const [adminCosts, setAdminCosts] = useState<string[]>([]);
   const [fulfillments, setFulfillments] = useState<string[]>([]);
 
   // Store checking and keyword tracking states
-  const [seguimientoTiendas, setSeguimientoTiendasList] = useState<TiendaSeguimiento[]>([]);
-  const [seguimientoKeywords, setSeguimientoKeywordsList] = useState<KeywordSeguimiento[]>([]);
+  const [storeTrackingList, setStoreTrackingList] = useState<StoreTrackingEntry[]>([]);
+  const [keywordTrackingList, setKeywordTrackingList] = useState<KeywordTrackingEntry[]>([]);
   const [newKeywordText, setNewKeywordText] = useState<string>('');
   const [editingStoreCheckId, setEditingStoreCheckId] = useState<string | null>(null);
   const [filterStoreSearch, setFilterStoreSearch] = useState<string>('');
-  const [formSeguimiento, setFormSeguimiento] = useState<Partial<TiendaSeguimiento>>({
-    nombreProducto: '',
-    nombreTienda: '',
-    linkTienda: '',
+  const [storeForm, setStoreForm] = useState<Partial<StoreTrackingEntry>>({
+    productName: '',
+    storeName: '',
+    storeLink: '',
     fanPage: '',
-    linkFanPage: '',
-    linkAdLibraryFB: '',
-    linkAdLibraryTikTok: '',
-    comentario: '',
-    foto: '',
-    fechaVisualizacion: new Date().toISOString().split('T')[0]
+    fanPageLink: '',
+    fbAdLibraryLink: '',
+    tiktokAdLibraryLink: '',
+    comment: '',
+    photo: '',
+    viewedAt: new Date().toISOString().split('T')[0]
   });
 
   // active editing identifier
@@ -147,66 +147,66 @@ export default function App() {
 
   // Product launch (desarrollo)
   const [refreshLaunchesTrigger, setRefreshLaunchesTrigger] = useState<number>(0);
-  const [showStartLaunch, setShowStartLaunch] = useState<Analisis | null>(null);
+  const [showStartLaunch, setShowStartLaunch] = useState<Analysis | null>(null);
   const [startLaunchStock, setStartLaunchStock] = useState(false);
   const [startLaunchProveedor, setStartLaunchProveedor] = useState(false);
 
   // Raw interactive form inputs
-  const [formState, setFormState] = useState<Partial<Analisis>>({
-    producto: '',
-    fecha: new Date().toISOString().split('T')[0],
-    plataforma: 'Dropi',
-    enlaceProducto: '',
-    palabrasClave: '',
-    foto: '',
-    precioProveedor: 0,
-    precioVentaSugerido: 0,
-    precioVentaReal: 0,
-    precioCompetencia: 0,
-    cantidadCompetidores: 'Menos de 2',
-    disponibleCatalogo: 'Si',
-    puedeImportar: 'Si',
-    ticket: 'Bajo',
-    supleNecesidad: 'Si',
-    necesidadSuple: '',
-    efectoWOW: 'Si',
-    anuncioCautivador: 'No',
-    altaPercepcionValor: 'Si',
-    esBlack: 'No',
-    tienda: '',
-    linkVideo: '',
-    anguloVenta: '',
-    campanasCP: '',
-    accionPT: '',
-    coleccion: '',
-    estadoCampana: 'APAGADO',
-    quienDesarrolla: '',
-    notas: '',
-    devNombreReferencia: '',
-    devDescripcionInput: '',
-    devReviewsInput: '',
-    devRecursosGraficos: '',
-    devRecursosVideo: '',
+  const [formState, setFormState] = useState<Partial<Analysis>>({
+    productName: '',
+    date: new Date().toISOString().split('T')[0],
+    platform: 'Dropi',
+    productLink: '',
+    keywords: '',
+    photo: '',
+    supplierPrice: 0,
+    suggestedPrice: 0,
+    sellPrice: 0,
+    competitorPrice: 0,
+    competitorCount: 'Menos de 2',
+    catalogAvailable: 'Si',
+    canImport: 'Si',
+    aov: 'Bajo',
+    satisfiesNeed: 'Si',
+    needFulfilled: '',
+    wowEffect: 'Si',
+    captivatingAd: 'No',
+    highValuePerception: 'Si',
+    isBlackProduct: 'No',
+    store: '',
+    videoLink: '',
+    sellingAngle: '',
+    campaignName: '',
+    testAction: '',
+    collection: '',
+    campaignStatus: 'APAGADO',
+    developer: '',
+    notes: '',
+    devReferenceName: '',
+    devDescription: '',
+    devReviews: '',
+    devGraphicResources: '',
+    devVideoResources: '',
   });
 
   const [isDevCardExpanded, setIsDevCardExpanded] = useState<boolean>(true);
   const [isCriticalRuleExpanded, setIsCriticalRuleExpanded] = useState<boolean>(false);
   const [isMarketplaceMessageExpanded, setIsMarketplaceMessageExpanded] = useState<boolean>(false);
 
-  const [proveedoresInputStr, setProveedoresInputStr] = useState<string>('');
+  const [suppliersInputStr, setSuppliersInputStr] = useState<string>('');
 
   // Breakdown visibility toggle
   const [breakdownVisible, setBreakdownVisible] = useState<boolean>(false);
 
   // Slide-out detail drawer state
-  const [detailItem, setDetailItem] = useState<Analisis | null>(null);
+  const [detailItem, setDetailItem] = useState<Analysis | null>(null);
   const [isDetailRefNameExpanded, setIsDetailRefNameExpanded] = useState<boolean>(false);
   const [isDetailDescExpanded, setIsDetailDescExpanded] = useState<boolean>(false);
   const [isDetailReviewsExpanded, setIsDetailReviewsExpanded] = useState<boolean>(false);
   const [isDetailRecursosGraficosExpanded, setIsDetailRecursosGraficosExpanded] = useState<boolean>(false);
   const [isDetailRecursosVideoExpanded, setIsDetailRecursosVideoExpanded] = useState<boolean>(false);
 
-  const openDetailItem = (product: Analisis) => {
+  const openDetailItem = (product: Analysis) => {
     setIsDetailRefNameExpanded(false);
     setIsDetailDescExpanded(false);
     setIsDetailReviewsExpanded(false);
@@ -234,13 +234,13 @@ export default function App() {
 
   // History filtering and sorting states
   const [searchTerm, setSearchTerm] = useState<string>('');
-  const [filterColeccion, setFilterColeccion] = useState<string>('');
-  const [filterVeredicto, setFilterVeredicto] = useState<string>('');
+  const [filterCollection, setFilterCollection] = useState<string>('');
+  const [filterVerdict, setFilterVerdict] = useState<string>('');
 
   // Dynamic Calculator Input States
   const [calcParams, setCalcParams] = useState<CalcParams>({
     country: localStorage.getItem('selectedCountry') || 'Colombia',
-    precioProveedor: 0,
+    supplierPrice: 0,
     fleteBase: null,
     costAdm: 0,
     fullfilment: 0,
@@ -270,10 +270,10 @@ export default function App() {
 
   const refreshAllData = async () => {
     try {
-      const items = await obtenerTodos();
+      const items = await getAll();
       setProductList(items);
 
-      const count = await contarProductos();
+      const count = await countProducts();
       setTotalProducts(count);
 
       // Lists
@@ -295,23 +295,23 @@ export default function App() {
       const plats = await getPlatforms();
       setPlatforms(plats);
 
-      const flts = await getFletes();
+      const flts = await getFreightCosts();
       setFletes(flts);
 
-      const pss = await getPaisesDestino();
-      setPaises(pss);
+      const pss = await getDestinationCountries();
+      setCountries(pss);
 
-      const c_adm = await getCostosAdm();
-      setCostosAdm(c_adm);
+      const c_adm = await getAdminCosts();
+      setAdminCosts(c_adm);
 
-      const fffs = await getFulfillments();
+      const fffs = await getFulfillmentCosts();
       setFulfillments(fffs);
 
-      const stores_check = await getSeguimientoTiendas();
-      setSeguimientoTiendasList(stores_check);
+      const stores_check = await getStoreTracking();
+      setStoreTrackingList(stores_check);
 
-      const kws_check = await getSeguimientoKeywords();
-      setSeguimientoKeywordsList(kws_check);
+      const kws_check = await getKeywordTracking();
+      setKeywordTrackingList(kws_check);
     } catch (err) {
       console.error('Initial DB Load error: ', err);
     }
@@ -335,28 +335,28 @@ export default function App() {
   };
 
   // Real-time calculated evaluation results
-  const scoreResult = evaluateProduct(formState, proveedoresInputStr);
+  const scoreResult = evaluateProduct(formState, suppliersInputStr);
 
   // Sync pricing updates on proveedor change to calculator suggestions
   useEffect(() => {
-    const pProv = Number(formState.precioProveedor) || 0;
-    if (pProv > 0 && calcParams.precioProveedor !== pProv) {
-      setCalcParams(prev => ({ ...prev, precioProveedor: pProv }));
+    const pProv = Number(formState.supplierPrice) || 0;
+    if (pProv > 0 && calcParams.supplierPrice !== pProv) {
+      setCalcParams(prev => ({ ...prev, supplierPrice: pProv }));
     }
-  }, [formState.precioProveedor]);
+  }, [formState.supplierPrice]);
 
   // Execute calculator with current params
   const currentCalcResult = calcularPrecios({
     ...calcParams,
-    precioVentaReal: formState.precioVentaReal || 0
+    sellPrice: formState.sellPrice || 0
   });
 
   // Track calculated suggests inside formula bounds
   useEffect(() => {
-    if (currentCalcResult.precioSugerido > 0 && formState.precioVentaSugerido !== currentCalcResult.precioSugerido) {
-      setFormState(prev => ({ ...prev, precioVentaSugerido: currentCalcResult.precioSugerido }));
+    if (currentCalcResult.suggestedPrice > 0 && formState.suggestedPrice !== currentCalcResult.suggestedPrice) {
+      setFormState(prev => ({ ...prev, suggestedPrice: currentCalcResult.suggestedPrice }));
     }
-  }, [currentCalcResult.precioSugerido]);
+  }, [currentCalcResult.suggestedPrice]);
 
   // Helper to extract value by country code or name from configured string lists
   const getValueForCountry = (country: string, list: string[]): number | null => {
@@ -380,7 +380,7 @@ export default function App() {
   // Update Country constants in Calculator automatically
   const handleCountryChange = (country: Country) => {
     const fleteBaseVal = getValueForCountry(country, fletes) ?? FREIGHT_BASE[country] ?? null;
-    const costAdmVal = getValueForCountry(country, costosAdm) ?? 0;
+    const costAdmVal = getValueForCountry(country, adminCosts) ?? 0;
     const fullfilmentVal = getValueForCountry(country, fulfillments) ?? 0;
 
     setCalcParams(prev => ({
@@ -402,7 +402,7 @@ export default function App() {
       const reader = new FileReader();
       reader.onload = (event) => {
         if (event.target?.result) {
-          setFormState(prev => ({ ...prev, foto: event.target?.result as string }));
+          setFormState(prev => ({ ...prev, photo: event.target?.result as string }));
           showToastMsg('Imagen de producto cargada correctamente');
         }
       };
@@ -413,53 +413,53 @@ export default function App() {
   // DB Handlers
   const handleNewForm = (silent: boolean = false) => {
     setEditingId(null);
-    setProveedoresInputStr('');
+    setSuppliersInputStr('');
     setFormState({
-      producto: '',
-      fecha: new Date().toISOString().split('T')[0],
-      plataforma: platforms[0] || 'Dropi',
-      enlaceProducto: '',
-      palabrasClave: '',
-      foto: '',
-      precioProveedor: 0,
-      precioVentaSugerido: 0,
-      precioVentaReal: 0,
-      precioCompetencia: 0,
-      cantidadCompetidores: 'Menos de 2',
-      disponibleCatalogo: 'Si',
-      puedeImportar: 'Si',
-      ticket: 'Bajo',
-      supleNecesidad: 'Si',
-      necesidadSuple: '',
-      efectoWOW: 'Si',
-      anuncioCautivador: 'No',
-      altaPercepcionValor: 'Si',
-      esBlack: 'No',
-      tienda: stores[0] || '',
-      linkVideo: '',
-      anguloVenta: '',
-      campanasCP: '',
-      accionPT: actions[0] || '',
-      coleccion: collections[0] || '',
-      estadoCampana: 'APAGADO',
-      quienDesarrolla: developers[0] || '',
-      notas: '',
-      devNombreReferencia: '',
-      devDescripcionInput: '',
-      devReviewsInput: '',
-      devRecursosGraficos: '',
-      devRecursosVideo: '',
+      productName: '',
+      date: new Date().toISOString().split('T')[0],
+      platform: platforms[0] || 'Dropi',
+      productLink: '',
+      keywords: '',
+      photo: '',
+      supplierPrice: 0,
+      suggestedPrice: 0,
+      sellPrice: 0,
+      competitorPrice: 0,
+      competitorCount: 'Menos de 2',
+      catalogAvailable: 'Si',
+      canImport: 'Si',
+      aov: 'Bajo',
+      satisfiesNeed: 'Si',
+      needFulfilled: '',
+      wowEffect: 'Si',
+      captivatingAd: 'No',
+      highValuePerception: 'Si',
+      isBlackProduct: 'No',
+      store: stores[0] || '',
+      videoLink: '',
+      sellingAngle: '',
+      campaignName: '',
+      testAction: actions[0] || '',
+      collection: collections[0] || '',
+      campaignStatus: 'APAGADO',
+      developer: developers[0] || '',
+      notes: '',
+      devReferenceName: '',
+      devDescription: '',
+      devReviews: '',
+      devGraphicResources: '',
+      devVideoResources: '',
     });
     if (!silent) showToastMsg('Formulario restablecido para un nuevo análisis');
   };
 
   const handleCopyDevInfo = () => {
-    const pName = formState.producto || 'Sin nombre definido';
-    const refName = formState.devNombreReferencia || 'No indicado';
-    const refDesc = formState.devDescripcionInput || 'No indicada';
-    const refReviews = formState.devReviewsInput || 'No indicadas';
-    const refRecursosGraficos = formState.devRecursosGraficos || 'No indicados';
-    const refRecursosVideo = formState.devRecursosVideo || 'No indicados';
+    const pName = formState.productName || 'Sin nombre definido';
+    const refName = formState.devReferenceName || 'No indicado';
+    const refDesc = formState.devDescription || 'No indicada';
+    const refReviews = formState.devReviews || 'No indicadas';
+    const refRecursosGraficos = formState.devGraphicResources || 'No indicados';
+    const refRecursosVideo = formState.devVideoResources || 'No indicados';
 
     const text = `=== INFORME DE DESARROLLO DE PRODUCTO (PARA ENVIAR A IA) ===
 
@@ -503,13 +503,13 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
     showToastMsg('Ficha de desarrollo y Prompt de IA copiados al portapapeles 🚀');
   };
 
-  const handleCopyDetailItemDevInfo = (item: Analisis) => {
-    const pName = item.producto || 'Sin nombre definido';
-    const refName = item.devNombreReferencia || 'No indicado';
-    const refDesc = item.devDescripcionInput || 'No indicada';
-    const refReviews = item.devReviewsInput || 'No indicadas';
-    const refRecursosGraficos = item.devRecursosGraficos || 'No indicados';
-    const refRecursosVideo = item.devRecursosVideo || 'No indicados';
+  const handleCopyDetailItemDevInfo = (item: Analysis) => {
+    const pName = item.productName || 'Sin nombre definido';
+    const refName = item.devReferenceName || 'No indicado';
+    const refDesc = item.devDescription || 'No indicada';
+    const refReviews = item.devReviews || 'No indicadas';
+    const refRecursosGraficos = item.devGraphicResources || 'No indicados';
+    const refRecursosVideo = item.devVideoResources || 'No indicados';
 
     const text = `=== INFORME DE DESARROLLO DE PRODUCTO (PARA ENVIAR A IA) ===
 
@@ -555,22 +555,22 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
   const handleSaveProduct = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!formState.producto || !formState.producto.trim()) {
+    if (!formState.productName || !formState.productName.trim()) {
       showToastMsg('El nombre del producto es obligatorio', 'error');
       return;
     }
 
     const firstMissing = [
-      { valid: getProveedoresArray(proveedoresInputStr).length > 0, label: 'Proveedores' },
-      { valid: !!formState.enlaceProducto?.trim(), label: 'Enlace del Producto' },
-      { valid: !!formState.palabrasClave?.trim(), label: 'Palabras Clave' },
-      { valid: Number(formState.precioProveedor) > 0, label: 'Precio Proveedor' },
-      { valid: Number(formState.precioVentaReal) > 0, label: 'Precio de Venta Real' },
-      { valid: !!formState.necesidadSuple?.trim(), label: '¿Qué necesidad suple?' },
-      { valid: !!formState.linkVideo?.trim(), label: 'Enlace del Anuncio' },
-      { valid: !!formState.quienDesarrolla?.trim(), label: 'Quién lo desarrolla' },
-      { valid: !!formState.anguloVenta?.trim(), label: 'Ángulo de Venta Principal' },
-      { valid: !!formState.campanasCP?.trim(), label: 'Nombre de la Campaña' },
+      { valid: getSuppliersArray(suppliersInputStr).length > 0, label: 'Proveedores' },
+      { valid: !!formState.productLink?.trim(), label: 'Enlace del Producto' },
+      { valid: !!formState.keywords?.trim(), label: 'Palabras Clave' },
+      { valid: Number(formState.supplierPrice) > 0, label: 'Precio Proveedor' },
+      { valid: Number(formState.sellPrice) > 0, label: 'Precio de Venta Real' },
+      { valid: !!formState.needFulfilled?.trim(), label: '¿Qué necesidad suple?' },
+      { valid: !!formState.videoLink?.trim(), label: 'Enlace del Anuncio' },
+      { valid: !!formState.developer?.trim(), label: 'Quién lo desarrolla' },
+      { valid: !!formState.sellingAngle?.trim(), label: 'Ángulo de Venta Principal' },
+      { valid: !!formState.campaignName?.trim(), label: 'Nombre de la Campaña' },
     ].find(f => !f.valid);
 
     if (firstMissing) {
@@ -579,20 +579,20 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
     }
 
     try {
-      const parsedData: Partial<Analisis> = {
+      const parsedData: Partial<Analysis> = {
         ...formState,
-        proveedores: getProveedoresArray(proveedoresInputStr),
+        suppliers: getSuppliersArray(suppliersInputStr),
         score: scoreResult.scoreFinal,
-        resultado: scoreResult.resultado,
-        categoria: scoreResult.category,
-        mensajeMarketplace: scoreResult.marketMessage
+        result: scoreResult.result,
+        category: scoreResult.category,
+        marketplaceMessage: scoreResult.marketMessage
       };
 
       if (editingId) {
         parsedData.id = editingId;
       }
 
-      const savedId = await guardarAnalisis(parsedData);
+      const savedId = await saveAnalysis(parsedData);
       if (editingId) {
         setEditingId(savedId);
         showToastMsg('Análisis actualizado exitosamente', 'success');
@@ -611,10 +611,10 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
     setConfirmDialog({
       show: true,
       title: 'Eliminar Producto',
-      message: `¿Estás seguro de que deseas eliminar permanentemente el producto "${formState.producto}"? Esta operación es irreversible.`,
+      message: `¿Estás seguro de que deseas eliminar permanentemente el producto "${formState.productName}"? Esta operación es irreversible.`,
       action: async () => {
         try {
-          await eliminarAnalisis(editingId);
+          await deleteAnalysis(editingId);
           handleNewForm();
           showToastMsg('Producto eliminado');
           refreshAllData();
@@ -639,40 +639,40 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
       const now = new Date().toISOString();
       const launch = {
         id: newId,
-        producto: showStartLaunch.producto,
+        productName: showStartLaunch.productName,
         analysisId: showStartLaunch.id || 0,
-        tienda: showStartLaunch.tienda || '',
-        campaignName: showStartLaunch.campanasCP || '',
+        store: showStartLaunch.store || '',
+        campaignName: showStartLaunch.campaignName || '',
         adAccount: '',
-        ejecutor: showStartLaunch.quienDesarrolla || '',
-        fechaInicio: now,
-        estado: 'en_desarrollo' as const,
+        assignee: showStartLaunch.developer || '',
+        startDate: now,
+        status: 'en_desarrollo' as const,
         stages: LAUNCH_STAGES.map(stageDef => ({
           id: `stage-${stageDef.type}`,
           type: stageDef.type,
-          nombre: stageDef.nombre,
-          orden: stageDef.orden,
+          name: stageDef.name,
+          order: stageDef.order,
           items: stageDef.defaultItems.map((item, i) => ({
             id: `item-${stageDef.type}-${i}`,
-            descripcion: item,
-            completado: false
+            description: item,
+            completed: false
           })),
-          completado: false,
-          ejecutor: stageDef.orden === 0 ? (showStartLaunch.quienDesarrolla || '') : undefined
+          completed: false,
+          assignee: stageDef.order === 0 ? (showStartLaunch.developer || '') : undefined
         })),
-        costoTotal: 0,
+        totalCost: 0,
         country: showStartLaunch.country || 'Colombia',
-        stockVerificado: startLaunchStock,
-        proveedorConfirmado: startLaunchProveedor,
+        stockVerified: startLaunchStock,
+        supplierConfirmed: startLaunchProveedor,
         log: [{
-          fecha: now,
-          accion: 'Producto enviado a desarrollo',
-          detalle: `Desde análisis "${showStartLaunch.producto}"`
+          date: now,
+          action: 'Producto enviado a desarrollo',
+          detail: `Desde análisis "${showStartLaunch.productName}"`
         }]
       };
 
       await saveLaunch(launch);
-      showToastMsg(`"${showStartLaunch.producto}" enviado a desarrollo 🚀`);
+      showToastMsg(`"${showStartLaunch.productName}" enviado a desarrollo 🚀`);
       setShowStartLaunch(null);
       setStartLaunchStock(false);
       setStartLaunchProveedor(false);
@@ -685,13 +685,13 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
   const triggerSearchEdit = async (id: number) => {
     try {
-      const data = await obtenerPorId(id);
+      const data = await getById(id);
       if (data) {
         setEditingId(data.id || null);
         setFormState(data);
-        setProveedoresInputStr(Array.isArray(data.proveedores) ? data.proveedores.join(', ') : '');
-        setActiveTab('analisis');
-        showToastMsg(`Cargado: ${data.producto}`);
+        setSuppliersInputStr(Array.isArray(data.suppliers) ? data.suppliers.join(', ') : '');
+        setActiveTab('analysis');
+        showToastMsg(`Cargado: ${data.productName}`);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch (err) {
@@ -720,17 +720,17 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
         if (activeConfigKey === 'fletes') {
           if (fletes.includes(itemStr)) { showToastMsg('Este flete ya existe', 'error'); return; }
           updated = [...fletes, itemStr].sort();
-          await saveFletes(updated);
+          await saveFreightCosts(updated);
           setFletes(updated);
         } else if (activeConfigKey === 'costosAdm') {
-          if (costosAdm.includes(itemStr)) { showToastMsg('Este costo administrativo ya existe', 'error'); return; }
-          updated = [...costosAdm, itemStr].sort();
-          await saveCostosAdm(updated);
-          setCostosAdm(updated);
+          if (adminCosts.includes(itemStr)) { showToastMsg('Este costo administrativo ya existe', 'error'); return; }
+          updated = [...adminCosts, itemStr].sort();
+          await saveAdminCosts(updated);
+          setAdminCosts(updated);
         } else if (activeConfigKey === 'fulfillments') {
           if (fulfillments.includes(itemStr)) { showToastMsg('Este costo de fulfillment ya existe', 'error'); return; }
           updated = [...fulfillments, itemStr].sort();
-          await saveFulfillments(updated);
+          await saveFulfillmentCosts(updated);
           setFulfillments(updated);
         }
         setNewFleteCountry('');
@@ -763,10 +763,10 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
           await savePlatforms(updated);
           setPlatforms(updated);
         } else if (activeConfigKey === 'paises') {
-          if (paises.includes(trimmed)) { showToastMsg('Este país ya existe', 'error'); return; }
-          updated = [...paises, trimmed].sort();
-          await savePaisesDestino(updated);
-          setPaises(updated);
+          if (countries.includes(trimmed)) { showToastMsg('Este país ya existe', 'error'); return; }
+          updated = [...countries, trimmed].sort();
+          await saveDestinationCountries(updated);
+          setCountries(updated);
         }
         setNewConfigItem('');
       }
@@ -786,23 +786,23 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
       if (activeConfigKey === 'fletes') {
         if (fletes.length <= 1) { showToastMsg('Se requiere al menos un flete disponible', 'error'); return; }
         updated = fletes.filter(d => d !== val);
-        await saveFletes(updated);
+        await saveFreightCosts(updated);
         setFletes(updated);
       } else if (activeConfigKey === 'costosAdm') {
-        if (costosAdm.length <= 1) { showToastMsg('Se requiere al menos un costo disponible', 'error'); return; }
-        updated = costosAdm.filter(d => d !== val);
-        await saveCostosAdm(updated);
-        setCostosAdm(updated);
+        if (adminCosts.length <= 1) { showToastMsg('Se requiere al menos un costo disponible', 'error'); return; }
+        updated = adminCosts.filter(d => d !== val);
+        await saveAdminCosts(updated);
+        setAdminCosts(updated);
       } else if (activeConfigKey === 'fulfillments') {
         if (fulfillments.length <= 1) { showToastMsg('Se requiere al menos un costo disponible', 'error'); return; }
         updated = fulfillments.filter(d => d !== val);
-        await saveFulfillments(updated);
+        await saveFulfillmentCosts(updated);
         setFulfillments(updated);
       } else if (activeConfigKey === 'paises') {
-        if (paises.length <= 1) { showToastMsg('Se requiere al menos un país disponible', 'error'); return; }
-        updated = paises.filter(d => d !== val);
-        await savePaisesDestino(updated);
-        setPaises(updated);
+        if (countries.length <= 1) { showToastMsg('Se requiere al menos un país disponible', 'error'); return; }
+        updated = countries.filter(d => d !== val);
+        await saveDestinationCountries(updated);
+        setCountries(updated);
       } else if (activeConfigKey === 'developers') {
         if (developers.length <= 1) { showToastMsg('Se requiere al menos un elemento disponible', 'error'); return; }
         updated = developers.filter(d => d !== val);
@@ -851,9 +851,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
         
         let successCount = 0;
         for (const raw of listToImport) {
-          if (raw.producto) {
+          if (raw.productName) {
             delete raw.id; // clear stored index
-            await guardarAnalisis(raw);
+            await saveAnalysis(raw);
             successCount++;
           }
         }
@@ -882,12 +882,12 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
     showToastMsg('Exportación completada');
   };
 
-  const handleExportSingleJSON = (item: Analisis) => {
+  const handleExportSingleJSON = (item: Analysis) => {
     const blob = new Blob([JSON.stringify(item, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `analisis-${item.producto.slice(0, 20).replace(/[^a-zA-Z0-9]/g, '_')}.json`;
+    a.download = `analisis-${item.productName.slice(0, 20).replace(/[^a-zA-Z0-9]/g, '_')}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -899,7 +899,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
       message: '¿Estás seguro de que deseas eliminar TODOS los análisis guardados? Esta acción es definitiva y vaciará permanentemente tu historial.',
       action: async () => {
         try {
-          await limpiarTodo();
+          await clearAll();
           handleNewForm();
           showToastMsg('Base de datos vaciada por completo');
           refreshAllData();
@@ -920,41 +920,41 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
     const txt = newKeywordText.trim();
     if (!txt) return;
     
-    const newKw: KeywordSeguimiento = {
+    const newKw: KeywordTrackingEntry = {
       id: Date.now().toString(),
-      texto: txt,
-      usado: false
+      text: txt,
+      used: false
     };
     
-    const updated = [...seguimientoKeywords, newKw];
-    setSeguimientoKeywordsList(updated);
+    const updated = [...keywordTrackingList, newKw];
+    setKeywordTrackingList(updated);
     setNewKeywordText('');
-    await saveSeguimientoKeywords(updated);
+    await saveKeywordTracking(updated);
     showToastMsg('Palabra clave de búsqueda agregada');
   };
 
   const handleToggleKeyword = async (id: string) => {
-    const updated = seguimientoKeywords.map(kw => {
+    const updated = keywordTrackingList.map(kw => {
       if (kw.id === id) {
         return { ...kw, usado: !kw.usado };
       }
       return kw;
     });
-    setSeguimientoKeywordsList(updated);
-    await saveSeguimientoKeywords(updated);
+    setKeywordTrackingList(updated);
+    await saveKeywordTracking(updated);
   };
 
   const handleDeleteKeyword = async (id: string) => {
-    const updated = seguimientoKeywords.filter(kw => kw.id !== id);
-    setSeguimientoKeywordsList(updated);
-    await saveSeguimientoKeywords(updated);
+    const updated = keywordTrackingList.filter(kw => kw.id !== id);
+    setKeywordTrackingList(updated);
+    await saveKeywordTracking(updated);
     showToastMsg('Palabra clave eliminada');
   };
 
   const handleResetKeywordsToday = async () => {
-    const updated = seguimientoKeywords.map(kw => ({ ...kw, usado: false }));
-    setSeguimientoKeywordsList(updated);
-    await saveSeguimientoKeywords(updated);
+    const updated = keywordTrackingList.map(kw => ({ ...kw, usado: false }));
+    setKeywordTrackingList(updated);
+    await saveKeywordTracking(updated);
     showToastMsg('Checklist diaria restablecida (todas desactivadas)');
   };
 
@@ -962,74 +962,74 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
   const handleSaveStoreCheck = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     
-    if (!formSeguimiento.nombreProducto?.trim() && !formSeguimiento.nombreTienda?.trim()) {
+    if (!storeForm.productName?.trim() && !storeForm.storeName?.trim()) {
       showToastMsg('Ingresa al menos el nombre del producto o de la tienda', 'error');
       return;
     }
     
     try {
-      let updated: TiendaSeguimiento[];
+      let updated: StoreTrackingEntry[];
       const isEditing = !!editingStoreCheckId;
       
       if (isEditing) {
-        updated = seguimientoTiendas.map(item => {
+        updated = storeTrackingList.map(item => {
           if (item.id === editingStoreCheckId) {
             return {
               ...item,
-              fechaVisualizacion: formSeguimiento.fechaVisualizacion || new Date().toISOString().split('T')[0],
-              nombreProducto: (formSeguimiento.nombreProducto || '').trim(),
-              nombreTienda: (formSeguimiento.nombreTienda || '').trim(),
-              linkTienda: (formSeguimiento.linkTienda || '').trim(),
-              fanPage: (formSeguimiento.fanPage || '').trim(),
-              linkFanPage: (formSeguimiento.linkFanPage || '').trim(),
-              linkAdLibraryFB: (formSeguimiento.linkAdLibraryFB || '').trim(),
-              linkAdLibraryTikTok: (formSeguimiento.linkAdLibraryTikTok || '').trim(),
-              comentario: (formSeguimiento.comentario || '').trim(),
-              foto: formSeguimiento.foto || ''
+              viewedAt: storeForm.viewedAt || new Date().toISOString().split('T')[0],
+              productName: (storeForm.productName || '').trim(),
+              storeName: (storeForm.storeName || '').trim(),
+              storeLink: (storeForm.storeLink || '').trim(),
+              fanPage: (storeForm.fanPage || '').trim(),
+              fanPageLink: (storeForm.fanPageLink || '').trim(),
+              fbAdLibraryLink: (storeForm.fbAdLibraryLink || '').trim(),
+              tiktokAdLibraryLink: (storeForm.tiktokAdLibraryLink || '').trim(),
+              comment: (storeForm.comment || '').trim(),
+              photo: storeForm.photo || ''
             };
           }
           return item;
         });
         showToastMsg('Registro de tienda actualizado');
       } else {
-        const newItem: TiendaSeguimiento = {
+        const newItem: StoreTrackingEntry = {
           id: Date.now().toString(),
-          fechaVisualizacion: formSeguimiento.fechaVisualizacion || new Date().toISOString().split('T')[0],
-          nombreProducto: (formSeguimiento.nombreProducto || '').trim(),
-          nombreTienda: (formSeguimiento.nombreTienda || '').trim(),
-          linkTienda: (formSeguimiento.linkTienda || '').trim(),
-          fanPage: (formSeguimiento.fanPage || '').trim(),
-          linkFanPage: (formSeguimiento.linkFanPage || '').trim(),
-          linkAdLibraryFB: (formSeguimiento.linkAdLibraryFB || '').trim(),
-          linkAdLibraryTikTok: (formSeguimiento.linkAdLibraryTikTok || '').trim(),
-          comentario: (formSeguimiento.comentario || '').trim(),
-          foto: formSeguimiento.foto || ''
+          viewedAt: storeForm.viewedAt || new Date().toISOString().split('T')[0],
+          productName: (storeForm.productName || '').trim(),
+          storeName: (storeForm.storeName || '').trim(),
+          storeLink: (storeForm.storeLink || '').trim(),
+          fanPage: (storeForm.fanPage || '').trim(),
+          fanPageLink: (storeForm.fanPageLink || '').trim(),
+          fbAdLibraryLink: (storeForm.fbAdLibraryLink || '').trim(),
+          tiktokAdLibraryLink: (storeForm.tiktokAdLibraryLink || '').trim(),
+          comment: (storeForm.comment || '').trim(),
+          photo: storeForm.photo || ''
         };
-        updated = [newItem, ...seguimientoTiendas];
+        updated = [newItem, ...storeTrackingList];
         showToastMsg('Nueva tienda agregada al seguimiento');
       }
       
-      setSeguimientoTiendasList(updated);
-      await saveSeguimientoTiendas(updated);
+      setStoreTrackingList(updated);
+      await saveStoreTracking(updated);
       handleCancelStoreCheckEdit();
     } catch (err: any) {
-      showToastMsg('Error al guardar tienda: ' + err.message, 'error');
+      showToastMsg('Error al guardar store: ' + err.message, 'error');
     }
   };
 
-  const handleEditStoreCheck = (item: TiendaSeguimiento) => {
+  const handleEditStoreCheck = (item: StoreTrackingEntry) => {
     setEditingStoreCheckId(item.id);
-    setFormSeguimiento({
-      nombreProducto: item.nombreProducto,
-      nombreTienda: item.nombreTienda,
-      linkTienda: item.linkTienda || '',
+    setStoreForm({
+      productName: item.productName,
+      storeName: item.storeName,
+      storeLink: item.storeLink || '',
       fanPage: item.fanPage,
-      linkFanPage: item.linkFanPage,
-      linkAdLibraryFB: item.linkAdLibraryFB,
-      linkAdLibraryTikTok: item.linkAdLibraryTikTok,
-      comentario: item.comentario,
-      foto: item.foto || '',
-      fechaVisualizacion: item.fechaVisualizacion
+      fanPageLink: item.fanPageLink,
+      fbAdLibraryLink: item.fbAdLibraryLink,
+      tiktokAdLibraryLink: item.tiktokAdLibraryLink,
+      comment: item.comment,
+      photo: item.photo || '',
+      viewedAt: item.viewedAt
     });
     const element = document.getElementById('form-seguimiento-tiendas');
     if (element) {
@@ -1043,9 +1043,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
       title: 'Eliminar seguimiento',
       message: '¿Estás seguro de que deseas eliminar este registro de tienda?',
       action: async () => {
-        const updated = seguimientoTiendas.filter(item => item.id !== id);
-        setSeguimientoTiendasList(updated);
-        await saveSeguimientoTiendas(updated);
+        const updated = storeTrackingList.filter(item => item.id !== id);
+        setStoreTrackingList(updated);
+        await saveStoreTracking(updated);
         showToastMsg('Tienda eliminada del seguimiento');
         if (editingStoreCheckId === id) {
           handleCancelStoreCheckEdit();
@@ -1056,17 +1056,17 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
   const handleCancelStoreCheckEdit = () => {
     setEditingStoreCheckId(null);
-    setFormSeguimiento({
-      nombreProducto: '',
-      nombreTienda: '',
-      linkTienda: '',
+    setStoreForm({
+      productName: '',
+      storeName: '',
+      storeLink: '',
       fanPage: '',
-      linkFanPage: '',
-      linkAdLibraryFB: '',
-      linkAdLibraryTikTok: '',
-      comentario: '',
-      foto: '',
-      fechaVisualizacion: new Date().toISOString().split('T')[0]
+      fanPageLink: '',
+      fbAdLibraryLink: '',
+      tiktokAdLibraryLink: '',
+      comment: '',
+      photo: '',
+      viewedAt: new Date().toISOString().split('T')[0]
     });
   };
 
@@ -1081,7 +1081,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
     
     const reader = new FileReader();
     reader.onload = (event) => {
-      setFormSeguimiento(prev => ({ ...prev, foto: event.target?.result as string }));
+      setStoreForm(prev => ({ ...prev, photo: event.target?.result as string }));
     };
     reader.readAsDataURL(file);
   };
@@ -1136,9 +1136,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
           
           <div className="flex gap-5 text-[11px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
             <button
-              onClick={() => setActiveTab('analisis')}
+              onClick={() => setActiveTab('analysis')}
               className={`py-5 transition cursor-pointer relative ${
-                activeTab === 'analisis'
+                activeTab === 'analysis'
                   ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
                   : 'hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
@@ -1146,9 +1146,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
               Análisis
             </button>
             <button
-              onClick={() => setActiveTab('calculadora')}
+              onClick={() => setActiveTab('calculator')}
               className={`py-5 transition cursor-pointer relative ${
-                activeTab === 'calculadora'
+                activeTab === 'calculator'
                   ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
                   : 'hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
@@ -1156,9 +1156,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
               Calculadora
             </button>
             <button
-              onClick={() => setActiveTab('productos')}
+              onClick={() => setActiveTab('products')}
               className={`py-5 transition cursor-pointer relative ${
-                activeTab === 'productos'
+                activeTab === 'products'
                   ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
                   : 'hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
@@ -1166,9 +1166,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
               Historial
             </button>
             <button
-              onClick={() => setActiveTab('seguimiento')}
+              onClick={() => setActiveTab('tracking')}
               className={`py-5 transition cursor-pointer relative flex items-center gap-1.5 ${
-                activeTab === 'seguimiento'
+                activeTab === 'tracking'
                   ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
                   : 'hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
@@ -1228,7 +1228,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
       <main className="max-w-7xl mx-auto p-4 md:p-6 lg:p-8">
         
         {/* TAB 1: PRODUCT ANALYSIS */}
-        {activeTab === 'analisis' && (
+        {activeTab === 'analysis' && (
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
             
             {/* LEFT COLUMN: EDIT FORM (Span 3/5) */}
@@ -1250,8 +1250,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Fecha</label>
                         <input
                           type="date"
-                          value={formState.fecha || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, fecha: e.target.value }))}
+                          value={formState.date || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, date: e.target.value }))}
                           onClick={e => {
                             try {
                               (e.target as any).showPicker();
@@ -1267,8 +1267,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <input
                           type="text"
                           placeholder="p. ej. Humidificador Ultrasónico"
-                          value={formState.producto || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, producto: e.target.value }))}
+                          value={formState.productName || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, productName: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold"
                           required
                         />
@@ -1289,8 +1289,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           </button>
                         </div>
                         <CustomSelect
-                          value={formState.plataforma || ''}
-                          onChange={val => setFormState(prev => ({ ...prev, plataforma: val }))}
+                          value={formState.platform || ''}
+                          onChange={val => setFormState(prev => ({ ...prev, platform: val }))}
                           placeholder="Seleccionar..."
                           options={platforms.map(p => ({ value: p, label: p }))}
                           className="w-full"
@@ -1302,8 +1302,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <input
                           type="text"
                           placeholder="URL del catálogo o ID del proveedor"
-                          value={formState.enlaceProducto || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, enlaceProducto: e.target.value }))}
+                          value={formState.productLink || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, productLink: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
                         />
                       </div>
@@ -1314,8 +1314,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <input
                         type="text"
                         placeholder="separadas por coma (ej. hogar, humidificador, bienestar)"
-                        value={formState.palabrasClave || ''}
-                        onChange={e => setFormState(prev => ({ ...prev, palabrasClave: e.target.value }))}
+                        value={formState.keywords || ''}
+                        onChange={e => setFormState(prev => ({ ...prev, keywords: e.target.value }))}
                         className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
                       />
                     </div>
@@ -1333,15 +1333,15 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             </span>
                           </div>
                         </label>
-                        {sanitizeImageUrl(formState.foto) && (
+                        {sanitizeImageUrl(formState.photo) && (
                           <div className="relative group shrink-0">
                             {/* PREVIEW CONTAINER WITHOUT ANY HARSH GRAY BACKGROUND COLOR */}
                             <div className="w-16 h-16 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden flex items-center justify-center p-0.5">
-                              <img src={sanitizeImageUrl(formState.foto)} alt="preview" className="w-full h-full object-cover rounded-lg" />
+                              <img src={sanitizeImageUrl(formState.photo)} alt="preview" className="w-full h-full object-cover rounded-lg" />
                             </div>
                             <button
                               type="button"
-                              onClick={() => setFormState(prev => ({ ...prev, foto: '' }))}
+                              onClick={() => setFormState(prev => ({ ...prev, photo: '' }))}
                               className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full text-xs flex items-center justify-center shadow-md hover:bg-rose-600 transition"
                             >
                               <X className="w-3.5 h-3.5" />
@@ -1366,8 +1366,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Precio Proveedor ($)</label>
                         <input
                           type="number"
-                          value={formState.precioProveedor || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, precioProveedor: Number(e.target.value) }))}
+                          value={formState.supplierPrice || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, supplierPrice: Number(e.target.value) }))}
                           placeholder="Precio unitario de compra / coste inicial"
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold text-rose-600 dark:text-rose-400"
                         />
@@ -1375,13 +1375,13 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
-                          Lista de Tiendas Proveedoras ({getProveedoresCount(proveedoresInputStr)})
+                          Lista de Tiendas Proveedoras ({getSuppliersCount(suppliersInputStr)})
                         </label>
                         <input
                           type="text"
                           placeholder="tiendaA, tiendaB, Aliexpress, etc."
-                          value={proveedoresInputStr}
-                          onChange={e => setProveedoresInputStr(e.target.value)}
+                          value={suppliersInputStr}
+                          onChange={e => setSuppliersInputStr(e.target.value)}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
                         />
                       </div>
@@ -1391,8 +1391,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Cantidad Competidores</label>
                         <CustomSelect
-                          value={formState.cantidadCompetidores || 'Menos de 2'}
-                          onChange={val => setFormState(prev => ({ ...prev, cantidadCompetidores: val }))}
+                          value={formState.competitorCount || 'Menos de 2'}
+                          onChange={val => setFormState(prev => ({ ...prev, competitorCount: val }))}
                           options={[
                             { value: 'Menos de 2', label: 'Menos de 2' },
                             { value: 'Entre 2 y 3', label: 'Entre 2 y 3' },
@@ -1406,8 +1406,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Precio Competencia ($)</label>
                         <input
                           type="number"
-                          value={formState.precioCompetencia || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, precioCompetencia: Number(e.target.value) }))}
+                          value={formState.competitorPrice || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, competitorPrice: Number(e.target.value) }))}
                           placeholder="Precio venta promedio mercado"
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
                         />
@@ -1419,7 +1419,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Precio de Venta Sugerido ($)</label>
                         <input
                           type="number"
-                          value={formState.precioVentaSugerido || ''}
+                          value={formState.suggestedPrice || ''}
                           readOnly
                           placeholder="Calculado automáticamente"
                           className="w-full px-3.5 py-2 border border-zinc-200/50 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950/50 text-sm rounded-xl font-bold text-indigo-600 dark:text-indigo-400 cursor-not-allowed outline-none"
@@ -1430,11 +1430,11 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Precio de Venta Real ($)</label>
                         <input
                           type="number"
-                          value={formState.precioVentaReal || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, precioVentaReal: Number(e.target.value) }))}
+                          value={formState.sellPrice || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, sellPrice: Number(e.target.value) }))}
                           placeholder="Establece tu precio real definitivo"
                           className={`w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold ${
-                            formState.precioCompetencia > 0 && formState.precioVentaReal > formState.precioCompetencia
+                            formState.competitorPrice > 0 && formState.sellPrice > formState.competitorPrice
                               ? 'text-rose-600 dark:text-rose-400'
                               : 'text-emerald-600 dark:text-emerald-400'
                           }`}
@@ -1456,8 +1456,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Ticket</label>
                         <CustomSelect
-                          value={formState.ticket || 'Bajo'}
-                          onChange={val => setFormState(prev => ({ ...prev, ticket: val }))}
+                          value={formState.aov || 'Bajo'}
+                          onChange={val => setFormState(prev => ({ ...prev, aov: val }))}
                           options={[
                             { value: 'Bajo', label: 'Bajo (Fácil conversión)' },
                             { value: 'Medio', label: 'Medio (Sugerido)' },
@@ -1470,8 +1470,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿En catálogo público?</label>
                         <CustomSelect
-                          value={formState.disponibleCatalogo || 'No'}
-                          onChange={val => setFormState(prev => ({ ...prev, disponibleCatalogo: val as 'Si' | 'No' }))}
+                          value={formState.catalogAvailable || 'No'}
+                          onChange={val => setFormState(prev => ({ ...prev, catalogAvailable: val as 'Si' | 'No' }))}
                           options={[
                             { value: 'Si', label: 'Sí, disponible' },
                             { value: 'No', label: 'No, exclusivo / nuevo' },
@@ -1483,8 +1483,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Permite importación?</label>
                         <CustomSelect
-                          value={formState.puedeImportar || 'Si'}
-                          onChange={val => setFormState(prev => ({ ...prev, puedeImportar: val as 'Si' | 'No' }))}
+                          value={formState.canImport || 'Si'}
+                          onChange={val => setFormState(prev => ({ ...prev, canImport: val as 'Si' | 'No' }))}
                           options={[
                             { value: 'Si', label: 'Sí, factible' },
                             { value: 'No', label: 'No, restricciones' },
@@ -1498,8 +1498,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Satisface necesidad?</label>
                         <CustomSelect
-                          value={formState.supleNecesidad || 'Si'}
-                          onChange={val => setFormState(prev => ({ ...prev, supleNecesidad: val as 'Si' | 'No' }))}
+                          value={formState.satisfiesNeed || 'Si'}
+                          onChange={val => setFormState(prev => ({ ...prev, satisfiesNeed: val as 'Si' | 'No' }))}
                           options={[
                             { value: 'Si', label: 'Sí' },
                             { value: 'No', label: 'No' },
@@ -1511,8 +1511,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Efecto WOW?</label>
                         <CustomSelect
-                          value={formState.efectoWOW || 'Si'}
-                          onChange={val => setFormState(prev => ({ ...prev, efectoWOW: val as 'Si' | 'No' }))}
+                          value={formState.wowEffect || 'Si'}
+                          onChange={val => setFormState(prev => ({ ...prev, wowEffect: val as 'Si' | 'No' }))}
                           options={[
                             { value: 'Si', label: 'Sí' },
                             { value: 'No', label: 'No' },
@@ -1524,8 +1524,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Anuncio cautivador?</label>
                         <CustomSelect
-                          value={formState.anuncioCautivador || 'No'}
-                          onChange={val => setFormState(prev => ({ ...prev, anuncioCautivador: val as 'Si' | 'No' }))}
+                          value={formState.captivatingAd || 'No'}
+                          onChange={val => setFormState(prev => ({ ...prev, captivatingAd: val as 'Si' | 'No' }))}
                           options={[
                             { value: 'Si', label: 'Sí' },
                             { value: 'No', label: 'No' },
@@ -1539,8 +1539,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Alta percepción de valor?</label>
                         <CustomSelect
-                          value={formState.altaPercepcionValor || 'Si'}
-                          onChange={val => setFormState(prev => ({ ...prev, altaPercepcionValor: val as 'Si' | 'No' }))}
+                          value={formState.highValuePerception || 'Si'}
+                          onChange={val => setFormState(prev => ({ ...prev, highValuePerception: val as 'Si' | 'No' }))}
                           options={[
                             { value: 'Si', label: 'Sí' },
                             { value: 'No', label: 'No' },
@@ -1552,8 +1552,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Es nicho Black?</label>
                         <CustomSelect
-                          value={formState.esBlack || 'No'}
-                          onChange={val => setFormState(prev => ({ ...prev, esBlack: val as 'Si' | 'No' }))}
+                          value={formState.isBlackProduct || 'No'}
+                          onChange={val => setFormState(prev => ({ ...prev, isBlackProduct: val as 'Si' | 'No' }))}
                           options={[
                             { value: 'Si', label: 'Sí (Mayor censura / riesgo)' },
                             { value: 'No', label: 'No (White legal seguro)' },
@@ -1568,8 +1568,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <textarea
                         rows={2}
                         placeholder="Define el problema real continuo que soluciona de forma directa..."
-                        value={formState.necesidadSuple || ''}
-                        onChange={e => setFormState(prev => ({ ...prev, necesidadSuple: e.target.value }))}
+                        value={formState.needFulfilled || ''}
+                        onChange={e => setFormState(prev => ({ ...prev, needFulfilled: e.target.value }))}
                         className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none"
                       />
                     </div>
@@ -1624,8 +1624,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <input
                           type="text"
                           placeholder="Ej: Organizador de cocina de acero inoxidable recubierto - Amazon"
-                          value={formState.devNombreReferencia || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, devNombreReferencia: e.target.value }))}
+                          value={formState.devReferenceName || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, devReferenceName: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold"
                         />
                       </div>
@@ -1635,8 +1635,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <textarea
                           rows={3}
                           placeholder="Pega las especificaciones técnicas, características más vendidas o descripciones que encuentres en otras tiendas..."
-                          value={formState.devDescripcionInput || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, devDescripcionInput: e.target.value }))}
+                          value={formState.devDescription || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, devDescription: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none text-zinc-800 dark:text-zinc-200"
                         />
                       </div>
@@ -1646,8 +1646,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <textarea
                           rows={3}
                           placeholder="Pega las opiniones más comunes de compradores, dolores críticos del cliente, o malas experiencias que sirvan para tus ángulos..."
-                          value={formState.devReviewsInput || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, devReviewsInput: e.target.value }))}
+                          value={formState.devReviews || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, devReviews: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none text-zinc-800 dark:text-zinc-200"
                         />
                       </div>
@@ -1658,8 +1658,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           <textarea
                             rows={3}
                             placeholder="Ej: https://canva.com/...&#10;https://drive.google.com/..."
-                            value={formState.devRecursosGraficos || ''}
-                            onChange={e => setFormState(prev => ({ ...prev, devRecursosGraficos: e.target.value }))}
+                            value={formState.devGraphicResources || ''}
+                            onChange={e => setFormState(prev => ({ ...prev, devGraphicResources: e.target.value }))}
                             className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-zinc-800 dark:text-zinc-200 font-mono text-xs"
                           />
                         </div>
@@ -1669,8 +1669,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           <textarea
                             rows={3}
                             placeholder="Ej: https://tiktok.com/...&#10;https://youtube.com/..."
-                            value={formState.devRecursosVideo || ''}
-                            onChange={e => setFormState(prev => ({ ...prev, devRecursosVideo: e.target.value }))}
+                            value={formState.devVideoResources || ''}
+                            onChange={e => setFormState(prev => ({ ...prev, devVideoResources: e.target.value }))}
                             className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-zinc-800 dark:text-zinc-200 font-mono text-xs"
                           />
                         </div>
@@ -1701,8 +1701,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           </button>
                         </div>
                         <CustomSelect
-                          value={formState.tienda || ''}
-                          onChange={val => setFormState(prev => ({ ...prev, tienda: val }))}
+                          value={formState.store || ''}
+                          onChange={val => setFormState(prev => ({ ...prev, store: val }))}
                           placeholder="Seleccionar..."
                           options={stores.map(s => ({ value: s, label: s }))}
                           className="w-full"
@@ -1722,8 +1722,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           </button>
                         </div>
                         <CustomSelect
-                          value={formState.coleccion || ''}
-                          onChange={val => setFormState(prev => ({ ...prev, coleccion: val }))}
+                          value={formState.collection || ''}
+                          onChange={val => setFormState(prev => ({ ...prev, collection: val }))}
                           placeholder="Seleccionar..."
                           options={collections.map(c => ({ value: c, label: c }))}
                           className="w-full"
@@ -1735,8 +1735,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Estado de Campaña</label>
                         <CustomSelect
-                          value={formState.estadoCampana || 'APAGADO'}
-                          onChange={val => setFormState(prev => ({ ...prev, estadoCampana: val }))}
+                          value={formState.campaignStatus || 'APAGADO'}
+                          onChange={val => setFormState(prev => ({ ...prev, campaignStatus: val }))}
                           options={[
                             { value: 'APAGADO', label: '🔴 APAGADO' },
                             { value: 'ENCENDIDO', label: '🟢 ENCENDIDO' },
@@ -1758,8 +1758,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           </button>
                         </div>
                         <CustomSelect
-                          value={formState.accionPT || ''}
-                          onChange={val => setFormState(prev => ({ ...prev, accionPT: val }))}
+                          value={formState.testAction || ''}
+                          onChange={val => setFormState(prev => ({ ...prev, testAction: val }))}
                           placeholder="Seleccionar..."
                           options={actions.map(a => ({ value: a, label: a }))}
                           className="w-full"
@@ -1774,8 +1774,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           <input
                             type="url"
                             placeholder="p. ej. https://tiktok.com/..."
-                            value={formState.linkVideo || ''}
-                            onChange={e => setFormState(prev => ({ ...prev, linkVideo: e.target.value }))}
+                            value={formState.videoLink || ''}
+                            onChange={e => setFormState(prev => ({ ...prev, videoLink: e.target.value }))}
                             className="w-full pl-9 pr-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
                           />
                           <LinkIcon className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
@@ -1795,8 +1795,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           </button>
                         </div>
                         <CustomSelect
-                          value={formState.quienDesarrolla || ''}
-                          onChange={val => setFormState(prev => ({ ...prev, quienDesarrolla: val }))}
+                          value={formState.developer || ''}
+                          onChange={val => setFormState(prev => ({ ...prev, developer: val }))}
                           placeholder="Seleccionar..."
                           options={developers.map(d => ({ value: d, label: d }))}
                           className="w-full"
@@ -1809,8 +1809,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <input
                         type="text"
                         placeholder="ej. Olvídate de dolores de espaldas permanentes"
-                        value={formState.anguloVenta || ''}
-                        onChange={e => setFormState(prev => ({ ...prev, anguloVenta: e.target.value }))}
+                        value={formState.sellingAngle || ''}
+                        onChange={e => setFormState(prev => ({ ...prev, sellingAngle: e.target.value }))}
                         className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
                       />
                     </div>
@@ -1820,8 +1820,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <input
                         type="text"
                         placeholder="ej. BER_HUMIDIFICADOR_T1"
-                        value={formState.campanasCP || ''}
-                        onChange={e => setFormState(prev => ({ ...prev, campanasCP: e.target.value }))}
+                        value={formState.campaignName || ''}
+                        onChange={e => setFormState(prev => ({ ...prev, campaignName: e.target.value }))}
                         className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
                       />
                     </div>
@@ -1831,8 +1831,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <textarea
                         rows={2}
                         placeholder="Apuntes, detalles del proveedor o logística..."
-                        value={formState.notas || ''}
-                        onChange={e => setFormState(prev => ({ ...prev, notas: e.target.value }))}
+                        value={formState.notes || ''}
+                        onChange={e => setFormState(prev => ({ ...prev, notes: e.target.value }))}
                         className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none"
                       />
                     </div>
@@ -1912,9 +1912,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                   
                   {/* CENTRAL CONTAINER WITH ZERO BACKGROUND FILL PATTERNS ON ACTIVE PHOTO */}
                   <div className="absolute inset-0 flex items-center justify-center p-2 rounded-full overflow-hidden bg-transparent">
-                    {sanitizeImageUrl(formState.foto) ? (
+                    {sanitizeImageUrl(formState.photo) ? (
                       <div className="w-[104px] h-[104px] rounded-full overflow-hidden border border-zinc-200 dark:border-zinc-850 bg-transparent">
-                        <img src={sanitizeImageUrl(formState.foto)} alt="Target" className="w-full h-full object-cover rounded-full" />
+                        <img src={sanitizeImageUrl(formState.photo)} alt="Target" className="w-full h-full object-cover rounded-full" />
                       </div>
                     ) : (
                       <div className="flex flex-col items-center text-zinc-400 dark:text-zinc-500 bg-transparent">
@@ -1930,7 +1930,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     {scoreResult.category}
                   </div>
                   <h4 className="text-sm font-bold mt-2">
-                    {formState.producto || <span className="text-zinc-400/80 italic font-normal">Sin nombre de producto</span>}
+                    {formState.productName || <span className="text-zinc-400/80 italic font-normal">Sin nombre de producto</span>}
                   </h4>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     Criterio Base: {scoreResult.scoreBase} pts | Penalización Competencia: {scoreResult.pricePenalty}
@@ -2039,40 +2039,40 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                   <div className="flex justify-between py-1 px-1 border-b border-zinc-100/30 dark:border-zinc-800 last:border-0">
                     <span>Precio Costo Proveedor</span>
                     <span className="font-extrabold text-rose-500 dark:text-rose-400 text-sm">
-                      {formState.precioProveedor ? formatCurrency(formState.precioProveedor, 'Colombia') : '—'}
+                      {formState.supplierPrice ? formatCurrency(formState.supplierPrice, 'Colombia') : '—'}
                     </span>
                   </div>
 
                   <div className="flex justify-between py-1 bg-indigo-50/20 dark:bg-indigo-950/10 px-2 rounded-lg border border-indigo-100/30 dark:border-indigo-900/30 font-semibold text-indigo-700 dark:text-indigo-400">
                     <span>Precio Venta Sugerido (15% UT)</span>
                     <span className="font-black text-sm">
-                      {currentCalcResult.precioSugerido ? formatCurrency(currentCalcResult.precioSugerido, 'Colombia') : '—'}
+                      {currentCalcResult.suggestedPrice ? formatCurrency(currentCalcResult.suggestedPrice, 'Colombia') : '—'}
                     </span>
                   </div>
 
                   <div className="flex justify-between py-1 px-1 border-b border-zinc-100/30 dark:border-zinc-800 last:border-0">
                     <span>Precio de Venta Real fijado</span>
                     <span className={`font-extrabold text-sm ${
-                      formState.precioCompetencia > 0 && formState.precioVentaReal > formState.precioCompetencia
+                      formState.competitorPrice > 0 && formState.sellPrice > formState.competitorPrice
                         ? 'text-rose-500 dark:text-rose-400'
                         : 'text-emerald-500 dark:text-emerald-400'
                     }`}>
-                      {formState.precioVentaReal ? formatCurrency(formState.precioVentaReal, 'Colombia') : '—'}
+                      {formState.sellPrice ? formatCurrency(formState.sellPrice, 'Colombia') : '—'}
                     </span>
                   </div>
 
                   <div className="flex justify-between py-1 px-1 border-b border-zinc-100/30 dark:border-zinc-800 last:border-0">
                     <span>Precio Competencia mercado</span>
                     <span className="font-bold text-zinc-800 dark:text-zinc-200">
-                      {formState.precioCompetencia ? formatCurrency(formState.precioCompetencia, 'Colombia') : '—'}
+                      {formState.competitorPrice ? formatCurrency(formState.competitorPrice, 'Colombia') : '—'}
                     </span>
                   </div>
 
-                  {formState.precioVentaReal && formState.precioProveedor ? (
+                  {formState.sellPrice && formState.supplierPrice ? (
                     <div className="flex justify-between pt-2 border-t border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 font-bold px-1">
                       <span>Utilidad Estimada</span>
                       <span className="font-extrabold text-sm text-emerald-600 dark:text-emerald-400">
-                        {formatCurrency(formState.precioVentaReal - formState.precioProveedor, 'Colombia')} ({((formState.precioVentaReal - formState.precioProveedor) / formState.precioVentaReal * 100).toFixed(1)}%)
+                        {formatCurrency(formState.sellPrice - formState.supplierPrice, 'Colombia')} ({((formState.sellPrice - formState.supplierPrice) / formState.sellPrice * 100).toFixed(1)}%)
                       </span>
                     </div>
                   ) : null}
@@ -2085,7 +2085,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
         )}
 
         {/* TAB 2: PRICE CALCULATOR ENGINE */}
-        {activeTab === 'calculadora' && (
+        {activeTab === 'calculator' && (
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
             
             {/* CALCULATOR PARAMS (2/5 Span) */}
@@ -2115,7 +2115,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     value={calcParams.country}
                     onChange={handleCountryChange}
                     placeholder="Seleccionar país..."
-                    options={paises.map(p => ({ value: p, label: p }))}
+                    options={countries.map(p => ({ value: p, label: p }))}
                     className="w-full"
                   />
                 </div>
@@ -2125,8 +2125,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <label className="block font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Precio Proveedor ($)</label>
                     <input
                       type="number"
-                      value={calcParams.precioProveedor || ''}
-                      onChange={e => setCalcParams(p => ({ ...p, precioProveedor: Number(e.target.value) }))}
+                      value={calcParams.supplierPrice || ''}
+                      onChange={e => setCalcParams(p => ({ ...p, supplierPrice: Number(e.target.value) }))}
                       className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950 text-sm rounded-xl focus:outline-none focus:ring-2"
                     />
                   </div>
@@ -2144,7 +2144,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       </button>
                     </div>
                     <CustomSelect
-                      value={fletes.find(f => Number(f.split(' - ')[1]) === calcParams.fleteBase) || ''}
+                      value={fletes.find(f => Number(f.split(' - ')[1]) === calcParams.baseFreight) || ''}
                       onChange={val => {
                         if (val) {
                           const num = Number(val.split(' - ')[1]);
@@ -2176,7 +2176,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       </button>
                     </div>
                     <CustomSelect
-                      value={costosAdm.find(c => Number(c.split(' - ')[1]) === calcParams.costAdm) || ''}
+                      value={adminCosts.find(c => Number(c.split(' - ')[1]) === calcParams.costAdm) || ''}
                       onChange={val => {
                         if (val) {
                           const num = Number(val.split(' - ')[1]);
@@ -2187,7 +2187,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       }}
                       placeholder="Seleccionar costo adm..."
                       options={[
-                        ...costosAdm.map(c => ({ value: c, label: c }))
+                        ...adminCosts.map(c => ({ value: c, label: c }))
                       ]}
                       className="w-full"
                     />
@@ -2206,7 +2206,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       </button>
                     </div>
                     <CustomSelect
-                      value={fulfillments.find(f => Number(f.split(' - ')[1]) === calcParams.fullfilment) || ''}
+                      value={fulfillments.find(f => Number(f.split(' - ')[1]) === calcParams.fulfillmentCost) || ''}
                       onChange={val => {
                         if (val) {
                           const num = Number(val.split(' - ')[1]);
@@ -2229,7 +2229,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <label className="block font-semibold text-zinc-400 mb-1">% Utilidad</label>
                     <input
                       type="number"
-                      value={calcParams.pctUtilidad}
+                      value={calcParams.profitPct}
                       onChange={e => setCalcParams(p => ({ ...p, pctUtilidad: Number(e.target.value) }))}
                       className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
                     />
@@ -2238,7 +2238,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <label className="block font-semibold text-zinc-400 mb-1">% Efectivid.</label>
                     <input
                       type="number"
-                      value={calcParams.pctEfectividad}
+                      value={calcParams.effectivenessPct}
                       onChange={e => setCalcParams(p => ({ ...p, pctEfectividad: Number(e.target.value) }))}
                       className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
                     />
@@ -2259,7 +2259,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <label className="block font-semibold text-zinc-400 mb-1">% Cancel.</label>
                     <input
                       type="number"
-                      value={calcParams.pctCancelados}
+                      value={calcParams.cancellationPct}
                       onChange={e => setCalcParams(p => ({ ...p, pctCancelados: Number(e.target.value) }))}
                       className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
                     />
@@ -2268,7 +2268,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <label className="block font-semibold text-zinc-400 mb-1">% Impuest.</label>
                     <input
                       type="number"
-                      value={calcParams.pctImpuestos}
+                      value={calcParams.taxPct}
                       onChange={e => setCalcParams(p => ({ ...p, pctImpuestos: Number(e.target.value) }))}
                       className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
                     />
@@ -2293,7 +2293,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                 <span className="text-xs text-indigo-500 font-bold">{calcParams.country}</span>
               </div>
 
-              {!calcParams.precioProveedor ? (
+              {!calcParams.supplierPrice ? (
                 <div className="p-12 text-center text-zinc-400 font-medium">
                   Establece un precio de proveedor para iniciar la corrida financiera interactiva.
                 </div>
@@ -2305,7 +2305,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <div>
                       <span className="text-xs uppercase font-extrabold tracking-widest opacity-80 block">PRECIO VENTA RECOMENDADO</span>
                       <h4 className="text-3xl font-black mt-1">
-                        {formatCurrency(currentCalcResult.precioSugerido, calcParams.country)}
+                        {formatCurrency(currentCalcResult.suggestedPrice, calcParams.country)}
                       </h4>
                       <p className="text-[10px] sm:text-xs opacity-75 mt-0.5 font-medium">
                         Cubre costos de adquisición, CPA, cancelaciones, comisiones e impuestos con 15% de utilidad libre.
@@ -2317,12 +2317,12 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       onClick={() => {
                         setFormState(prev => ({
                           ...prev,
-                          precioProveedor: calcParams.precioProveedor,
-                          precioVentaSugerido: currentCalcResult.precioSugerido,
-                          precioVentaReal: currentCalcResult.precioSugerido,
+                          supplierPrice: calcParams.supplierPrice,
+                          suggestedPrice: currentCalcResult.suggestedPrice,
+                          sellPrice: currentCalcResult.suggestedPrice,
                           country: calcParams.country
                         }));
-                        setActiveTab('analisis');
+                        setActiveTab('analysis');
                         showToastMsg('Valores sugeridos aplicados al Análisis');
                       }}
                       className="px-4 py-2 bg-white text-indigo-600 hover:bg-zinc-100 rounded-xl text-xs font-black shrink-0 transition shadow-md"
@@ -2334,18 +2334,18 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                   {/* FINANCIAL TABLE ROWS */}
                   <div className="space-y-1.5 text-xs">
                     {[
-                      { l: 'Flete Envío Base', v: currentCalcResult.fleteBase },
-                      { l: 'Flete con Devoluciones prorrateado', v: currentCalcResult.fleteDev },
+                      { l: 'Flete Envío Base', v: currentCalcResult.baseFreight },
+                      { l: 'Flete con Devoluciones prorrateado', v: currentCalcResult.returnFreight },
                       { l: 'CPA Comercial Parametrizado', v: currentCalcResult.cpaParam },
                       { l: 'CPA 2 (Mínimo de soporte)', v: currentCalcResult.cpa2 },
-                      { l: 'CPA Costeado Neto de Cancelación', v: currentCalcResult.cpaCosteado },
-                      { l: 'Costo Proveedor de Compra', v: calcParams.precioProveedor },
+                      { l: 'CPA Costeado Neto de Cancelación', v: currentCalcResult.cpaCosted },
+                      { l: 'Costo Proveedor de Compra', v: calcParams.supplierPrice },
                       { l: 'Costes Administrativos fijos', v: calcParams.costAdm },
-                      { l: 'Costo Fullfilment logístico', v: calcParams.fullfilment },
-                      { l: 'Provisiones e Impuestos', v: currentCalcResult.impuestos },
-                      { l: 'TOTAL COSTOS GESTIONADOS', v: currentCalcResult.costosTotales, isTotal: true },
-                      { l: 'Utilidad Neta Esperada', v: currentCalcResult.utilidad, isUt: true },
-                      { l: 'CPA Breakeven (Límite de campaña)', v: currentCalcResult.cpaBreakeven, isBreak: true },
+                      { l: 'Costo Fullfilment logístico', v: calcParams.fulfillmentCost },
+                      { l: 'Provisiones e Impuestos', v: currentCalcResult.taxes },
+                      { l: 'TOTAL COSTOS GESTIONADOS', v: currentCalcResult.totalCosts, isTotal: true },
+                      { l: 'Utilidad Neta Esperada', v: currentCalcResult.profit, isUt: true },
+                      { l: 'CPA Breakeven (Límite de campaña)', v: currentCalcResult.breakEvenCpa, isBreak: true },
                     ].map((row, idx) => (
                       <div key={idx} className={`flex justify-between items-center py-2 px-3 rounded-xl border transition-colors ${
                         row.isTotal ? 'bg-zinc-50 dark:bg-zinc-800 font-extrabold border-zinc-200 dark:border-zinc-750 text-base py-3' :
@@ -2371,12 +2371,12 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <div className="flex justify-between items-end">
                           <div>
                             <span className="text-xs text-zinc-400 block">Venta Combo (-20%)</span>
-                            <span className="text-lg font-black">{formatCurrency(currentCalcResult.oferta2U.valorVenta, calcParams.country)}</span>
+                            <span className="text-lg font-black">{formatCurrency(currentCalcResult.twoUnitOffer.sellingPrice, calcParams.country)}</span>
                           </div>
                           <div className="text-right">
                             <span className="text-xs text-zinc-400 block">Ganancia Combo</span>
-                            <span className={`text-md font-extrabold ${currentCalcResult.oferta2U.utilidad >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                              {formatCurrency(currentCalcResult.oferta2U.utilidad, calcParams.country)}
+                            <span className={`text-md font-extrabold ${currentCalcResult.twoUnitOffer.profit >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                              {formatCurrency(currentCalcResult.twoUnitOffer.profit, calcParams.country)}
                             </span>
                           </div>
                         </div>
@@ -2387,12 +2387,12 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <div className="flex justify-between items-end">
                           <div>
                             <span className="text-xs text-zinc-400 block">Venta Combo (-30%)</span>
-                            <span className="text-lg font-black">{formatCurrency(currentCalcResult.oferta3U.valorVenta, calcParams.country)}</span>
+                            <span className="text-lg font-black">{formatCurrency(currentCalcResult.threeUnitOffer.sellingPrice, calcParams.country)}</span>
                           </div>
                           <div className="text-right">
                             <span className="text-xs text-zinc-400 block">Ganancia Combo</span>
-                            <span className={`text-md font-extrabold ${currentCalcResult.oferta3U.utilidad >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                              {formatCurrency(currentCalcResult.oferta3U.utilidad, calcParams.country)}
+                            <span className={`text-md font-extrabold ${currentCalcResult.threeUnitOffer.profit >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                              {formatCurrency(currentCalcResult.threeUnitOffer.profit, calcParams.country)}
                             </span>
                           </div>
                         </div>
@@ -2408,7 +2408,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
         )}
 
         {/* TAB 3: SAVED HISTORY TABLES */}
-        {activeTab === 'productos' && (
+        {activeTab === 'products' && (
           <div className="space-y-6">
             
             {/* SEARCHING AND OPERATIONS CONTROL BAR */}
@@ -2427,8 +2427,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
               <div className="flex flex-wrap gap-2 w-full md:w-auto">
                 <CustomSelect
-                  value={filterColeccion}
-                  onChange={setFilterColeccion}
+                  value={filterCollection}
+                  onChange={setFilterCollection}
                   placeholder="Todas las colecciones"
                   options={[
                     { value: '', label: 'Todas las colecciones' },
@@ -2438,8 +2438,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                 />
 
                 <CustomSelect
-                  value={filterVeredicto}
-                  onChange={setFilterVeredicto}
+                  value={filterVerdict}
+                  onChange={setFilterVerdict}
                   placeholder="Todos los veredictos"
                   options={[
                     { value: '', label: 'Todos los veredictos' },
@@ -2497,20 +2497,20 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                   <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 text-xs font-medium">
                     {productList
                       .filter(p => {
-                        const matchSearch = p.producto.toLowerCase().includes(searchTerm.toLowerCase());
-                        const matchCol = filterColeccion ? p.coleccion === filterColeccion : true;
-                        const matchVer = filterVeredicto ? p.categoria === filterVeredicto : true;
+                        const matchSearch = p.productName.toLowerCase().includes(searchTerm.toLowerCase());
+                        const matchCol = filterCollection ? p.collection === filterCollection : true;
+                        const matchVer = filterVerdict ? p.category === filterVerdict : true;
                         return matchSearch && matchCol && matchVer;
                       })
                       .map((product) => {
-                        const cardTheme = getCategoryTheme(product.categoria);
+                        const cardTheme = getCategoryTheme(product.category);
                         return (
                           <tr key={product.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/40 transition-colors">
                             <td className="py-3 px-4">
                               {/* NO HARSH UNDERLYING COLORS OR PADDING ARTIFACTS ON HOVER PREVIEWS */}
                               <div className="w-10 h-10 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden flex items-center justify-center">
-                                {sanitizeImageUrl(product.foto) ? (
-                                  <img src={sanitizeImageUrl(product.foto)} className="w-full h-full object-cover" alt="minipreview" />
+                                {sanitizeImageUrl(product.photo) ? (
+                                  <img src={sanitizeImageUrl(product.photo)} className="w-full h-full object-cover" alt="minipreview" />
                                 ) : (
                                   <span className="text-zinc-300 dark:text-zinc-650 font-semibold">📷</span>
                                 )}
@@ -2519,7 +2519,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             
                             <td className="py-3 px-4">
                               <span className="font-bold text-zinc-800 dark:text-zinc-200 block text-sm">
-                                {product.producto}
+                                {product.productName}
                               </span>
                               <span className="text-zinc-400 font-medium text-[10px]">
                                 Creado {new Date(product.fechaCreacion || '').toLocaleDateString('es-ES')}
@@ -2537,16 +2537,16 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
                             <td className="py-3 px-4">
                               <span className={`inline-block px-2 py-0.5 rounded-full font-bold text-[8px] uppercase tracking-wider whitespace-nowrap ${cardTheme.badge}`}>
-                                {product.categoria}
+                                {product.category}
                               </span>
                             </td>
 
                             <td className="py-3 px-4 text-zinc-500 font-bold">
-                              {product.coleccion || '—'}
+                              {product.collection || '—'}
                             </td>
 
                             <td className="py-3 px-4 text-right font-black text-indigo-600 dark:text-indigo-400">
-                              {product.precioVentaReal ? formatCurrency(product.precioVentaReal, 'Colombia') : '—'}
+                              {product.sellPrice ? formatCurrency(product.sellPrice, 'Colombia') : '—'}
                             </td>
 
                             <td className="py-3 px-4">
@@ -2600,7 +2600,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
         )}
 
         {/* TAB 4: SEGUIMIENTO DE TIENDAS */}
-        {activeTab === 'seguimiento' && (
+        {activeTab === 'tracking' && (
           <div className="space-y-6">
             
             {/* 2-COLUMN GRID FOR INPUTS AND KEYWORDS */}
@@ -2616,7 +2616,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         Keywords del Día
                       </h3>
                     </div>
-                    {seguimientoKeywords.length > 0 && (
+                    {keywordTrackingList.length > 0 && (
                       <button
                         onClick={handleResetKeywordsToday}
                         className="text-[10px] uppercase font-extrabold text-zinc-500 hover:text-indigo-650 dark:hover:text-indigo-400 border border-zinc-200 dark:border-zinc-805 px-2.5 py-1 rounded-lg transition-all cursor-pointer"
@@ -2651,7 +2651,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
                   {/* KEYWORDS LIST */}
                   <div className="space-y-1.5 max-h-72 overflow-y-auto scrollbar-thin pr-1 bg-transparent">
-                    {seguimientoKeywords.map(kw => (
+                    {keywordTrackingList.map(kw => (
                       <div
                         key={kw.id}
                         className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
@@ -2687,7 +2687,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       </div>
                     ))}
 
-                    {seguimientoKeywords.length === 0 && (
+                    {keywordTrackingList.length === 0 && (
                       <div className="py-8 text-center text-zinc-400 text-xs font-semibold uppercase tracking-wider border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl bg-transparent">
                         Sin palabras clave registradas
                       </div>
@@ -2718,8 +2718,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <input
                           type="text"
                           placeholder="p. ej. Cepillo Alisador de Cabello"
-                          value={formSeguimiento.nombreProducto || ''}
-                          onChange={e => setFormSeguimiento(prev => ({ ...prev, nombreProducto: e.target.value }))}
+                          value={storeForm.productName || ''}
+                          onChange={e => setStoreForm(prev => ({ ...prev, productName: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold text-zinc-800 dark:text-zinc-100"
                         />
                       </div>
@@ -2728,8 +2728,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <input
                           type="text"
                           placeholder="p. ej. Bellahair Store"
-                          value={formSeguimiento.nombreTienda || ''}
-                          onChange={e => setFormSeguimiento(prev => ({ ...prev, nombreTienda: e.target.value }))}
+                          value={storeForm.storeName || ''}
+                          onChange={e => setStoreForm(prev => ({ ...prev, storeName: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold text-zinc-800 dark:text-zinc-100"
                         />
                       </div>
@@ -2738,8 +2738,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <input
                           type="url"
                           placeholder="https://bellahairstore.com"
-                          value={formSeguimiento.linkTienda || ''}
-                          onChange={e => setFormSeguimiento(prev => ({ ...prev, linkTienda: e.target.value }))}
+                          value={storeForm.storeLink || ''}
+                          onChange={e => setStoreForm(prev => ({ ...prev, storeLink: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold text-zinc-800 dark:text-zinc-100 text-xs"
                         />
                       </div>
@@ -2747,8 +2747,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Fecha de Avistamiento</label>
                         <input
                           type="date"
-                          value={formSeguimiento.fechaVisualizacion || ''}
-                          onChange={e => setFormSeguimiento(prev => ({ ...prev, fechaVisualizacion: e.target.value }))}
+                          value={storeForm.viewedAt || ''}
+                          onChange={e => setStoreForm(prev => ({ ...prev, viewedAt: e.target.value }))}
                           onClick={e => {
                             try {
                               (e.target as any).showPicker();
@@ -2766,8 +2766,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <input
                           type="text"
                           placeholder="p. ej. Bellahair Colombia"
-                          value={formSeguimiento.fanPage || ''}
-                          onChange={e => setFormSeguimiento(prev => ({ ...prev, fanPage: e.target.value }))}
+                          value={storeForm.fanPage || ''}
+                          onChange={e => setStoreForm(prev => ({ ...prev, fanPage: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
                         />
                       </div>
@@ -2776,8 +2776,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <input
                           type="url"
                           placeholder="https://facebook.com/bellahairco"
-                          value={formSeguimiento.linkFanPage || ''}
-                          onChange={e => setFormSeguimiento(prev => ({ ...prev, linkFanPage: e.target.value }))}
+                          value={storeForm.fanPageLink || ''}
+                          onChange={e => setStoreForm(prev => ({ ...prev, fanPageLink: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-xs"
                         />
                       </div>
@@ -2790,8 +2790,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <input
                           type="url"
                           placeholder="https://facebook.com/ads/library/?active_status=all&..."
-                          value={formSeguimiento.linkAdLibraryFB || ''}
-                          onChange={e => setFormSeguimiento(prev => ({ ...prev, linkAdLibraryFB: e.target.value }))}
+                          value={storeForm.fbAdLibraryLink || ''}
+                          onChange={e => setStoreForm(prev => ({ ...prev, fbAdLibraryLink: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-xs"
                         />
                       </div>
@@ -2800,8 +2800,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <input
                           type="url"
                           placeholder="https://ads.tiktok.com/business/creativecenter/..."
-                          value={formSeguimiento.linkAdLibraryTikTok || ''}
-                          onChange={e => setFormSeguimiento(prev => ({ ...prev, linkAdLibraryTikTok: e.target.value }))}
+                          value={storeForm.tiktokAdLibraryLink || ''}
+                          onChange={e => setStoreForm(prev => ({ ...prev, tiktokAdLibraryLink: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-xs font-semibold"
                         />
                       </div>
@@ -2821,14 +2821,14 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                               </span>
                             </div>
                           </label>
-                          {sanitizeImageUrl(formSeguimiento.foto) && (
+                          {sanitizeImageUrl(storeForm.photo) && (
                             <div className="relative group shrink-0">
                               <div className="w-16 h-16 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden flex items-center justify-center p-0.5 animate-fade-in">
-                                <img src={sanitizeImageUrl(formSeguimiento.foto)} alt="preview" className="w-full h-full object-cover rounded-lg" />
+                                <img src={sanitizeImageUrl(storeForm.photo)} alt="preview" className="w-full h-full object-cover rounded-lg" />
                               </div>
                               <button
                                 type="button"
-                                onClick={() => setFormSeguimiento(prev => ({ ...prev, foto: '' }))}
+                                onClick={() => setStoreForm(prev => ({ ...prev, photo: '' }))}
                                 className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full text-xs flex items-center justify-center shadow-md hover:bg-rose-600 transition"
                               >
                                 <X className="w-3.5 h-3.5" />
@@ -2843,8 +2843,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <textarea
                           rows={2}
                           placeholder="Escribe comentarios, observaciones clave, precios vistos en su tienda o detalles del ángulo de venta..."
-                          value={formSeguimiento.comentario || ''}
-                          onChange={e => setFormSeguimiento(prev => ({ ...prev, comentario: e.target.value }))}
+                          value={storeForm.comment || ''}
+                          onChange={e => setStoreForm(prev => ({ ...prev, comment: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all leading-relaxed text-zinc-800 dark:text-zinc-200 font-semibold"
                         />
                       </div>
@@ -2882,7 +2882,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
               <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-4 md:p-6 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 text-left">
                 <div>
                   <h4 className="font-extrabold text-sm uppercase tracking-wider text-zinc-750 dark:text-zinc-350 flex items-center gap-2">
-                    Monitoreo y Seguimiento Activo ({seguimientoTiendas.length})
+                    Monitoreo y Seguimiento Activo ({storeTrackingList.length})
                   </h4>
                   <p className="text-[11px] text-zinc-400">Compara las tiendas de la competencia, revisa sus bibliotecas de anuncios y saca ideas ganadoras</p>
                 </div>
@@ -2902,7 +2902,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
               {/* LIST / CARDS */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {(() => {
-                  const filtered = seguimientoTiendas.filter(item => {
+                  const filtered = storeTrackingList.filter(item => {
                     const search = filterStoreSearch.toLowerCase().trim();
                     if (!search) return true;
                     return (
@@ -2920,10 +2920,10 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     >
                       <div className="flex gap-4 w-full">
                         {/* PRODUCT PHOTO — only show if there's a photo */}
-                        {sanitizeImageUrl(item.foto) && (
+                        {sanitizeImageUrl(item.photo) && (
                           <div className="shrink-0 bg-transparent">
                             <div className="w-20 h-20 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent flex items-center justify-center p-0.5">
-                              <img src={sanitizeImageUrl(item.foto)} alt={item.nombreProducto} className="w-full h-full object-cover rounded-lg" />
+                              <img src={sanitizeImageUrl(item.photo)} alt={item.nombreProducto} className="w-full h-full object-cover rounded-lg" />
                             </div>
                           </div>
                         )}
@@ -3026,7 +3026,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                   ));
                 })()}
 
-                {seguimientoTiendas.length === 0 && (
+                {storeTrackingList.length === 0 && (
                   <div className="col-span-1 md:col-span-2 py-12 text-center text-zinc-400 font-medium bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 rounded-2xl">
                     No tienes tiendas registradas en seguimiento. Usa el formulario superior para comenzar.
                   </div>
@@ -3097,9 +3097,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
               <div className="flex-1 overflow-y-auto p-6 space-y-6 scrollbar-thin">
                 
-                        {sanitizeImageUrl(detailItem.foto) ? (
+                        {sanitizeImageUrl(detailItem.photo) ? (
                   <div className="w-full h-44 rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-805 bg-transparent flex items-center justify-center p-1">
-                    <img src={sanitizeImageUrl(detailItem.foto)} alt="Detail" className="w-full h-full object-contain rounded-xl" />
+                    <img src={sanitizeImageUrl(detailItem.photo)} alt="Detail" className="w-full h-full object-contain rounded-xl" />
                   </div>
                 ) : (
                   <div className="w-full h-32 rounded-2xl border-2 border-dashed border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-400 text-xs font-semibold uppercase tracking-wider bg-transparent">
@@ -3107,11 +3107,11 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                   </div>
                 )}
 
-                <div className={`p-4 rounded-xl border flex gap-3 text-xs leading-relaxed ${getCategoryTheme(detailItem.categoria).bg} ${getCategoryTheme(detailItem.categoria).border} ${getCategoryTheme(detailItem.categoria).text}`}>
+                <div className={`p-4 rounded-xl border flex gap-3 text-xs leading-relaxed ${getCategoryTheme(detailItem.category).bg} ${getCategoryTheme(detailItem.category).border} ${getCategoryTheme(detailItem.category).text}`}>
                   <CheckCircle className="w-5 h-5 shrink-0" />
                   <div>
                     <span className="font-extrabold block mb-1">Veredicto Criterio</span>
-                    El producto fue clasificado con un score de <span className="font-bold">{detailItem.score} puntos</span> en la categoría <span className="font-extrabold">{detailItem.categoria}</span>.
+                    El producto fue clasificado con un score de <span className="font-bold">{detailItem.score} puntos</span> en la categoría <span className="font-extrabold">{detailItem.category}</span>.
                   </div>
                 </div>
 
@@ -3121,58 +3121,58 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     {
                       groupName: 'Datos Generales',
                       items: [
-                        { label: 'Producto', val: detailItem.producto },
-                        { label: 'Ingreso', val: detailItem.fecha },
-                        { label: 'Plataforma', val: detailItem.plataforma },
-                        { label: 'Enlace', val: detailItem.enlaceProducto, isLink: true },
-                        { label: 'Palabras clave', val: detailItem.palabrasClave }
+                        { label: 'Producto', val: detailItem.productName },
+                        { label: 'Ingreso', val: detailItem.date },
+                        { label: 'Plataforma', val: detailItem.platform },
+                        { label: 'Enlace', val: detailItem.productLink, isLink: true },
+                        { label: 'Palabras clave', val: detailItem.keywords }
                       ]
                     },
                     {
                       groupName: 'Finanzas e Inventarios',
                       items: [
-                        { label: 'Precio Unitario Proveedor', val: detailItem.precioProveedor ? formatCurrency(detailItem.precioProveedor, 'Colombia') : '—', highlight: true },
-                        { label: 'Cantidad competidores', val: detailItem.cantidadCompetidores },
-                        { label: 'Precio Competencia promedio', val: detailItem.precioCompetencia ? formatCurrency(detailItem.precioCompetencia, 'Colombia') : '—' },
-                        { label: 'Precio Sugerido 15% Ut', val: detailItem.precioVentaSugerido ? formatCurrency(detailItem.precioVentaSugerido, 'Colombia') : '—' },
-                        { label: 'Precio Real Fijado', val: detailItem.precioVentaReal ? formatCurrency(detailItem.precioVentaReal, 'Colombia') : '—', highlight: true },
-                        { label: 'Mapeo de proveedores', val: Array.isArray(detailItem.proveedores) ? detailItem.proveedores.join(', ') : '—' }
+                        { label: 'Precio Unitario Proveedor', val: detailItem.supplierPrice ? formatCurrency(detailItem.supplierPrice, 'Colombia') : '—', highlight: true },
+                        { label: 'Cantidad competidores', val: detailItem.competitorCount },
+                        { label: 'Precio Competencia promedio', val: detailItem.competitorPrice ? formatCurrency(detailItem.competitorPrice, 'Colombia') : '—' },
+                        { label: 'Precio Sugerido 15% Ut', val: detailItem.suggestedPrice ? formatCurrency(detailItem.suggestedPrice, 'Colombia') : '—' },
+                        { label: 'Precio Real Fijado', val: detailItem.sellPrice ? formatCurrency(detailItem.sellPrice, 'Colombia') : '—', highlight: true },
+                        { label: 'Mapeo de proveedores', val: Array.isArray(detailItem.suppliers) ? detailItem.suppliers.join(', ') : '—' }
                       ]
                     },
                     {
                       groupName: 'Criterios Evaluados',
                       items: [
-                        { label: 'Análisis de Catálogo Público', val: detailItem.disponibleCatalogo === 'Si' ? 'Sí' : 'No' },
-                        { label: 'Permite Importación directa', val: detailItem.puedeImportar === 'Si' ? 'Sí' : 'No' },
-                        { label: 'Nivel conversión ticket', val: detailItem.ticket },
-                        { label: 'Satisface necesidad real', val: detailItem.supleNecesidad === 'Si' ? 'Sí' : 'No' },
-                        { label: 'Causa efecto WOW', val: detailItem.efectoWOW === 'Si' ? 'Sí' : 'No' },
-                        { label: 'Desencadena nicho Black', val: detailItem.esBlack === 'Si' ? 'Sí' : 'No' },
-                        { label: 'Problema que resuelve', val: detailItem.necesidadSuple || '—' }
+                        { label: 'Análisis de Catálogo Público', val: detailItem.catalogAvailable === 'Si' ? 'Sí' : 'No' },
+                        { label: 'Permite Importación directa', val: detailItem.canImport === 'Si' ? 'Sí' : 'No' },
+                        { label: 'Nivel conversión ticket', val: detailItem.aov },
+                        { label: 'Satisface necesidad real', val: detailItem.satisfiesNeed === 'Si' ? 'Sí' : 'No' },
+                        { label: 'Causa efecto WOW', val: detailItem.wowEffect === 'Si' ? 'Sí' : 'No' },
+                        { label: 'Desencadena nicho Black', val: detailItem.isBlackProduct === 'Si' ? 'Sí' : 'No' },
+                        { label: 'Problema que resuelve', val: detailItem.needFulfilled || '—' }
                       ]
                     },
                     {
                       groupName: 'Desarrollo de Producto (IA Ready)',
                       isDev: true,
                       items: [
-                        { label: 'Producto de Referencia', val: detailItem.devNombreReferencia || '—' },
-                        { label: 'Descripción Competencia', val: detailItem.devDescripcionInput || '—' },
-                        { label: 'Opiniones y Reviews', val: detailItem.devReviewsInput || '—' },
-                        { label: 'Recursos Gráficos', val: detailItem.devRecursosGraficos || '', copyable: true },
-                        { label: 'Recursos de Video', val: detailItem.devRecursosVideo || '', copyable: true }
+                        { label: 'Producto de Referencia', val: detailItem.devReferenceName || '—' },
+                        { label: 'Descripción Competencia', val: detailItem.devDescription || '—' },
+                        { label: 'Opiniones y Reviews', val: detailItem.devReviews || '—' },
+                        { label: 'Recursos Gráficos', val: detailItem.devGraphicResources || '', copyable: true },
+                        { label: 'Recursos de Video', val: detailItem.devVideoResources || '', copyable: true }
                       ]
                     },
                     {
                       groupName: 'Campaña y Marketing',
                       items: [
-                        { label: 'Tienda destino', val: detailItem.tienda },
-                        { label: 'Colección de tienda', val: detailItem.coleccion },
-                        { label: 'Estado activo campaña', val: detailItem.estadoCampana },
-                        { label: 'Link de video creativo', val: detailItem.linkVideo, isLink: true },
-                        { label: 'Ángulo principal de venta', val: detailItem.anguloVenta },
-                        { label: 'Acción de testeo', val: detailItem.accionPT },
-                        { label: 'Quien desarrolla activo', val: detailItem.quienDesarrolla },
-                        { label: 'Notas adicionales', val: detailItem.notas || '—' }
+                        { label: 'Tienda destino', val: detailItem.store },
+                        { label: 'Colección de tienda', val: detailItem.collection },
+                        { label: 'Estado activo campaña', val: detailItem.campaignStatus },
+                        { label: 'Link de video creativo', val: detailItem.videoLink, isLink: true },
+                        { label: 'Ángulo principal de venta', val: detailItem.sellingAngle },
+                        { label: 'Acción de testeo', val: detailItem.testAction },
+                        { label: 'Quien desarrolla activo', val: detailItem.developer },
+                        { label: 'Notas adicionales', val: detailItem.notes || '—' }
                       ]
                     }
                   ].map((group, gIdx) => (
@@ -3472,9 +3472,9 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                      activeConfigKey === 'collections' ? collections :
                      activeConfigKey === 'actions' ? actions :
                      activeConfigKey === 'fletes' ? fletes :
-                     activeConfigKey === 'costosAdm' ? costosAdm :
+                     activeConfigKey === 'costosAdm' ? adminCosts :
                      activeConfigKey === 'fulfillments' ? fulfillments :
-                     activeConfigKey === 'paises' ? paises :
+                     activeConfigKey === 'paises' ? countries :
                      platforms) || []).map((item, idx) => (
                     <div key={idx} className="flex justify-between items-center bg-zinc-50 dark:bg-zinc-950 p-2 rounded-xl border border-zinc-100 dark:border-zinc-800/80">
                       <span className="font-bold text-zinc-800 dark:text-zinc-200">{item}</span>
@@ -3527,7 +3527,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                 </h4>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Antes de pasar <span className="font-bold text-zinc-700 dark:text-zinc-300">{showStartLaunch.producto}</span> a desarrollo, confirmá:
+                Antes de pasar <span className="font-bold text-zinc-700 dark:text-zinc-300">{showStartLaunch.productName}</span> a desarrollo, confirmá:
               </p>
               <div className="space-y-3">
                 <label className="flex items-center gap-3 px-3 py-2.5 border border-zinc-200 dark:border-zinc-800 rounded-xl cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
