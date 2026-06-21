@@ -646,8 +646,11 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
       const savedId = await saveAnalysis(parsedData);
       if (editingId) {
-        setEditingId(savedId);
         showToastMsg('Análisis actualizado exitosamente', 'success');
+        handleNewForm(true);
+        setEditingId(null);
+        setDetailItem(null);
+        setActiveTab('products');
       } else {
         showToastMsg('Análisis guardado exitosamente', 'success');
         handleNewForm(true);
@@ -2574,7 +2577,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                                 {product.productName}
                               </span>
                               <span className="text-zinc-400 font-medium text-[10px]">
-                                Creado {new Date(product.fechaCreacion || '').toLocaleDateString('es-ES')}
+                                Creado {new Date(product.createdAt || '').toLocaleDateString('es-ES')}
                               </span>
                             </td>
 
