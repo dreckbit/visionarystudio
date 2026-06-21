@@ -560,6 +560,24 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
       return;
     }
 
+    const firstMissing = [
+      { valid: getProveedoresArray(proveedoresInputStr).length > 0, label: 'Proveedores' },
+      { valid: !!formState.enlaceProducto?.trim(), label: 'Enlace del Producto' },
+      { valid: !!formState.palabrasClave?.trim(), label: 'Palabras Clave' },
+      { valid: Number(formState.precioProveedor) > 0, label: 'Precio Proveedor' },
+      { valid: Number(formState.precioVentaReal) > 0, label: 'Precio de Venta Real' },
+      { valid: !!formState.necesidadSuple?.trim(), label: '¿Qué necesidad suple?' },
+      { valid: !!formState.linkVideo?.trim(), label: 'Enlace del Anuncio' },
+      { valid: !!formState.quienDesarrolla?.trim(), label: 'Quién lo desarrolla' },
+      { valid: !!formState.anguloVenta?.trim(), label: 'Ángulo de Venta Principal' },
+      { valid: !!formState.campanasCP?.trim(), label: 'Nombre de la Campaña' },
+    ].find(f => !f.valid);
+
+    if (firstMissing) {
+      showToastMsg(`Completá: ${firstMissing.label}`, 'error');
+      return;
+    }
+
     try {
       const parsedData: Partial<Analisis> = {
         ...formState,
@@ -1191,10 +1209,10 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: -20, x: '-50%' }}
-            animate={{ opacity: 1, y: 0, x: '-50%' }}
-            exit={{ opacity: 0, y: -20, x: '-50%' }}
-            className={`fixed top-28 left-1/2 -translate-x-1/2 z-[9999] px-5 py-3 rounded-2xl shadow-xl border text-sm font-semibold flex items-center gap-2 ${
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className={`fixed top-28 left-1/2 -translate-x-1/2 z-[9999] px-6 py-3 rounded-2xl shadow-xl border text-sm font-semibold flex items-center gap-2 min-w-[200px] w-auto ${
               toast.type === 'success'
                 ? 'bg-zinc-900 border-zinc-800 text-emerald-400'
                 : 'bg-rose-950/90 border-rose-800 text-rose-300'
