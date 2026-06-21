@@ -21,7 +21,6 @@ import {
   FileText,
   MessageSquare,
   Plus,
-  Save,
   Settings,
   Trash2,
   AlertTriangle,
@@ -192,17 +191,23 @@ const StageItemRow: React.FC<{
   launch: ProductLaunch;
   onToggle: (stageId: string, itemId: string) => void;
   onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
+  onDeleteItem: (stageId: string, itemId: string) => void;
   blocked: boolean;
+  autoEdit?: boolean;
 }> = ({
   item,
   stageId,
   launch,
   onToggle,
   onUpdateItem,
-  blocked
+  onDeleteItem,
+  blocked,
+  autoEdit
 }) => {
-  const [editing, setEditing] = useState<'desc' | 'costo' | 'notas' | null>(null);
-  const [editValue, setEditValue] = useState('');
+  const [editing, setEditing] = useState<'desc' | 'costo' | 'notas' | null>(
+    autoEdit ? 'desc' : null
+  );
+  const [editValue, setEditValue] = useState(autoEdit ? '' : '');
 
   const startEdit = (field: 'desc' | 'costo' | 'notas') => {
     setEditing(field);
@@ -227,10 +232,10 @@ const StageItemRow: React.FC<{
     <div className={`flex items-start gap-2 py-1.5 px-2 rounded-lg transition-colors ${item.completado ? 'bg-zinc-50/50 dark:bg-zinc-800/20' : ''} ${blocked ? 'opacity-60' : ''}`}>
       {/* Checkbox */}
       <button
-        onClick={() => !blocked && onToggle(stageId, item.id)}
-        disabled={blocked}
+        onClick={() => !blocked && item.descripcion && onToggle(stageId, item.id)}
+        disabled={blocked || !item.descripcion}
         className="mt-0.5 shrink-0 cursor-pointer disabled:cursor-not-allowed"
-        title={blocked ? 'Completa la etapa anterior primero' : (item.completado ? 'Marcar como pendiente' : 'Marcar como completado')}
+        title={!item.descripcion ? 'Guarda un nombre primero' : (blocked ? 'Completa la etapa anterior primero' : (item.completado ? 'Marcar como pendiente' : 'Marcar como completado'))}
       >
         {item.completado ? (
           <div className="w-5 h-5 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#00c896' }}>
@@ -253,7 +258,6 @@ const StageItemRow: React.FC<{
               className="flex-1 text-xs px-1.5 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 focus:outline-none focus:border-indigo-400"
               autoFocus
             />
-            <button onClick={saveEdit} className="p-0.5 text-indigo-500 hover:text-indigo-600 cursor-pointer"><Save className="w-3 h-3" /></button>
           </div>
         ) : (
           <span className={`text-xs font-medium ${item.completado ? 'text-zinc-400 dark:text-zinc-500 line-through' : 'text-zinc-700 dark:text-zinc-300'}`}>
@@ -286,10 +290,10 @@ const StageItemRow: React.FC<{
                 autoFocus
                 placeholder="$"
               />
-              <button onClick={saveEdit} className="p-0.5 text-indigo-500 cursor-pointer"><Save className="w-3 h-3" /></button>
+              <button onClick={saveEdit} className="p-0.5 text-indigo-500 cursor-pointer select-none"><Check className="w-3 h-3" /></button>
             </div>
           ) : (
-            <button onClick={() => startEdit('costo')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer" title="Agregar costo">
+            <button onClick={() => startEdit('costo')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-all duration-300 cursor-pointer select-none" title="Agregar costo">
               <DollarSign className="w-4 h-4" />
             </button>
           )}
@@ -304,15 +308,24 @@ const StageItemRow: React.FC<{
                 autoFocus
                 placeholder="Nota..."
               />
-              <button onClick={saveEdit} className="p-0.5 text-indigo-500 cursor-pointer"><Save className="w-3 h-3" /></button>
+              <button onClick={saveEdit} className="p-0.5 text-indigo-500 cursor-pointer select-none"><Check className="w-3 h-3" /></button>
             </div>
           ) : (
-            <button onClick={() => startEdit('notas')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer" title="Agregar nota">
+            <button onClick={() => startEdit('notas')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-all duration-300 cursor-pointer select-none" title="Agregar nota">
               <MessageSquare className="w-4 h-4" />
             </button>
           )}
-          <button onClick={() => startEdit('desc')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer" title="Editar descripción">
-            <Pencil className="w-4 h-4" />
+          {editing === 'desc' ? (
+            <button onClick={saveEdit} className="p-0.5 text-emerald-500 hover:text-emerald-600 transition-all duration-300 cursor-pointer select-none" title="Guardar descripción">
+              <Check className="w-4 h-4 stroke-[2.5]" />
+            </button>
+          ) : (
+            <button onClick={() => startEdit('desc')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-all duration-300 cursor-pointer select-none" title="Editar descripción">
+              <Pencil className="w-4 h-4" />
+            </button>
+          )}
+          <button onClick={() => onDeleteItem(stageId, item.id)} className="p-0.5 text-zinc-400 hover:text-rose-500 transition-all duration-300 cursor-pointer select-none" title="Eliminar item">
+            <Trash2 className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
@@ -325,12 +338,14 @@ const StageSection: React.FC<{
   launch: ProductLaunch;
   onToggleItem: (stageId: string, itemId: string) => void;
   onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
+  onDeleteItem: (stageId: string, itemId: string) => void;
   onUpdateStage: (stageId: string, updates: Partial<LaunchStage>) => void;
 }> = ({
   stage,
   launch,
   onToggleItem,
   onUpdateItem,
+  onDeleteItem,
   onUpdateStage
 }) => {
   const [expanded, setExpanded] = useState(true);
@@ -338,6 +353,15 @@ const StageSection: React.FC<{
   const progress = calcStageProgress(stage);
   const [editingDeadline, setEditingDeadline] = useState(false);
   const [editingEjecutor, setEditingEjecutor] = useState(false);
+  const [notification, setNotification] = useState<string | null>(null);
+  const [lastCreatedItemId, setLastCreatedItemId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (notification) {
+      const timer = setTimeout(() => setNotification(null), 2500);
+      return () => clearTimeout(timer);
+    }
+  }, [notification]);
 
   return (
     <div className={`border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden transition-all ${blocked ? 'opacity-70' : ''} ${stage.completado ? 'border-emerald-200 dark:border-emerald-900' : ''}`}>
@@ -451,26 +475,41 @@ const StageSection: React.FC<{
                     launch={launch}
                     onToggle={onToggleItem}
                     onUpdateItem={onUpdateItem}
+                    onDeleteItem={onDeleteItem}
                     blocked={blocked}
+                    autoEdit={item.id === lastCreatedItemId}
                   />
                 ))}
               </div>
 
-              {/* Add item button */}
+              {/* Add item button — shows toast if there's a pending item without description */}
               {!blocked && (
-                <button
-                  onClick={() => {
-                    const newItem: LaunchStageItem = {
-                      id: generateId(),
-                      descripcion: '',
-                      completado: false
-                    };
-                    onUpdateItem(stage.id, newItem.id, newItem);
-                  }}
-                  className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors px-2 py-1 mt-1 cursor-pointer"
-                >
-                  Agregar item
-                </button>
+                <>
+                  <button
+                    onClick={() => {
+                      const hasPending = stage.items.some(item => !item.descripcion);
+                      if (hasPending) {
+                        setNotification('Guarda la substage actual antes de agregar otra');
+                        return;
+                      }
+                      const newItem: LaunchStageItem = {
+                        id: generateId(),
+                        descripcion: '',
+                        completado: false
+                      };
+                      setLastCreatedItemId(newItem.id);
+                      onUpdateItem(stage.id, newItem.id, newItem);
+                    }}
+                    className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors px-2 py-1 mt-1 cursor-pointer select-none"
+                  >
+                    Agregar item
+                  </button>
+                  {notification && (
+                    <div className="text-[10px] text-amber-600 dark:text-amber-400 font-bold px-2 py-1 animate-pulse">
+                      {notification}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </motion.div>
@@ -627,20 +666,44 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
 
     const updatedStages = launch.stages.map(stage => {
       if (stage.id !== stageId) return stage;
-      const updatedItems = stage.items.map(item => {
-        if (item.id !== itemId) return item;
+      const itemExists = stage.items.some(item => item.id === itemId);
+      let updatedItems: LaunchStageItem[];
+      if (!itemExists) {
+        // New item — add it to the array
+        updatedItems = [...stage.items, updates as LaunchStageItem];
+      } else {
+        updatedItems = stage.items.map(item => {
+          if (item.id !== itemId) return item;
 
-        // Handling new item creation (empty desc → set desc)
-        if (updates.descripcion !== undefined && item.descripcion === '' && updates.descripcion === '') {
-          return item;
-        }
+          // Handling new item creation (empty desc → set desc)
+          if (updates.descripcion !== undefined && item.descripcion === '' && updates.descripcion === '') {
+            return item;
+          }
 
-        return { ...item, ...updates };
-      });
+          return { ...item, ...updates };
+        });
+      }
       return { ...stage, items: updatedItems };
     });
 
     const updated = { ...launch, stages: updatedStages, costoTotal: calcTotalCost(updatedStages) };
+    await saveLaunch(updated);
+    setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+  }, [launches, expandedId]);
+
+  // Delete item
+  const handleDeleteItem = useCallback(async (stageId: string, itemId: string) => {
+    const launch = launches.find(l => l.id === expandedId);
+    if (!launch) return;
+    const updatedStages = launch.stages.map(stage => {
+      if (stage.id !== stageId) return stage;
+      const updatedItems = stage.items.filter(item => item.id !== itemId);
+      const allDone = updatedItems.length > 0 && updatedItems.every(i => i.completado);
+      return { ...stage, items: updatedItems, completado: allDone };
+    });
+    const deletedItem = launch.stages.find(s => s.id === stageId)?.items.find(i => i.id === itemId);
+    let updated = { ...launch, stages: updatedStages, costoTotal: calcTotalCost(updatedStages) };
+    updated = addLogEntry(updated, 'Item eliminado', deletedItem?.descripcion || '');
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
   }, [launches, expandedId]);
@@ -938,6 +1001,7 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
                               launch={expandedLaunch}
                               onToggleItem={handleToggleItem}
                               onUpdateItem={handleUpdateItem}
+                              onDeleteItem={handleDeleteItem}
                               onUpdateStage={handleUpdateStage}
                             />
                           ))
