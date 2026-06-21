@@ -290,7 +290,7 @@ const StageItemRow: React.FC<{
                 autoFocus
                 placeholder="$"
               />
-              <button onClick={saveEdit} className="p-0.5 text-indigo-500 cursor-pointer select-none"><Check className="w-3 h-3" /></button>
+              <button onClick={saveEdit} className="p-0.5 text-emerald-500 hover:text-emerald-600 transition-all duration-300 cursor-pointer select-none" title="Guardar costo"><Check className="w-3 h-3 stroke-[2.5]" /></button>
             </div>
           ) : (
             <button onClick={() => startEdit('cost')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-all duration-300 cursor-pointer select-none" title="Agregar costo">
@@ -308,7 +308,7 @@ const StageItemRow: React.FC<{
                 autoFocus
                 placeholder="Nota..."
               />
-              <button onClick={saveEdit} className="p-0.5 text-indigo-500 cursor-pointer select-none"><Check className="w-3 h-3" /></button>
+              <button onClick={saveEdit} className="p-0.5 text-emerald-500 hover:text-emerald-600 transition-all duration-300 cursor-pointer select-none" title="Guardar nota"><Check className="w-3 h-3 stroke-[2.5]" /></button>
             </div>
           ) : (
             <button onClick={() => startEdit('notes')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-all duration-300 cursor-pointer select-none" title="Agregar nota">
@@ -933,9 +933,18 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
                         )}
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-lg font-black text-zinc-700 dark:text-zinc-300">{calcTotalProgress(launch.stages)}%</div>
-                      <ProgressBar progress={calcTotalProgress(launch.stages)} />
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="text-right">
+                        <div className="text-lg font-black text-zinc-700 dark:text-zinc-300">{calcTotalProgress(launch.stages)}%</div>
+                        <ProgressBar progress={calcTotalProgress(launch.stages)} />
+                      </div>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(launch.id); }}
+                        className="px-3 py-1.5 text-[10px] font-bold text-zinc-500 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Eliminar
+                      </button>
                     </div>
                   </div>
                 </div>

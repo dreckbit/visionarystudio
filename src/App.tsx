@@ -118,10 +118,10 @@ export default function App() {
   const [collections, setCollections] = useState<string[]>([]);
   const [actions, setActions] = useState<string[]>([]);
   const [platforms, setPlatforms] = useState<string[]>([]);
-  const [fletes, setFletes] = useState<string[]>([]);
+  const [freightCosts, setFreightCosts] = useState<string[]>([]);
   const [countries, setCountries] = useState<string[]>([]);
   const [adminCosts, setAdminCosts] = useState<string[]>([]);
-  const [fulfillments, setFulfillments] = useState<string[]>([]);
+  const [fulfillmentCostsList, setFulfillmentCostsList] = useState<string[]>([]);
 
   // Store checking and keyword tracking states
   const [storeTrackingList, setStoreTrackingList] = useState<StoreTrackingEntry[]>([]);
@@ -216,7 +216,7 @@ export default function App() {
   };
 
   // Manage config modal states
-  const [activeConfigKey, setActiveConfigKey] = useState<'developers' | 'adAccounts' | 'stores' | 'collections' | 'actions' | 'platforms' | 'fletes' | 'paises' | 'costosAdm' | 'fulfillments' | null>(null);
+  const [activeConfigKey, setActiveConfigKey] = useState<'developers' | 'adAccounts' | 'stores' | 'collections' | 'actions' | 'platforms' | 'freightCosts' | 'destinationCountries' | 'adminCosts' | 'fulfillmentCosts' | null>(null);
   const [newConfigItem, setNewConfigItem] = useState<string>('');
   const [newFleteCountry, setNewFleteCountry] = useState<string>('');
   const [newFleteValue, setNewFleteValue] = useState<string>('');
@@ -241,14 +241,14 @@ export default function App() {
   const [calcParams, setCalcParams] = useState<CalcParams>({
     country: localStorage.getItem('selectedCountry') || 'Colombia',
     supplierPrice: 0,
-    fleteBase: null,
+    baseFreight: null,
     costAdm: 0,
-    fullfilment: 0,
-    pctUtilidad: 15,
-    pctEfectividad: 75,
+    fulfillmentCost: 0,
+    profitPct: 15,
+    effectivenessPct: 75,
     pctCPA: 20,
-    pctCancelados: 10,
-    pctImpuestos: 0,
+    cancellationPct: 10,
+    taxPct: 0,
     cpa2: null
   });
 
@@ -296,7 +296,7 @@ export default function App() {
       setPlatforms(plats);
 
       const flts = await getFreightCosts();
-      setFletes(flts);
+      setFreightCosts(flts);
 
       const pss = await getDestinationCountries();
       setCountries(pss);
@@ -305,7 +305,7 @@ export default function App() {
       setAdminCosts(c_adm);
 
       const fffs = await getFulfillmentCosts();
-      setFulfillments(fffs);
+      setFulfillmentCostsList(fffs);
 
       const stores_check = await getStoreTracking();
       setStoreTrackingList(stores_check);
@@ -379,16 +379,16 @@ export default function App() {
 
   // Update Country constants in Calculator automatically
   const handleCountryChange = (country: Country) => {
-    const fleteBaseVal = getValueForCountry(country, fletes) ?? FREIGHT_BASE[country] ?? null;
+    const baseFreightVal = getValueForCountry(country, freightCosts) ?? FREIGHT_BASE[country] ?? null;
     const costAdmVal = getValueForCountry(country, adminCosts) ?? 0;
-    const fullfilmentVal = getValueForCountry(country, fulfillments) ?? 0;
+    const fulfillmentCostVal = getValueForCountry(country, fulfillmentCostsList) ?? 0;
 
     setCalcParams(prev => ({
       ...prev,
       country,
-      fleteBase: fleteBaseVal,
+      baseFreight: baseFreightVal,
       costAdm: costAdmVal,
-      fullfilment: fullfilmentVal,
+      fulfillmentCost: fulfillmentCostVal,
       cpa2: CPA2_BY_COUNTRY[country] || null
     }));
 
@@ -701,7 +701,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
 
   // Config lists updates
   const handleAddConfigItem = async () => {
-    const isDualField = activeConfigKey === 'fletes' || activeConfigKey === 'costosAdm' || activeConfigKey === 'fulfillments';
+    const isDualField = activeConfigKey === 'freightCosts' || activeConfigKey === 'adminCosts' || activeConfigKey === 'fulfillmentCosts';
     if (!isDualField && !newConfigItem.trim()) return;
     if (!activeConfigKey) return;
     
@@ -717,21 +717,21 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
         }
         const itemStr = `${country} - ${valueNum}`;
 
-        if (activeConfigKey === 'fletes') {
-          if (fletes.includes(itemStr)) { showToastMsg('Este flete ya existe', 'error'); return; }
-          updated = [...fletes, itemStr].sort();
+        if (activeConfigKey === 'freightCosts') {
+          if (freightCosts.includes(itemStr)) { showToastMsg('Este flete ya existe', 'error'); return; }
+          updated = [...freightCosts, itemStr].sort();
           await saveFreightCosts(updated);
-          setFletes(updated);
-        } else if (activeConfigKey === 'costosAdm') {
+          setFreightCosts(updated);
+        } else if (activeConfigKey === 'adminCosts') {
           if (adminCosts.includes(itemStr)) { showToastMsg('Este costo administrativo ya existe', 'error'); return; }
           updated = [...adminCosts, itemStr].sort();
           await saveAdminCosts(updated);
           setAdminCosts(updated);
-        } else if (activeConfigKey === 'fulfillments') {
-          if (fulfillments.includes(itemStr)) { showToastMsg('Este costo de fulfillment ya existe', 'error'); return; }
-          updated = [...fulfillments, itemStr].sort();
+        } else if (activeConfigKey === 'fulfillmentCosts') {
+          if (fulfillmentCostsList.includes(itemStr)) { showToastMsg('Este costo de fulfillment ya existe', 'error'); return; }
+          updated = [...fulfillmentCostsList, itemStr].sort();
           await saveFulfillmentCosts(updated);
-          setFulfillments(updated);
+          setFulfillmentCostsList(updated);
         }
         setNewFleteCountry('');
         setNewFleteValue('');
@@ -762,7 +762,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
           updated = [...platforms, trimmed].sort();
           await savePlatforms(updated);
           setPlatforms(updated);
-        } else if (activeConfigKey === 'paises') {
+        } else if (activeConfigKey === 'destinationCountries') {
           if (countries.includes(trimmed)) { showToastMsg('Este país ya existe', 'error'); return; }
           updated = [...countries, trimmed].sort();
           await saveDestinationCountries(updated);
@@ -783,22 +783,22 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
     try {
       let updated: string[] = [];
 
-      if (activeConfigKey === 'fletes') {
-        if (fletes.length <= 1) { showToastMsg('Se requiere al menos un flete disponible', 'error'); return; }
-        updated = fletes.filter(d => d !== val);
+      if (activeConfigKey === 'freightCosts') {
+        if (freightCosts.length <= 1) { showToastMsg('Se requiere al menos un flete disponible', 'error'); return; }
+        updated = freightCosts.filter(d => d !== val);
         await saveFreightCosts(updated);
-        setFletes(updated);
-      } else if (activeConfigKey === 'costosAdm') {
+        setFreightCosts(updated);
+      } else if (activeConfigKey === 'adminCosts') {
         if (adminCosts.length <= 1) { showToastMsg('Se requiere al menos un costo disponible', 'error'); return; }
         updated = adminCosts.filter(d => d !== val);
         await saveAdminCosts(updated);
         setAdminCosts(updated);
-      } else if (activeConfigKey === 'fulfillments') {
-        if (fulfillments.length <= 1) { showToastMsg('Se requiere al menos un costo disponible', 'error'); return; }
-        updated = fulfillments.filter(d => d !== val);
+      } else if (activeConfigKey === 'fulfillmentCosts') {
+        if (fulfillmentCostsList.length <= 1) { showToastMsg('Se requiere al menos un costo disponible', 'error'); return; }
+        updated = fulfillmentCostsList.filter(d => d !== val);
         await saveFulfillmentCosts(updated);
-        setFulfillments(updated);
-      } else if (activeConfigKey === 'paises') {
+        setFulfillmentCostsList(updated);
+      } else if (activeConfigKey === 'destinationCountries') {
         if (countries.length <= 1) { showToastMsg('Se requiere al menos un país disponible', 'error'); return; }
         updated = countries.filter(d => d !== val);
         await saveDestinationCountries(updated);
@@ -936,7 +936,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
   const handleToggleKeyword = async (id: string) => {
     const updated = keywordTrackingList.map(kw => {
       if (kw.id === id) {
-        return { ...kw, usado: !kw.usado };
+        return { ...kw, used: !kw.used };
       }
       return kw;
     });
@@ -952,7 +952,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
   };
 
   const handleResetKeywordsToday = async () => {
-    const updated = keywordTrackingList.map(kw => ({ ...kw, usado: false }));
+    const updated = keywordTrackingList.map(kw => ({ ...kw, used: false }));
     setKeywordTrackingList(updated);
     await saveKeywordTracking(updated);
     showToastMsg('Checklist diaria restablecida (todas desactivadas)');
@@ -1282,7 +1282,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           <button
                             type="button"
                             onClick={() => setActiveConfigKey('platforms')}
-                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
                             title="Gestionar plataformas disponibles"
                           >
                             <Settings className="w-3.5 h-3.5" />
@@ -1342,7 +1342,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                             <button
                               type="button"
                               onClick={() => setFormState(prev => ({ ...prev, photo: '' }))}
-                              className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full text-xs flex items-center justify-center shadow-md hover:bg-rose-600 transition"
+                              className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full text-xs flex items-center justify-center shadow-md hover:bg-rose-600 transition cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -1694,7 +1694,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           <button
                             type="button"
                             onClick={() => setActiveConfigKey('stores')}
-                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
                             title="Gestionar tiendas disponibles"
                           >
                             <Settings className="w-3.5 h-3.5" />
@@ -1715,7 +1715,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           <button
                             type="button"
                             onClick={() => setActiveConfigKey('collections')}
-                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
                             title="Gestionar colecciones disponibles"
                           >
                             <Settings className="w-3.5 h-3.5" />
@@ -1751,7 +1751,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           <button
                             type="button"
                             onClick={() => setActiveConfigKey('actions')}
-                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
                             title="Gestionar acciones de testeo"
                           >
                             <Settings className="w-3.5 h-3.5" />
@@ -1788,7 +1788,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           <button
                             type="button"
                             onClick={() => setActiveConfigKey('developers')}
-                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
                             title="Gestionar creadores disponibles"
                           >
                             <Settings className="w-3.5 h-3.5" />
@@ -1845,7 +1845,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <button
                       type="button"
                       onClick={handleNewForm}
-                      className="px-4 py-2.5 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl text-xs font-bold text-zinc-600 dark:text-zinc-400 transition-all flex items-center gap-1.5"
+                      className="px-4 py-2.5 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl text-xs font-bold text-zinc-600 dark:text-zinc-400 transition-all flex items-center gap-1.5 cursor-pointer"
                     >
                       <PlusCircle className="w-4 h-4" />
                       Nuevo
@@ -1854,18 +1854,18 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     {editingId && (
                       <button
                         type="button"
-                        onClick={handleDeleteProduct}
-                        className="px-4 py-2.5 bg-rose-50/50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-900/50 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        Eliminar
-                      </button>
+                      onClick={handleDeleteProduct}
+                      className="px-4 py-2.5 bg-rose-50/50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-900/50 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      Eliminar
+                    </button>
                     )}
                   </div>
 
                   <button
                     type="submit"
-                    className="px-8 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-extrabold shadow-lg shadow-indigo-600/10 hover:shadow-indigo-600/25 transition-all flex items-center gap-2"
+                    className="px-8 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-extrabold shadow-lg shadow-indigo-600/10 hover:shadow-indigo-600/25 transition-all flex items-center gap-2 cursor-pointer"
                   >
                     <Save className="w-4 h-4" />
                     {editingId ? 'Actualizar Análisis' : 'Guardar Análisis'}
@@ -2104,8 +2104,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     </label>
                     <button
                       type="button"
-                      onClick={() => setActiveConfigKey('paises')}
-                      className="p-1 ml-2 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                      onClick={() => setActiveConfigKey('destinationCountries')}
+                      className="p-1 ml-2 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
                       title="Gestionar países de destino"
                     >
                       <Settings className="w-3.5 h-3.5" />
@@ -2136,26 +2136,26 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <label className="block font-semibold text-zinc-500 dark:text-zinc-400">Flete Base ($)</label>
                       <button
                         type="button"
-                        onClick={() => setActiveConfigKey('fletes')}
-                        className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                        onClick={() => setActiveConfigKey('freightCosts')}
+                        className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
                         title="Gestionar fletes por país"
                       >
                         <Settings className="w-3.5 h-3.5" />
                       </button>
                     </div>
                     <CustomSelect
-                      value={fletes.find(f => Number(f.split(' - ')[1]) === calcParams.baseFreight) || ''}
+                      value={freightCosts.find(f => Number(f.split(' - ')[1]) === calcParams.baseFreight) || ''}
                       onChange={val => {
                         if (val) {
                           const num = Number(val.split(' - ')[1]);
-                          setCalcParams(p => ({ ...p, fleteBase: num }));
+                          setCalcParams(p => ({ ...p, baseFreight: num }));
                         } else {
-                          setCalcParams(p => ({ ...p, fleteBase: null }));
+                          setCalcParams(p => ({ ...p, baseFreight: null }));
                         }
                       }}
                       placeholder="Seleccionar flete..."
                       options={[
-                        ...fletes.map(f => ({ value: f, label: f }))
+                        ...freightCosts.map(f => ({ value: f, label: f }))
                       ]}
                       className="w-full"
                     />
@@ -2168,8 +2168,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <label className="block font-semibold text-zinc-500 dark:text-zinc-400">Costos Administrativos ($)</label>
                       <button
                         type="button"
-                        onClick={() => setActiveConfigKey('costosAdm')}
-                        className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                        onClick={() => setActiveConfigKey('adminCosts')}
+                        className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
                         title="Gestionar costos administrativos por país"
                       >
                         <Settings className="w-3.5 h-3.5" />
@@ -2198,26 +2198,26 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <label className="block font-semibold text-zinc-500 dark:text-zinc-400">Costo Fulfillment ($)</label>
                       <button
                         type="button"
-                        onClick={() => setActiveConfigKey('fulfillments')}
-                        className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                        onClick={() => setActiveConfigKey('fulfillmentCosts')}
+                        className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
                         title="Gestionar costos de fulfillment"
                       >
                         <Settings className="w-3.5 h-3.5" />
                       </button>
                     </div>
                     <CustomSelect
-                      value={fulfillments.find(f => Number(f.split(' - ')[1]) === calcParams.fulfillmentCost) || ''}
+                      value={fulfillmentCostsList.find(f => Number(f.split(' - ')[1]) === calcParams.fulfillmentCost) || ''}
                       onChange={val => {
                         if (val) {
                           const num = Number(val.split(' - ')[1]);
-                          setCalcParams(p => ({ ...p, fullfilment: num }));
+                          setCalcParams(p => ({ ...p, fulfillmentCost: num }));
                         } else {
-                          setCalcParams(p => ({ ...p, fullfilment: 0 }));
+                          setCalcParams(p => ({ ...p, fulfillmentCost: 0 }));
                         }
                       }}
                       placeholder="Seleccionar fulfillment..."
                       options={[
-                        ...fulfillments.map(f => ({ value: f, label: f }))
+                        ...fulfillmentCostsList.map(f => ({ value: f, label: f }))
                       ]}
                       className="w-full"
                     />
@@ -2230,7 +2230,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <input
                       type="number"
                       value={calcParams.profitPct}
-                      onChange={e => setCalcParams(p => ({ ...p, pctUtilidad: Number(e.target.value) }))}
+                      onChange={e => setCalcParams(p => ({ ...p, profitPct: Number(e.target.value) }))}
                       className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
                     />
                   </div>
@@ -2239,7 +2239,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <input
                       type="number"
                       value={calcParams.effectivenessPct}
-                      onChange={e => setCalcParams(p => ({ ...p, pctEfectividad: Number(e.target.value) }))}
+                      onChange={e => setCalcParams(p => ({ ...p, effectivenessPct: Number(e.target.value) }))}
                       className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
                     />
                   </div>
@@ -2260,7 +2260,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <input
                       type="number"
                       value={calcParams.cancellationPct}
-                      onChange={e => setCalcParams(p => ({ ...p, pctCancelados: Number(e.target.value) }))}
+                      onChange={e => setCalcParams(p => ({ ...p, cancellationPct: Number(e.target.value) }))}
                       className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
                     />
                   </div>
@@ -2269,7 +2269,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     <input
                       type="number"
                       value={calcParams.taxPct}
-                      onChange={e => setCalcParams(p => ({ ...p, pctImpuestos: Number(e.target.value) }))}
+                      onChange={e => setCalcParams(p => ({ ...p, taxPct: Number(e.target.value) }))}
                       className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
                     />
                   </div>
@@ -2319,13 +2319,12 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           ...prev,
                           supplierPrice: calcParams.supplierPrice,
                           suggestedPrice: currentCalcResult.suggestedPrice,
-                          sellPrice: currentCalcResult.suggestedPrice,
                           country: calcParams.country
                         }));
                         setActiveTab('analysis');
                         showToastMsg('Valores sugeridos aplicados al Análisis');
                       }}
-                      className="px-4 py-2 bg-white text-indigo-600 hover:bg-zinc-100 rounded-xl text-xs font-black shrink-0 transition shadow-md"
+                      className="px-4 py-2 bg-white text-indigo-600 hover:bg-zinc-100 rounded-xl text-xs font-black shrink-0 transition shadow-md cursor-pointer"
                     >
                       Aplicar al Análisis
                     </button>
@@ -2655,7 +2654,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <div
                         key={kw.id}
                         className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
-                          kw.usado
+                          kw.used
                             ? 'bg-zinc-50/50 dark:bg-zinc-950/20 border-zinc-150 dark:border-zinc-850/50 opacity-60'
                             : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50/30'
                         }`}
@@ -2663,23 +2662,23 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         <label className="flex items-center gap-2.5 flex-1 cursor-pointer select-none bg-transparent">
                           <input
                             type="checkbox"
-                            checked={kw.usado}
+                            checked={kw.used}
                             onChange={() => handleToggleKeyword(kw.id)}
                             className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-200 dark:border-zinc-700 dark:bg-zinc-950 cursor-pointer"
                           />
                           <span
                             className={`text-xs font-semibold ${
-                              kw.usado
+                              kw.used
                                 ? 'line-through text-zinc-400 font-normal'
                                 : 'text-zinc-750 dark:text-zinc-205'
                             }`}
                           >
-                            {kw.texto}
+                            {kw.text}
                           </span>
                         </label>
                         <button
                           onClick={() => handleDeleteKeyword(kw.id)}
-                          className="text-zinc-400 hover:text-rose-500 p-1 rounded-lg transition"
+                          className="text-zinc-400 hover:text-rose-500 p-1 rounded-lg transition cursor-pointer"
                           title="Eliminar palabra"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -2829,7 +2828,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                               <button
                                 type="button"
                                 onClick={() => setStoreForm(prev => ({ ...prev, photo: '' }))}
-                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full text-xs flex items-center justify-center shadow-md hover:bg-rose-600 transition"
+                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full text-xs flex items-center justify-center shadow-md hover:bg-rose-600 transition cursor-pointer"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
@@ -3089,7 +3088,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                 </div>
                 <button
                   onClick={() => setDetailItem(null)}
-                  className="p-1.5 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition text-zinc-400"
+                  className="p-1.5 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition text-zinc-400 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -3349,7 +3348,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
               <div className="p-4 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex gap-2">
                 <button
                   onClick={() => handleExportSingleJSON(detailItem)}
-                  className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-400 bg-white dark:bg-zinc-900 transition hover:bg-zinc-50 flex-1 flex items-center justify-center gap-1.5"
+                  className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-400 bg-white dark:bg-zinc-900 transition hover:bg-zinc-50 flex-1 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   Descargar JSON
@@ -3403,17 +3402,17 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                   <Settings className="w-4 h-4 text-indigo-500" />
                   Gestionar Variables
                 </span>
-                <button onClick={() => setActiveConfigKey(null)} className="p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-400">
+                <button onClick={() => setActiveConfigKey(null)} className="p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-400 cursor-pointer">
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <div className="space-y-3.5">
-                {activeConfigKey === 'fletes' || activeConfigKey === 'costosAdm' || activeConfigKey === 'fulfillments' ? (
+                {activeConfigKey === 'freightCosts' || activeConfigKey === 'adminCosts' || activeConfigKey === 'fulfillmentCosts' ? (
                   <div className="space-y-2.5">
                     <div className="text-[11px] text-zinc-500 font-medium">
-                      {activeConfigKey === 'fletes' ? 'Configure País/Código de flete y su valor base:' :
-                       activeConfigKey === 'costosAdm' ? 'Configure País/Código de costo adm. y su valor:' :
+                      {activeConfigKey === 'freightCosts' ? 'Configure País/Código de flete y su valor base:' :
+                       activeConfigKey === 'adminCosts' ? 'Configure País/Código de costo adm. y su valor:' :
                        'Configure País/Código de costo de fulfillment y su valor:'}
                     </div>
                     <div className="grid grid-cols-2 gap-2">
@@ -3438,8 +3437,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       onClick={handleAddConfigItem}
                       className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition shadow-md shadow-indigo-100/50 dark:shadow-none cursor-pointer"
                     >
-                      {activeConfigKey === 'fletes' ? 'Agregar Flete por País' :
-                       activeConfigKey === 'costosAdm' ? 'Agregar Costo Administrativo' :
+                      {activeConfigKey === 'freightCosts' ? 'Agregar Flete por País' :
+                       activeConfigKey === 'adminCosts' ? 'Agregar Costo Administrativo' :
                        'Agregar Costo Fulfillment'}
                     </button>
                   </div>
@@ -3450,7 +3449,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       value={newConfigItem}
                       onChange={e => setNewConfigItem(e.target.value)}
                       placeholder={
-                        activeConfigKey === 'paises' ? 'Agregar nuevo país...' : 'Agregar nuevo elemento...'
+                        activeConfigKey === 'destinationCountries' ? 'Agregar nuevo país...' : 'Agregar nuevo elemento...'
                       }
                       maxLength={60}
                       className="flex-1 px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 rounded-xl text-xs focus:outline-none"
@@ -3471,16 +3470,16 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                      activeConfigKey === 'stores' ? stores :
                      activeConfigKey === 'collections' ? collections :
                      activeConfigKey === 'actions' ? actions :
-                     activeConfigKey === 'fletes' ? fletes :
-                     activeConfigKey === 'costosAdm' ? adminCosts :
-                     activeConfigKey === 'fulfillments' ? fulfillments :
-                     activeConfigKey === 'paises' ? countries :
+                     activeConfigKey === 'freightCosts' ? freightCosts :
+                     activeConfigKey === 'adminCosts' ? adminCosts :
+                     activeConfigKey === 'fulfillmentCosts' ? fulfillmentCostsList :
+                     activeConfigKey === 'destinationCountries' ? countries :
                      platforms) || []).map((item, idx) => (
                     <div key={idx} className="flex justify-between items-center bg-zinc-50 dark:bg-zinc-950 p-2 rounded-xl border border-zinc-100 dark:border-zinc-800/80">
                       <span className="font-bold text-zinc-800 dark:text-zinc-200">{item}</span>
                       <button
                         onClick={() => handleDeleteConfigItem(item)}
-                        className="p-1 hover:bg-rose-100/50 dark:hover:bg-rose-950/20 text-rose-500 rounded-lg transition"
+                        className="p-1 hover:bg-rose-100/50 dark:hover:bg-rose-950/20 text-rose-500 rounded-lg transition cursor-pointer"
                         title="Quitar elemento"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -3493,7 +3492,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
               <div className="pt-2 flex justify-end">
                 <button
                   onClick={() => setActiveConfigKey(null)}
-                  className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold hover:bg-zinc-50 transition"
+                  className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold hover:bg-zinc-50 transition cursor-pointer"
                 >
                   Cerrar
                 </button>
@@ -3602,7 +3601,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   onClick={() => setConfirmDialog(null)}
-                  className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 rounded-xl text-xs font-bold text-zinc-650 hover:bg-zinc-50 transition"
+                  className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 rounded-xl text-xs font-bold text-zinc-650 hover:bg-zinc-50 transition cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -3611,7 +3610,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                     await confirmDialog.action();
                     setConfirmDialog(null);
                   }}
-                  className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition shadow-md shadow-rose-600/10"
+                  className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition shadow-md shadow-rose-600/10 cursor-pointer"
                 >
                   Confirmar operación
                 </button>
