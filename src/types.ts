@@ -160,25 +160,25 @@ export const LAUNCH_STAGES: { type: LaunchStageType; nombre: string; orden: numb
     ]
   },
   {
-    type: 'campaign',
-    nombre: 'Campaña',
-    orden: 4,
-    defaultItems: [
-      'Facebook Ads configurado',
-      'TikTok Ads configurado',
-      'Segmentación definida',
-      'Presupuesto diario asignado'
-    ]
-  },
-  {
     type: 'checkout',
     nombre: 'Checkout / Releaf',
-    orden: 5,
+    orden: 4,
     defaultItems: [
       'Ofertas de cantidad configuradas',
       'Descuento al cerrar ventana',
       'App de ventas configurada',
       'Flujo de pago probado'
+    ]
+  },
+  {
+    type: 'campaign',
+    nombre: 'Campaña',
+    orden: 5,
+    defaultItems: [
+      'Facebook Ads configurado',
+      'TikTok Ads configurado',
+      'Segmentación definida',
+      'Presupuesto diario asignado'
     ]
   }
 ];

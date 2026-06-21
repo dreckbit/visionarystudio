@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Analisis, TiendaSeguimiento, KeywordSeguimiento, ProductLaunch } from './types';
+import { Analisis, TiendaSeguimiento, KeywordSeguimiento, ProductLaunch, LAUNCH_STAGES } from './types';
 
 const DB_NAME = 'AnalizadorProductos';
 const DB_VERSION = 2;
@@ -410,6 +410,16 @@ export async function getLaunches(): Promise<ProductLaunch[]> {
       if ('adAccount' in data && !('campaignName' in data)) {
         data.campaignName = data.adAccount;
         data.adAccount = '';
+      }
+      // Migrate stage orden values to match current LAUNCH_STAGES definition
+      if (data.stages && Array.isArray(data.stages)) {
+        data.stages = data.stages.map((stage: any) => {
+          const def = LAUNCH_STAGES.find(s => s.type === stage.type);
+          if (def && stage.orden !== def.orden) {
+            stage.orden = def.orden;
+          }
+          return stage;
+        });
       }
       return data as ProductLaunch;
     } catch {

@@ -269,9 +269,6 @@ const StageItemRow: React.FC<{
           {item.notas ? (
             <span className="text-[10px] text-zinc-400 dark:text-zinc-500 italic truncate max-w-[150px]">{item.notas}</span>
           ) : null}
-          {item.fechaCompletado ? (
-            <span className="text-[10px] text-zinc-400">✅ {formatDate(item.fechaCompletado)}</span>
-          ) : null}
         </div>
       </div>
 
@@ -590,8 +587,7 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
         const nowCompleting = !item.completado;
         return {
           ...item,
-          completado: nowCompleting,
-          fechaCompletado: nowCompleting ? nowISO() : undefined
+          completado: nowCompleting
         };
       });
       const allDone = updatedItems.every(i => i.completado);
