@@ -414,10 +414,7 @@ export default function App() {
   }, [formState.supplierPrice]);
 
   // Execute calculator with current params
-  const currentCalcResult = calcularPrecios({
-    ...calcParams,
-    sellPrice: formState.sellPrice || 0
-  });
+  const currentCalcResult = calcularPrecios(calcParams);
 
   // Track calculated suggests inside formula bounds
   useEffect(() => {
@@ -527,7 +524,10 @@ export default function App() {
     setIsCopyingPrompt(true);
     showToastMsg('Cargando prompt maestro...');
     try {
-      const text = await buildMasterPrompt(formState);
+      const text = await buildMasterPrompt(formState, {
+        price2x: currentCalcResult.twoUnitOffer.sellingPrice,
+        price3x: currentCalcResult.threeUnitOffer.sellingPrice
+      });
       await navigator.clipboard.writeText(text);
       showToastMsg('Prompt maestro con datos del producto copiado al portapapeles 🚀');
     } catch (err: any) {

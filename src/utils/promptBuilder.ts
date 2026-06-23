@@ -24,7 +24,10 @@ function formatText(value: string | undefined | null): string {
   return value.trim();
 }
 
-export async function buildMasterPrompt(productData: Partial<Analysis>): Promise<string> {
+export async function buildMasterPrompt(
+  productData: Partial<Analysis>,
+  bundlePrices?: { price2x?: number; price3x?: number }
+): Promise<string> {
   const response = await fetch('/ia_prompt/SISTEMA_MAESTRO_MARKETING_ECOM.md');
 
   if (!response.ok) {
@@ -38,6 +41,23 @@ export async function buildMasterPrompt(productData: Partial<Analysis>): Promise
   const sellPrice = formatCOP(productData.sellPrice);
   const ticket = productData.aov || 'No indicado';
 
+  function isValidBundlePrice(value: number | undefined | null): value is number {
+    return value !== undefined && value !== null && !Number.isNaN(value) && value > 0;
+  }
+
+  const isBundle = /bundle/i.test(productData.offerType || '');
+  const bundleParts: string[] = [];
+  if (bundlePrices && isValidBundlePrice(bundlePrices.price2x)) {
+    bundleParts.push(`2 unidades por ${formatCOP(bundlePrices.price2x)}`);
+  }
+  if (bundlePrices && isValidBundlePrice(bundlePrices.price3x)) {
+    bundleParts.push(`3 unidades por ${formatCOP(bundlePrices.price3x)}`);
+  }
+  const bundleLine =
+    isBundle && bundleParts.length > 0
+      ? `- **Precios de bundle calculados:** ${bundleParts.join(' / ')}\n`
+      : '';
+
   const briefSection = `
 # BRIEF DEL PRODUCTO
 
@@ -47,8 +67,6 @@ export async function buildMasterPrompt(productData: Partial<Analysis>): Promise
 - **Opiniones y reviews clave:** ${formatText(productData.devReviews)}
 - **Tipo de Oferta:** ${formatText(productData.offerType)}
 - **Detalles de la Oferta:** ${formatText(productData.offerDetails)}
-- **Recursos gráficos (links):** ${formatText(productData.devGraphicResources)}
-- **Recursos de video (links):** ${formatText(productData.devVideoResources)}
 `;
 
   const contextSection = `
@@ -58,7 +76,7 @@ export async function buildMasterPrompt(productData: Partial<Analysis>): Promise
 - **Nivel de ticket:** ${ticket}
 - **Tipo de Oferta:** ${formatText(productData.offerType)}
 - **Detalles de la Oferta:** ${formatText(productData.offerDetails)}
-- **Ángulo principal de venta:** ${formatText(productData.sellingAngle)}
+${bundleLine}- **Ángulo principal de venta:** ${formatText(productData.sellingAngle)}
 - **Tienda destino:** ${formatText(productData.store)}
 - **Colección:** ${formatText(productData.collection)}
 - **Veredicto del análisis:** ${formatText(productData.result)} (Score: ${productData.score ?? 'No indicado'})
