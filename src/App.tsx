@@ -1777,7 +1777,7 @@ export default function App() {
 
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Imágenes de Referencia (máximo 4)</label>
-                        <div className="grid grid-cols-6 gap-2">
+                        <div className="grid grid-cols-8 gap-2">
                           {(formState.referenceImages || []).map((img, idx) => (
                             <div key={idx} className="relative group">
                               <div className="aspect-square rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden">
@@ -3486,7 +3486,7 @@ export default function App() {
                             <div className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
                               <span className="text-zinc-500 dark:text-zinc-400 font-bold text-xs block">Imágenes de Referencia</span>
                               {detailItem.referenceImages && detailItem.referenceImages.length > 0 ? (
-                                <div className="grid grid-cols-6 gap-2">
+                                <div className="grid grid-cols-8 gap-2">
                                   {detailItem.referenceImages.map((img, idx) => (
                                     <div key={idx} className="aspect-square rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden">
                                       <img src={sanitizeImageUrl(img)} alt={`Referencia ${idx + 1}`} className="w-full h-full object-cover" />
