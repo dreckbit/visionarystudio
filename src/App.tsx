@@ -106,6 +106,11 @@ import {
 
 import { buildMasterPrompt } from './utils/promptBuilder';
 
+import { createContainer } from '@/infrastructure/container';
+import { AiGenerationPanel } from '@/presentation/ai/components/AiGenerationPanel';
+
+const aiContainer = createContainer();
+
 const ReferenceImagesSection: React.FC<{ images?: string[] }> = ({ images }) => (
   <div className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
     <span className="text-zinc-500 dark:text-zinc-400 font-bold text-xs block">Imágenes de Referencia</span>
@@ -1819,6 +1824,15 @@ export default function App() {
                         </div>
                       </div>
 
+                      <AiGenerationPanel
+                        container={aiContainer}
+                        analysis={formState}
+                        bundlePrices={{
+                          price2x: currentCalcResult.twoUnitOffer?.sellingPrice,
+                          price3x: currentCalcResult.threeUnitOffer?.sellingPrice
+                        }}
+                      />
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                         <div>
                           <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Recursos Gráficos (Links separados por saltos de línea)</label>
@@ -3505,6 +3519,10 @@ export default function App() {
                                 <React.Fragment key={`dev-${fIdx}`}>
                                   {card}
                                   <ReferenceImagesSection images={detailItem.referenceImages} />
+                                  <AiGenerationPanel
+                                    container={aiContainer}
+                                    analysis={detailItem}
+                                  />
                                 </React.Fragment>
                               );
                             }

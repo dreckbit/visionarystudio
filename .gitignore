@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Server
+server/.env
+server/dist/
+server/node_modules/
