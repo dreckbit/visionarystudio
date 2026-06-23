@@ -106,6 +106,23 @@ import {
 
 import { buildMasterPrompt } from './utils/promptBuilder';
 
+const ReferenceImagesSection: React.FC<{ images?: string[] }> = ({ images }) => (
+  <div className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
+    <span className="text-zinc-500 dark:text-zinc-400 font-bold text-xs block">Imágenes de Referencia</span>
+    {images && images.length > 0 ? (
+      <div className="grid grid-cols-8 gap-2">
+        {images.map((img, idx) => (
+          <div key={idx} className="aspect-square rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden">
+            <img src={sanitizeImageUrl(img)} alt={`Referencia ${idx + 1}`} className="w-full h-full object-cover" />
+          </div>
+        ))}
+      </div>
+    ) : (
+      <span className="text-xs text-zinc-800 dark:text-zinc-205 font-semibold">—</span>
+    )}
+  </div>
+);
+
 const ExpandableTextCard: React.FC<{
   label: string;
   text: string;
@@ -3353,7 +3370,7 @@ export default function App() {
                             let isExpanded = false;
                             let setIsExpanded = (val: boolean | ((prev: boolean) => boolean)) => {};
                             let limit = 8;
-                            
+
                             if (fIdx === 0) {
                               isExpanded = isDetailRefNameExpanded;
                               setIsExpanded = setIsDetailRefNameExpanded;
@@ -3367,34 +3384,34 @@ export default function App() {
                               setIsExpanded = setIsDetailReviewsExpanded;
                               limit = 8;
                             } else if (fIdx === 3) {
-                              isExpanded = isDetailRecursosGraficosExpanded;
-                              setIsExpanded = setIsDetailRecursosGraficosExpanded;
-                              limit = 3;
-                            } else if (fIdx === 4) {
-                              isExpanded = isDetailRecursosVideoExpanded;
-                              setIsExpanded = setIsDetailRecursosVideoExpanded;
-                              limit = 3;
-                            } else if (fIdx === 5) {
                               isExpanded = isDetailOfferTypeExpanded;
                               setIsExpanded = setIsDetailOfferTypeExpanded;
                               limit = 3;
-                            } else if (fIdx === 6) {
+                            } else if (fIdx === 4) {
                               isExpanded = isDetailOfferDetailsExpanded;
                               setIsExpanded = setIsDetailOfferDetailsExpanded;
                               limit = 8;
+                            } else if (fIdx === 5) {
+                              isExpanded = isDetailRecursosGraficosExpanded;
+                              setIsExpanded = setIsDetailRecursosGraficosExpanded;
+                              limit = 3;
+                            } else if (fIdx === 6) {
+                              isExpanded = isDetailRecursosVideoExpanded;
+                              setIsExpanded = setIsDetailRecursosVideoExpanded;
+                              limit = 3;
                             }
 
                             const hasContent = field.val && field.val !== '—' && field.val.trim() !== '';
                             const rawText = field.val || '—';
                             let showToggle = hasContent;
-                            if (fIdx === 3 || fIdx === 4) {
+                            if (fIdx === 5 || fIdx === 6) {
                               const lines = rawText.split('\n');
                               const urlCount = lines.filter(l => l.trim().startsWith('http://') || l.trim().startsWith('https://')).length;
                               showToggle = urlCount > 3;
                             }
 
-                            return (
-                              <div key={fIdx} className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
+                            const card = (
+                              <div className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
                                 <div className="flex justify-between items-center bg-transparent">
                                   <span className="text-zinc-500 dark:text-zinc-400 font-bold text-xs">{field.label}</span>
                                   {showToggle && (
@@ -3409,7 +3426,7 @@ export default function App() {
                                 </div>
                                 <div
                                   className="text-xs text-zinc-800 dark:text-zinc-205 font-semibold whitespace-pre-wrap leading-relaxed break-words text-left"
-                                  style={fIdx === 3 || fIdx === 4 ? {} : (isExpanded ? {} : {
+                                  style={fIdx === 5 || fIdx === 6 ? {} : (isExpanded ? {} : {
                                     display: '-webkit-box',
                                     WebkitLineClamp: limit,
                                     WebkitBoxOrient: 'vertical',
@@ -3420,7 +3437,7 @@ export default function App() {
                                     const text = field.val || '—';
                                     if (text === '—') return '—';
 
-                                    if (fIdx === 3 || fIdx === 4) {
+                                    if (fIdx === 5 || fIdx === 6) {
                                       const lines = text.split('\n');
                                       const urlLines: { trimmed: string; lIdx: number }[] = [];
                                       const nonUrlLines: { line: string; lIdx: number }[] = [];
@@ -3482,21 +3499,18 @@ export default function App() {
                                 </div>
                               </div>
                             );
+
+                            if (fIdx === 4) {
+                              return (
+                                <React.Fragment key={`dev-${fIdx}`}>
+                                  {card}
+                                  <ReferenceImagesSection images={detailItem.referenceImages} />
+                                </React.Fragment>
+                              );
+                            }
+
+                            return card;
                           })}
-                            <div className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
-                              <span className="text-zinc-500 dark:text-zinc-400 font-bold text-xs block">Imágenes de Referencia</span>
-                              {detailItem.referenceImages && detailItem.referenceImages.length > 0 ? (
-                                <div className="grid grid-cols-8 gap-2">
-                                  {detailItem.referenceImages.map((img, idx) => (
-                                    <div key={idx} className="aspect-square rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden">
-                                      <img src={sanitizeImageUrl(img)} alt={`Referencia ${idx + 1}`} className="w-full h-full object-cover" />
-                                    </div>
-                                  ))}
-                                </div>
-                              ) : (
-                                <span className="text-xs text-zinc-800 dark:text-zinc-205 font-semibold">—</span>
-                              )}
-                            </div>
                           </>
                         ) : (
                           group.items.map((field, fIdx) => {
