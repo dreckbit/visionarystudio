@@ -74,6 +74,8 @@ import {
   saveAdminCosts,
   getFulfillmentCosts,
   saveFulfillmentCosts,
+  getOfferTypes,
+  saveOfferTypes,
   getStoreTracking,
   saveStoreTracking,
   getKeywordTracking,
@@ -170,6 +172,7 @@ export default function App() {
   const [countries, setCountries] = useState<string[]>([]);
   const [adminCosts, setAdminCosts] = useState<string[]>([]);
   const [fulfillmentCostsList, setFulfillmentCostsList] = useState<string[]>([]);
+  const [offerTypes, setOfferTypes] = useState<string[]>([]);
 
   // Store checking and keyword tracking states
   const [storeTrackingList, setStoreTrackingList] = useState<StoreTrackingEntry[]>([]);
@@ -235,6 +238,8 @@ export default function App() {
     devReviews: '',
     devGraphicResources: '',
     devVideoResources: '',
+    offerType: '',
+    offerDetails: '',
   });
 
   const [isDevCardExpanded, setIsDevCardExpanded] = useState<boolean>(true);
@@ -253,6 +258,8 @@ export default function App() {
   const [isDetailReviewsExpanded, setIsDetailReviewsExpanded] = useState<boolean>(false);
   const [isDetailRecursosGraficosExpanded, setIsDetailRecursosGraficosExpanded] = useState<boolean>(false);
   const [isDetailRecursosVideoExpanded, setIsDetailRecursosVideoExpanded] = useState<boolean>(false);
+  const [isDetailOfferTypeExpanded, setIsDetailOfferTypeExpanded] = useState<boolean>(false);
+  const [isDetailOfferDetailsExpanded, setIsDetailOfferDetailsExpanded] = useState<boolean>(false);
   const [expandedLongText, setExpandedLongText] = useState<Record<string, boolean>>({});
 
   const toggleLongText = (key: string) => setExpandedLongText(prev => ({ ...prev, [key]: !prev[key] }));
@@ -263,12 +270,14 @@ export default function App() {
     setIsDetailReviewsExpanded(false);
     setIsDetailRecursosGraficosExpanded(false);
     setIsDetailRecursosVideoExpanded(false);
+    setIsDetailOfferTypeExpanded(false);
+    setIsDetailOfferDetailsExpanded(false);
     setExpandedLongText({});
     setDetailItem(product);
   };
 
   // Manage config modal states
-  const [activeConfigKey, setActiveConfigKey] = useState<'developers' | 'adAccounts' | 'stores' | 'collections' | 'actions' | 'platforms' | 'freightCosts' | 'destinationCountries' | 'adminCosts' | 'fulfillmentCosts' | null>(null);
+  const [activeConfigKey, setActiveConfigKey] = useState<'developers' | 'adAccounts' | 'stores' | 'collections' | 'actions' | 'platforms' | 'freightCosts' | 'destinationCountries' | 'adminCosts' | 'fulfillmentCosts' | 'offerTypes' | null>(null);
   const [newConfigItem, setNewConfigItem] = useState<string>('');
   const [newFleteCountry, setNewFleteCountry] = useState<string>('');
   const [newFleteValue, setNewFleteValue] = useState<string>('');
@@ -358,6 +367,9 @@ export default function App() {
 
       const fffs = await getFulfillmentCosts();
       setFulfillmentCostsList(fffs);
+
+      const offers = await getOfferTypes();
+      setOfferTypes(offers);
 
       const stores_check = await getStoreTracking();
       setStoreTrackingList(stores_check);
@@ -501,6 +513,8 @@ export default function App() {
       devReviews: '',
       devGraphicResources: '',
       devVideoResources: '',
+      offerType: '',
+      offerDetails: '',
     });
     if (!silent) showToastMsg('Formulario restablecido para un nuevo análisis');
   };
@@ -512,6 +526,8 @@ export default function App() {
     const refReviews = formState.devReviews || 'No indicadas';
     const refRecursosGraficos = formState.devGraphicResources || 'No indicados';
     const refRecursosVideo = formState.devVideoResources || 'No indicados';
+    const refOfferType = formState.offerType || 'No indicado';
+    const refOfferDetails = formState.offerDetails || 'No indicados';
 
     const text = `=== INFORME DE DESARROLLO DE PRODUCTO (PARA ENVIAR A IA) ===
 
@@ -526,6 +542,12 @@ ${refDesc}
 
 [OPINIONES & REVIEWS CLAVE (INSIGHTS)]
 ${refReviews}
+
+[TIPO DE OFERTA]
+${refOfferType}
+
+[DETALLES DE LA OFERTA]
+${refOfferDetails}
 
 [RECURSOS GRÁFICOS (LINKS)]
 ${refRecursosGraficos}
@@ -547,6 +569,8 @@ Aquí tienes la información recopilada del competidor:
 - Producto de Referencia: ${refName}
 - Información/Descripción Base: ${refDesc}
 - Reviews/Comentarios Clave: ${refReviews}
+- Tipo de Oferta: ${refOfferType}
+- Detalles de la Oferta: ${refOfferDetails}
 
 Por favor, genera respuestas enfocadas en conversión directa (Direct Response Copywriting)."
 ==================================================`;
@@ -562,6 +586,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
     const refReviews = item.devReviews || 'No indicadas';
     const refRecursosGraficos = item.devGraphicResources || 'No indicados';
     const refRecursosVideo = item.devVideoResources || 'No indicados';
+    const refOfferType = item.offerType || 'No indicado';
+    const refOfferDetails = item.offerDetails || 'No indicados';
 
     const text = `=== INFORME DE DESARROLLO DE PRODUCTO (PARA ENVIAR A IA) ===
 
@@ -576,6 +602,12 @@ ${refDesc}
 
 [OPINIONES & REVIEWS CLAVE (INSIGHTS)]
 ${refReviews}
+
+[TIPO DE OFERTA]
+${refOfferType}
+
+[DETALLES DE LA OFERTA]
+${refOfferDetails}
 
 [RECURSOS GRÁFICOS (LINKS)]
 ${refRecursosGraficos}
@@ -597,6 +629,8 @@ Aquí tienes la información recopilada del competidor:
 - Producto de Referencia: ${refName}
 - Información/Descripción Base: ${refDesc}
 - Reviews/Comentarios Clave: ${refReviews}
+- Tipo de Oferta: ${refOfferType}
+- Detalles de la Oferta: ${refOfferDetails}
 
 Por favor, genera respuestas enfocadas en conversión directa (Direct Response Copywriting)."
 ==================================================`;
@@ -823,6 +857,11 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
           updated = [...countries, trimmed].sort();
           await saveDestinationCountries(updated);
           setCountries(updated);
+        } else if (activeConfigKey === 'offerTypes') {
+          if (offerTypes.includes(trimmed)) { showToastMsg('Este tipo de oferta ya existe', 'error'); return; }
+          updated = [...offerTypes, trimmed].sort();
+          await saveOfferTypes(updated);
+          setOfferTypes(updated);
         }
         setNewConfigItem('');
       }
@@ -889,6 +928,11 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
         updated = platforms.filter(d => d !== val);
         await savePlatforms(updated);
         setPlatforms(updated);
+      } else if (activeConfigKey === 'offerTypes') {
+        if (offerTypes.length <= 1) { showToastMsg('Se requiere al menos un tipo de oferta disponible', 'error'); return; }
+        updated = offerTypes.filter(d => d !== val);
+        await saveOfferTypes(updated);
+        setOfferTypes(updated);
       }
 
       showToastMsg('Elemento eliminado');
@@ -1704,6 +1748,38 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                           placeholder="Pega las opiniones más comunes de compradores, dolores críticos del cliente, o malas experiencias que sirvan para tus ángulos..."
                           value={formState.devReviews || ''}
                           onChange={e => setFormState(prev => ({ ...prev, devReviews: e.target.value }))}
+                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none text-zinc-800 dark:text-zinc-200"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Tipo de Oferta</label>
+                          <button
+                            type="button"
+                            onClick={() => setActiveConfigKey('offerTypes')}
+                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
+                            title="Gestionar tipos de oferta disponibles"
+                          >
+                            <Settings className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <CustomSelect
+                          value={formState.offerType || ''}
+                          onChange={val => setFormState(prev => ({ ...prev, offerType: val }))}
+                          placeholder="Seleccioná una estrategia de oferta..."
+                          options={offerTypes.map(o => ({ value: o, label: o }))}
+                          className="w-full"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Detalles de la Oferta (parámetros)</label>
+                        <textarea
+                          rows={3}
+                          placeholder="Ej: Combo de 2 unidades del mismo producto. Precio: 1x $60.000 / 2x $90.000. Ahorro: $30.000."
+                          value={formState.offerDetails || ''}
+                          onChange={e => setFormState(prev => ({ ...prev, offerDetails: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none text-zinc-800 dark:text-zinc-200"
                         />
                       </div>
@@ -3213,6 +3289,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         { label: 'Producto de Referencia', val: detailItem.devReferenceName || '—' },
                         { label: 'Descripción Competencia', val: detailItem.devDescription || '—' },
                         { label: 'Opiniones y Reviews', val: detailItem.devReviews || '—' },
+                        { label: 'Tipo de Oferta', val: detailItem.offerType || '—' },
+                        { label: 'Detalles de la Oferta', val: detailItem.offerDetails || '—' },
                         { label: 'Recursos Gráficos', val: detailItem.devGraphicResources || '', copyable: true },
                         { label: 'Recursos de Video', val: detailItem.devVideoResources || '', copyable: true }
                       ]
@@ -3272,6 +3350,14 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                               isExpanded = isDetailRecursosVideoExpanded;
                               setIsExpanded = setIsDetailRecursosVideoExpanded;
                               limit = 3;
+                            } else if (fIdx === 5) {
+                              isExpanded = isDetailOfferTypeExpanded;
+                              setIsExpanded = setIsDetailOfferTypeExpanded;
+                              limit = 3;
+                            } else if (fIdx === 6) {
+                              isExpanded = isDetailOfferDetailsExpanded;
+                              setIsExpanded = setIsDetailOfferDetailsExpanded;
+                              limit = 8;
                             }
 
                             const hasContent = field.val && field.val !== '—' && field.val.trim() !== '';
@@ -3476,7 +3562,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
               <div className="flex justify-between items-center border-b border-zinc-100 dark:border-zinc-800 pb-3">
                 <span className="font-extrabold text-sm uppercase tracking-wider text-zinc-750 flex items-center gap-1.5 flex-1">
                   <Settings className="w-4 h-4 text-indigo-500" />
-                  Gestionar Variables
+                  {activeConfigKey === 'offerTypes' ? 'Tipos de Oferta' : 'Gestionar Variables'}
                 </span>
                 <button onClick={() => setActiveConfigKey(null)} className="p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-400 cursor-pointer">
                   <X className="w-4 h-4" />
@@ -3525,7 +3611,8 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       value={newConfigItem}
                       onChange={e => setNewConfigItem(e.target.value)}
                       placeholder={
-                        activeConfigKey === 'destinationCountries' ? 'Agregar nuevo país...' : 'Agregar nuevo elemento...'
+                        activeConfigKey === 'destinationCountries' ? 'Agregar nuevo país...' :
+                        activeConfigKey === 'offerTypes' ? 'Agregar nuevo tipo de oferta...' : 'Agregar nuevo elemento...'
                       }
                       maxLength={60}
                       className="flex-1 px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 rounded-xl text-xs focus:outline-none"
@@ -3550,6 +3637,7 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                      activeConfigKey === 'adminCosts' ? adminCosts :
                      activeConfigKey === 'fulfillmentCosts' ? fulfillmentCostsList :
                      activeConfigKey === 'destinationCountries' ? countries :
+                     activeConfigKey === 'offerTypes' ? offerTypes :
                      platforms) || []).map((item, idx) => (
                     <div key={idx} className="flex justify-between items-center bg-zinc-50 dark:bg-zinc-950 p-2 rounded-xl border border-zinc-100 dark:border-zinc-800/80">
                       <span className="font-bold text-zinc-800 dark:text-zinc-200">{item}</span>

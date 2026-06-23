@@ -40,7 +40,9 @@ export interface Analysis {
   devReviews?: string;
   devGraphicResources?: string;
   devVideoResources?: string;
-  
+  offerType?: string;
+  offerDetails?: string;
+
   country?: Country;
 
   // Computed & Metadata properties

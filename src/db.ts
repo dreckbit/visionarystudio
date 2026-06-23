@@ -16,6 +16,12 @@ export const STORES_DEFAULT = ['Tienda Propia', 'Amazon', 'Mercado Libre', 'Shop
 export const COLLECTIONS_DEFAULT = ['Hogar', 'Cuidado Personal', 'Accesorios', 'Tecnología', 'Deportes', 'Otro'];
 export const ACTIONS_DEFAULT = ['TESTEAR', 'DESARROLLAR', 'ESCALAR', 'PAUSADO', 'SIN ACCIÓN'];
 export const PLATFORMS_DEFAULT = ['Dropi', 'Mercado Libre', 'Shopify', 'Otra'];
+export const OFFER_TYPES_DEFAULT = [
+  'Clásico Irresistible (ticket medio-alto)',
+  'Bundle "Lleva más, paga menos" (económicos)',
+  'Urgencia + Regalo (nicho)',
+  'Garantía de Hierro (desconfianza)'
+];
 export const FREIGHT_COSTS_DEFAULT = ['CO - 15500', 'MX - 180', 'EC - 7', 'ES - 5', 'CL - 6500', 'PE - 15'];
 export const COUNTRIES_DEFAULT = ['Colombia', 'Mexico', 'Ecuador', 'España', 'Chile', 'Peru'];
 export const ADMIN_COSTS_DEFAULT = ['CO - 2000', 'MX - 20', 'EC - 2', 'ES - 1', 'CL - 800', 'PE - 2'];
@@ -100,6 +106,8 @@ export function sanitizeAnalysis(data: Partial<Analysis>): Analysis {
     devReviews: data.devReviews || '',
     devGraphicResources: data.devGraphicResources || '',
     devVideoResources: data.devVideoResources || '',
+    offerType: data.offerType || '',
+    offerDetails: data.offerDetails || '',
     // Computed fields
     score: Number(data.score) || 0,
     result: data.result || '',
@@ -360,6 +368,14 @@ export async function getFulfillmentCosts(): Promise<string[]> {
 
 export async function saveFulfillmentCosts(lista: string[]): Promise<void> {
   await saveStrList('fulfillmentCosts', lista);
+}
+
+export async function getOfferTypes(): Promise<string[]> {
+  return getStrList('offerTypes', OFFER_TYPES_DEFAULT);
+}
+
+export async function saveOfferTypes(lista: string[]): Promise<void> {
+  await saveStrList('offerTypes', lista);
 }
 
 export async function getStoreTracking(): Promise<StoreTrackingEntry[]> {
