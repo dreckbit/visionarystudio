@@ -47,6 +47,7 @@ import {
 } from 'lucide-react';
 
 import { sanitizeUrl, sanitizeImageUrl } from './utils/sanitize';
+import { fileToBase64, validateImageFile } from './utils/image';
 import { Analysis, CalcParams, Country, KeywordTrackingEntry, StoreTrackingEntry, LAUNCH_STAGES } from './types';
 import {
   saveAnalysis,
@@ -243,6 +244,7 @@ export default function App() {
     devVideoResources: '',
     offerType: '',
     offerDetails: '',
+    referenceImages: [],
   });
 
   const [isDevCardExpanded, setIsDevCardExpanded] = useState<boolean>(true);
@@ -475,6 +477,66 @@ export default function App() {
     }
   };
 
+  const handleReferenceImagesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) {
+      e.target.value = '';
+      return;
+    }
+
+    const current = formState.referenceImages || [];
+    const remainingSlots = 4 - current.length;
+
+    if (remainingSlots <= 0) {
+      showToastMsg('Máximo 4 imágenes de referencia permitidas', 'error');
+      e.target.value = '';
+      return;
+    }
+
+    const filesToProcess: File[] = [];
+    for (let i = 0; i < Math.min(files.length, remainingSlots); i++) {
+      filesToProcess.push(files[i]);
+    }
+    const results: string[] = [];
+    const errors: string[] = [];
+
+    for (const file of filesToProcess) {
+      const validationError = validateImageFile(file, 2);
+      if (validationError) {
+        errors.push(validationError);
+        continue;
+      }
+      try {
+        const base64 = await fileToBase64(file);
+        results.push(base64);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Error desconocido';
+        errors.push(`Error al procesar "${file.name}": ${message}`);
+      }
+    }
+
+    if (results.length > 0) {
+      setFormState(prev => ({
+        ...prev,
+        referenceImages: [...(prev.referenceImages || []), ...results]
+      }));
+      showToastMsg(`${results.length} imagen(es) de referencia agregada(s)`);
+    }
+
+    if (errors.length > 0) {
+      showToastMsg(errors.join('. '), 'error');
+    }
+
+    e.target.value = '';
+  };
+
+  const removeReferenceImage = (index: number) => {
+    setFormState(prev => ({
+      ...prev,
+      referenceImages: (prev.referenceImages || []).filter((_, i) => i !== index)
+    }));
+  };
+
   // DB Handlers
   const handleNewForm = (silent: boolean = false) => {
     setEditingId(null);
@@ -516,6 +578,7 @@ export default function App() {
       devVideoResources: '',
       offerType: '',
       offerDetails: '',
+      referenceImages: [],
     });
     if (!silent) showToastMsg('Formulario restablecido para un nuevo análisis');
   };
@@ -1710,6 +1773,33 @@ export default function App() {
                           onChange={e => setFormState(prev => ({ ...prev, offerDetails: e.target.value }))}
                           className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none text-zinc-800 dark:text-zinc-200"
                         />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Imágenes de Referencia (máximo 4)</label>
+                        <div className="grid grid-cols-6 gap-2">
+                          {(formState.referenceImages || []).map((img, idx) => (
+                            <div key={idx} className="relative group">
+                              <div className="aspect-square rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden">
+                                <img src={sanitizeImageUrl(img)} alt={`Referencia ${idx + 1}`} className="w-full h-full object-cover" />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => removeReferenceImage(idx)}
+                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full text-xs flex items-center justify-center shadow-md hover:bg-rose-600 transition cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                          {(formState.referenceImages || []).length < 4 && (
+                            <label className="aspect-square rounded-xl border-2 border-dashed border-zinc-250 dark:border-zinc-805 hover:border-indigo-500 dark:hover:border-indigo-500 hover:bg-indigo-50/5 dark:hover:bg-indigo-950/10 flex flex-col items-center justify-center cursor-pointer transition-all">
+                              <input type="file" accept="image/*" multiple onChange={handleReferenceImagesChange} className="hidden" />
+                              <Plus className="w-5 h-5 text-zinc-400 dark:text-zinc-500 mb-1" />
+                              <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-semibold">Agregar</span>
+                            </label>
+                          )}
+                        </div>
                       </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
@@ -3258,7 +3348,8 @@ export default function App() {
                       </div>
                       <div className="space-y-1.5 text-xs">
                         {group.isDev ? (
-                          group.items.map((field, fIdx) => {
+                          <>
+                            {group.items.map((field, fIdx) => {
                             let isExpanded = false;
                             let setIsExpanded = (val: boolean | ((prev: boolean) => boolean)) => {};
                             let limit = 8;
@@ -3391,7 +3482,22 @@ export default function App() {
                                 </div>
                               </div>
                             );
-                          })
+                          })}
+                            <div className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
+                              <span className="text-zinc-500 dark:text-zinc-400 font-bold text-xs block">Imágenes de Referencia</span>
+                              {detailItem.referenceImages && detailItem.referenceImages.length > 0 ? (
+                                <div className="grid grid-cols-6 gap-2">
+                                  {detailItem.referenceImages.map((img, idx) => (
+                                    <div key={idx} className="aspect-square rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden">
+                                      <img src={sanitizeImageUrl(img)} alt={`Referencia ${idx + 1}`} className="w-full h-full object-cover" />
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-xs text-zinc-800 dark:text-zinc-205 font-semibold">—</span>
+                              )}
+                            </div>
+                          </>
                         ) : (
                           group.items.map((field, fIdx) => {
                             if (field.longText) {

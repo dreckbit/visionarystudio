@@ -42,6 +42,7 @@ export interface Analysis {
   devVideoResources?: string;
   offerType?: string;
   offerDetails?: string;
+  referenceImages?: string[];
 
   country?: Country;
 

@@ -108,6 +108,7 @@ export function sanitizeAnalysis(data: Partial<Analysis>): Analysis {
     devVideoResources: data.devVideoResources || '',
     offerType: data.offerType || '',
     offerDetails: data.offerDetails || '',
+    referenceImages: Array.isArray(data.referenceImages) ? data.referenceImages : [],
     // Computed fields
     score: Number(data.score) || 0,
     result: data.result || '',
