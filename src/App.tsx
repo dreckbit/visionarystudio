@@ -37,6 +37,7 @@ import {
   PlusCircle,
   Tag,
   Copy,
+  Loader2,
   Lightbulb,
   Store,
   ListTodo,
@@ -101,6 +102,8 @@ import {
   CPA2_BY_COUNTRY,
   formatCurrency
 } from './utils/calculator';
+
+import { buildMasterPrompt } from './utils/promptBuilder';
 
 const ExpandableTextCard: React.FC<{
   label: string;
@@ -245,6 +248,7 @@ export default function App() {
   const [isDevCardExpanded, setIsDevCardExpanded] = useState<boolean>(true);
   const [isCriticalRuleExpanded, setIsCriticalRuleExpanded] = useState<boolean>(false);
   const [isMarketplaceMessageExpanded, setIsMarketplaceMessageExpanded] = useState<boolean>(false);
+  const [isCopyingPrompt, setIsCopyingPrompt] = useState<boolean>(false);
 
   const [suppliersInputStr, setSuppliersInputStr] = useState<string>('');
 
@@ -519,124 +523,32 @@ export default function App() {
     if (!silent) showToastMsg('Formulario restablecido para un nuevo análisis');
   };
 
-  const handleCopyDevInfo = () => {
-    const pName = formState.productName || 'Sin nombre definido';
-    const refName = formState.devReferenceName || 'No indicado';
-    const refDesc = formState.devDescription || 'No indicada';
-    const refReviews = formState.devReviews || 'No indicadas';
-    const refRecursosGraficos = formState.devGraphicResources || 'No indicados';
-    const refRecursosVideo = formState.devVideoResources || 'No indicados';
-    const refOfferType = formState.offerType || 'No indicado';
-    const refOfferDetails = formState.offerDetails || 'No indicados';
-
-    const text = `=== INFORME DE DESARROLLO DE PRODUCTO (PARA ENVIAR A IA) ===
-
-[INFORMACIÓN DEL NUEVO PRODUCTO]
-- Nombre tentativo: ${pName}
-
-[COMPETENCIA & MARKETPLACES ENCONTRADOS]
-- Producto / Link de Referencia en Amazon / ML: ${refName}
-
-[DESCRIPCIÓN Base & CARACTERÍSTICAS]
-${refDesc}
-
-[OPINIONES & REVIEWS CLAVE (INSIGHTS)]
-${refReviews}
-
-[TIPO DE OFERTA]
-${refOfferType}
-
-[DETALLES DE LA OFERTA]
-${refOfferDetails}
-
-[RECURSOS GRÁFICOS (LINKS)]
-${refRecursosGraficos}
-
-[RECURSOS DE VIDEO (LINKS)]
-${refRecursosVideo}
-
-==================================================
-PROMPT RECOMENDADO PARA COPYS Y NAMING CON OTRA IA:
-"Hola. Estoy desarrollando un nuevo producto para mi tienda online de ecommerce. He investigado el producto de referencia y recopilado descripciones y opiniones reales de compradores en marketplaces. 
-
-Basándote en estos datos, ayúdame con las siguientes tareas de marketing y copywriting:
-1. Naming Persuasivo: Genera 5 nombres comerciales creativos, fáciles de recordar y orientados a ventas para el mercado de Colombia/Hispanoamérica.
-2. Ángulos de Venta (Hooks): Identifica los 3 dolores o deseos más grandes de los clientes (basados en las reviews malas y buenas de la competencia) y redacta 3 ganchos publicitarios disruptivos.
-3. Propuesta de Valor: Escribe una breve propuesta de valor para usar de encabezado en mi landing page.
-4. Objeciones Resueltas: Identifica las 2 quejas principales en las opiniones y describe cómo podemos posicionar nuestro producto para resolverlas de antemano.
-
-Aquí tienes la información recopilada del competidor:
-- Producto de Referencia: ${refName}
-- Información/Descripción Base: ${refDesc}
-- Reviews/Comentarios Clave: ${refReviews}
-- Tipo de Oferta: ${refOfferType}
-- Detalles de la Oferta: ${refOfferDetails}
-
-Por favor, genera respuestas enfocadas en conversión directa (Direct Response Copywriting)."
-==================================================`;
-
-    navigator.clipboard.writeText(text);
-    showToastMsg('Ficha de desarrollo y Prompt de IA copiados al portapapeles 🚀');
+  const handleCopyDevInfo = async () => {
+    setIsCopyingPrompt(true);
+    showToastMsg('Cargando prompt maestro...');
+    try {
+      const text = await buildMasterPrompt(formState);
+      await navigator.clipboard.writeText(text);
+      showToastMsg('Prompt maestro con datos del producto copiado al portapapeles 🚀');
+    } catch (err: any) {
+      showToastMsg(err.message || 'Error al cargar el prompt maestro', 'error');
+    } finally {
+      setIsCopyingPrompt(false);
+    }
   };
 
-  const handleCopyDetailItemDevInfo = (item: Analysis) => {
-    const pName = item.productName || 'Sin nombre definido';
-    const refName = item.devReferenceName || 'No indicado';
-    const refDesc = item.devDescription || 'No indicada';
-    const refReviews = item.devReviews || 'No indicadas';
-    const refRecursosGraficos = item.devGraphicResources || 'No indicados';
-    const refRecursosVideo = item.devVideoResources || 'No indicados';
-    const refOfferType = item.offerType || 'No indicado';
-    const refOfferDetails = item.offerDetails || 'No indicados';
-
-    const text = `=== INFORME DE DESARROLLO DE PRODUCTO (PARA ENVIAR A IA) ===
-
-[INFORMACIÓN DEL NUEVO PRODUCTO]
-- Nombre tentativo: ${pName}
-
-[COMPETENCIA & MARKETPLACES ENCONTRADOS]
-- Producto / Link de Referencia en Amazon / ML: ${refName}
-
-[DESCRIPCIÓN Base & CARACTERÍSTICAS]
-${refDesc}
-
-[OPINIONES & REVIEWS CLAVE (INSIGHTS)]
-${refReviews}
-
-[TIPO DE OFERTA]
-${refOfferType}
-
-[DETALLES DE LA OFERTA]
-${refOfferDetails}
-
-[RECURSOS GRÁFICOS (LINKS)]
-${refRecursosGraficos}
-
-[RECURSOS DE VIDEO (LINKS)]
-${refRecursosVideo}
-
-==================================================
-PROMPT RECOMENDADO PARA COPYS Y NAMING CON OTRA IA:
-"Hola. Estoy desarrollando un nuevo producto para mi tienda online de ecommerce. He investigado el producto de referencia y recopilado descripciones y opiniones reales de compradores en marketplaces. 
-
-Basándote en estos datos, ayúdame con las siguientes tareas de marketing y copywriting:
-1. Naming Persuasivo: Genera 5 nombres comerciales creativos, fáciles de recordar y orientados a ventas para el mercado de Colombia/Hispanoamérica.
-2. Ángulos de Venta (Hooks): Identifica los 3 dolores o deseos más grandes de los clientes (basados en las reviews malas y buenas de la competencia) y redacta 3 ganchos publicitarios disruptivos.
-3. Propuesta de Valor: Escribe una breve propuesta de valor para usar de encabezado en mi landing page.
-4. Objeciones Resueltas: Identifica las 2 quejas principales en las opiniones y describe cómo podemos posicionar nuestro producto para resolverlas de antemano.
-
-Aquí tienes la información recopilada del competidor:
-- Producto de Referencia: ${refName}
-- Información/Descripción Base: ${refDesc}
-- Reviews/Comentarios Clave: ${refReviews}
-- Tipo de Oferta: ${refOfferType}
-- Detalles de la Oferta: ${refOfferDetails}
-
-Por favor, genera respuestas enfocadas en conversión directa (Direct Response Copywriting)."
-==================================================`;
-
-    navigator.clipboard.writeText(text);
-    showToastMsg('Ficha de desarrollo y Prompt de IA del historial copiados 🚀');
+  const handleCopyDetailItemDevInfo = async (item: Analysis) => {
+    setIsCopyingPrompt(true);
+    showToastMsg('Cargando prompt maestro...');
+    try {
+      const text = await buildMasterPrompt(item);
+      await navigator.clipboard.writeText(text);
+      showToastMsg('Prompt maestro con datos del producto copiado al portapapeles 🚀');
+    } catch (err: any) {
+      showToastMsg(err.message || 'Error al cargar el prompt maestro', 'error');
+    } finally {
+      setIsCopyingPrompt(false);
+    }
   };
 
   const handleSaveProduct = async (e?: React.FormEvent) => {
@@ -1687,7 +1599,23 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                       <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Desarrollo e Investigación</h3>
                       <span className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 rounded-md font-semibold font-mono">IA Ready</span>
                     </div>
-                    <div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isCopyingPrompt}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCopyDevInfo();
+                        }}
+                        className="text-[10px] text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline transition flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {isCopyingPrompt ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        {isCopyingPrompt ? 'Cargando...' : 'Copiar Prompt IA'}
+                      </button>
                       {isDevCardExpanded ? (
                         <ChevronUp className="w-4 h-4 text-zinc-400" />
                       ) : (
@@ -3315,11 +3243,16 @@ Por favor, genera respuestas enfocadas en conversión directa (Direct Response C
                         {group.isDev && (
                           <button
                             type="button"
+                            disabled={isCopyingPrompt}
                             onClick={() => handleCopyDetailItemDevInfo(detailItem)}
-                            className="text-[10px] text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline transition flex items-center gap-1 cursor-pointer"
+                            className="text-[10px] text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline transition flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            <Copy className="w-3 h-3" />
-                            Copiar Prompt IA
+                            {isCopyingPrompt ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                            {isCopyingPrompt ? 'Cargando...' : 'Copiar Prompt IA'}
                           </button>
                         )}
                       </div>

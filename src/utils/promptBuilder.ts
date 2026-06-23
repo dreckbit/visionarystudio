@@ -1,0 +1,76 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { Analysis } from '../types';
+
+function formatCOP(value: number | undefined | null): string {
+  if (value === undefined || value === null || Number.isNaN(Number(value))) {
+    return 'No indicado';
+  }
+  return `${Number(value).toLocaleString('es-CO')} COP`;
+}
+
+function formatPct(value: number | undefined | null): string {
+  if (value === undefined || value === null || Number.isNaN(Number(value))) {
+    return 'No indicado';
+  }
+  return `${Number(value).toFixed(1)}%`;
+}
+
+function formatText(value: string | undefined | null): string {
+  if (!value || value.trim() === '') return 'No indicado';
+  return value.trim();
+}
+
+export async function buildMasterPrompt(productData: Partial<Analysis>): Promise<string> {
+  const response = await fetch('/ia_prompt/SISTEMA_MAESTRO_MARKETING_ECOM.md');
+
+  if (!response.ok) {
+    throw new Error(
+      `No se pudo cargar el prompt maestro (${response.status}: ${response.statusText}).`
+    );
+  }
+
+  const masterPrompt = await response.text();
+
+  const sellPrice = formatCOP(productData.sellPrice);
+  const ticket = productData.aov || 'No indicado';
+
+  const briefSection = `
+# BRIEF DEL PRODUCTO
+
+- **Nombre tentativo:** ${formatText(productData.productName)}
+- **Producto / Link de referencia:** ${formatText(productData.devReferenceName)}
+- **Descripción base y características:** ${formatText(productData.devDescription)}
+- **Opiniones y reviews clave:** ${formatText(productData.devReviews)}
+- **Tipo de Oferta:** ${formatText(productData.offerType)}
+- **Detalles de la Oferta:** ${formatText(productData.offerDetails)}
+- **Recursos gráficos (links):** ${formatText(productData.devGraphicResources)}
+- **Recursos de video (links):** ${formatText(productData.devVideoResources)}
+`;
+
+  const contextSection = `
+# CONTEXTO COMERCIAL
+
+- **Precio de venta:** ${sellPrice}
+- **Nivel de ticket:** ${ticket}
+- **Tipo de Oferta:** ${formatText(productData.offerType)}
+- **Detalles de la Oferta:** ${formatText(productData.offerDetails)}
+- **Ángulo principal de venta:** ${formatText(productData.sellingAngle)}
+- **Tienda destino:** ${formatText(productData.store)}
+- **Colección:** ${formatText(productData.collection)}
+- **Veredicto del análisis:** ${formatText(productData.result)} (Score: ${productData.score ?? 'No indicado'})
+`;
+
+  const executionSection = `
+# EJECUCIÓN SOLICITADA
+
+- Ignorá la instrucción final del archivo que pide los nombres y descripciones de marketplaces. Esa información ya está incluida en el # BRIEF DEL PRODUCTO.
+- Ejecutá la FASE 1: INVESTIGACIÓN "EL DETECTIVE" usando el brief y el contexto comercial proporcionados.
+- Esperá mi "GO" antes de pasar a la FASE 2.
+`;
+
+  return `${masterPrompt.trim()}${briefSection}${contextSection}${executionSection}`;
+}
