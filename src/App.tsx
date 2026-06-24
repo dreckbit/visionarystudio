@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   TrendingUp,
@@ -48,11 +48,17 @@ import {
 import { sanitizeUrl, sanitizeImageUrl } from './utils/sanitize';
 import { fileToBase64, validateImageFile } from './utils/image';
 import { Analysis, CalcParams, Country, KeywordTrackingEntry, StoreTrackingEntry } from './types';
+
 import {
-  saveAnalysis,
+  AnalysisFormContainer,
+  IndexedDbAnalysisRepository,
+  CalculatorPriceCalculator,
+  ScoringProductScorer,
+  ToastNotifierAdapter,
+  StaticConfigProvider,
+} from './features/analysis';
+import {
   getAll,
-  getById,
-  deleteAnalysis,
   clearAll,
   countProducts,
   getDevelopers,
@@ -85,12 +91,6 @@ import {
 
 import CustomSelect from './components/CustomSelect';
 import LaunchManager from './presentation/launches/LaunchManager';
-
-import {
-  evaluateProduct,
-  getSuppliersArray,
-  getSuppliersCount
-} from './utils/scoring';
 
 import {
   calcularPrecios,
@@ -220,56 +220,7 @@ export default function App() {
   // The actual launch state and logic live in LaunchManager.
   const [pendingLaunchAnalysis, setPendingLaunchAnalysis] = useState<Analysis | null>(null);
 
-  // Raw interactive form inputs
-  const [formState, setFormState] = useState<Partial<Analysis>>({
-    productName: '',
-    date: new Date().toISOString().split('T')[0],
-    platform: 'Dropi',
-    productLink: '',
-    keywords: '',
-    photo: '',
-    supplierPrice: 0,
-    suggestedPrice: 0,
-    sellPrice: 0,
-    competitorPrice: 0,
-    competitorCount: 'Menos de 2',
-    catalogAvailable: 'Si',
-    canImport: 'Si',
-    aov: 'Bajo',
-    satisfiesNeed: 'Si',
-    needFulfilled: '',
-    wowEffect: 'Si',
-    captivatingAd: 'No',
-    highValuePerception: 'Si',
-    isBlackProduct: 'No',
-    store: '',
-    videoLink: '',
-    sellingAngle: '',
-    campaignName: '',
-    testAction: '',
-    collection: '',
-    campaignStatus: 'APAGADO',
-    developer: '',
-    notes: '',
-    devReferenceName: '',
-    devDescription: '',
-    devReviews: '',
-    devGraphicResources: '',
-    devVideoResources: '',
-    offerType: '',
-    offerDetails: '',
-    referenceImages: [],
-  });
-
-  const [isDevCardExpanded, setIsDevCardExpanded] = useState<boolean>(true);
-  const [isCriticalRuleExpanded, setIsCriticalRuleExpanded] = useState<boolean>(false);
-  const [isMarketplaceMessageExpanded, setIsMarketplaceMessageExpanded] = useState<boolean>(false);
   const [isCopyingPrompt, setIsCopyingPrompt] = useState<boolean>(false);
-
-  const [suppliersInputStr, setSuppliersInputStr] = useState<string>('');
-
-  // Breakdown visibility toggle
-  const [breakdownVisible, setBreakdownVisible] = useState<boolean>(false);
 
   // Slide-out detail drawer state
   const [detailItem, setDetailItem] = useState<Analysis | null>(null);
@@ -406,6 +357,27 @@ export default function App() {
     setTimeout(() => setToast(null), 3000);
   };
 
+  const toastNotifier = useMemo(() => new ToastNotifierAdapter(showToastMsg), [showToastMsg]);
+  const repository = useMemo(() => new IndexedDbAnalysisRepository(), []);
+  const priceCalculator = useMemo(() => new CalculatorPriceCalculator(), []);
+  const productScorer = useMemo(() => new ScoringProductScorer(), []);
+  const configProvider = useMemo(
+    () =>
+      new StaticConfigProvider({
+        developers,
+        stores,
+        collections,
+        actions,
+        platforms,
+        offerTypes,
+        freightCosts,
+        destinationCountries: countries,
+        adminCosts,
+        fulfillmentCosts: fulfillmentCostsList,
+      }),
+    [developers, stores, collections, actions, platforms, offerTypes, freightCosts, countries, adminCosts, fulfillmentCostsList]
+  );
+
   const toggleTheme = () => {
     const next = theme === 'light' ? 'dark' : 'light';
     setTheme(next);
@@ -418,26 +390,8 @@ export default function App() {
     localStorage.setItem('theme', next);
   };
 
-  // Real-time calculated evaluation results
-  const scoreResult = evaluateProduct(formState, suppliersInputStr);
-
-  // Sync pricing updates on proveedor change to calculator suggestions
-  useEffect(() => {
-    const pProv = Number(formState.supplierPrice) || 0;
-    if (pProv > 0 && calcParams.supplierPrice !== pProv) {
-      setCalcParams(prev => ({ ...prev, supplierPrice: pProv }));
-    }
-  }, [formState.supplierPrice]);
-
   // Execute calculator with current params
   const currentCalcResult = calcularPrecios(calcParams);
-
-  // Track calculated suggests inside formula bounds
-  useEffect(() => {
-    if (currentCalcResult.suggestedPrice > 0 && formState.suggestedPrice !== currentCalcResult.suggestedPrice) {
-      setFormState(prev => ({ ...prev, suggestedPrice: currentCalcResult.suggestedPrice }));
-    }
-  }, [currentCalcResult.suggestedPrice]);
 
   // Helper to extract value by country code or name from configured string lists
   const getValueForCountry = (country: string, list: string[]): number | null => {
@@ -476,126 +430,7 @@ export default function App() {
     localStorage.setItem('selectedCountry', country);
   };
 
-  // Image base64 loading handlers
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files && files[0]) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) {
-          setFormState(prev => ({ ...prev, photo: event.target?.result as string }));
-          showToastMsg('Imagen de producto cargada correctamente');
-        }
-      };
-      reader.readAsDataURL(files[0]);
-    }
-  };
-
-  const handleReferenceImagesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) {
-      e.target.value = '';
-      return;
-    }
-
-    const current = formState.referenceImages || [];
-    const remainingSlots = 4 - current.length;
-
-    if (remainingSlots <= 0) {
-      showToastMsg('Máximo 4 imágenes de referencia permitidas', 'error');
-      e.target.value = '';
-      return;
-    }
-
-    const filesToProcess: File[] = [];
-    for (let i = 0; i < Math.min(files.length, remainingSlots); i++) {
-      filesToProcess.push(files[i]);
-    }
-    const results: string[] = [];
-    const errors: string[] = [];
-
-    for (const file of filesToProcess) {
-      const validationError = validateImageFile(file, 2);
-      if (validationError) {
-        errors.push(validationError);
-        continue;
-      }
-      try {
-        const base64 = await fileToBase64(file);
-        results.push(base64);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Error desconocido';
-        errors.push(`Error al procesar "${file.name}": ${message}`);
-      }
-    }
-
-    if (results.length > 0) {
-      setFormState(prev => ({
-        ...prev,
-        referenceImages: [...(prev.referenceImages || []), ...results]
-      }));
-      showToastMsg(`${results.length} imagen(es) de referencia agregada(s)`);
-    }
-
-    if (errors.length > 0) {
-      showToastMsg(errors.join('. '), 'error');
-    }
-
-    e.target.value = '';
-  };
-
-  const removeReferenceImage = (index: number) => {
-    setFormState(prev => ({
-      ...prev,
-      referenceImages: (prev.referenceImages || []).filter((_, i) => i !== index)
-    }));
-  };
-
   // DB Handlers
-  const handleNewForm = (silent: boolean = false) => {
-    setEditingId(null);
-    setSuppliersInputStr('');
-    setFormState({
-      productName: '',
-      date: new Date().toISOString().split('T')[0],
-      platform: platforms[0] || 'Dropi',
-      productLink: '',
-      keywords: '',
-      photo: '',
-      supplierPrice: 0,
-      suggestedPrice: 0,
-      sellPrice: 0,
-      competitorPrice: 0,
-      competitorCount: 'Menos de 2',
-      catalogAvailable: 'Si',
-      canImport: 'Si',
-      aov: 'Bajo',
-      satisfiesNeed: 'Si',
-      needFulfilled: '',
-      wowEffect: 'Si',
-      captivatingAd: 'No',
-      highValuePerception: 'Si',
-      isBlackProduct: 'No',
-      store: stores[0] || '',
-      videoLink: '',
-      sellingAngle: '',
-      campaignName: '',
-      testAction: actions[0] || '',
-      collection: collections[0] || '',
-      campaignStatus: 'APAGADO',
-      developer: developers[0] || '',
-      notes: '',
-      devReferenceName: '',
-      devDescription: '',
-      devReviews: '',
-      devGraphicResources: '',
-      devVideoResources: '',
-      offerType: '',
-      offerDetails: '',
-      referenceImages: [],
-    });
-    if (!silent) showToastMsg('Formulario restablecido para un nuevo análisis');
-  };
 
   const handleCopyDetailItemDevInfo = async (item: Analysis) => {
     setIsCopyingPrompt(true);
@@ -611,95 +446,10 @@ export default function App() {
     }
   };
 
-  const handleSaveProduct = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!formState.productName || !formState.productName.trim()) {
-      showToastMsg('El nombre del producto es obligatorio', 'error');
-      return;
-    }
-
-    const firstMissing = [
-      { valid: getSuppliersArray(suppliersInputStr).length > 0, label: 'Proveedores' },
-      { valid: !!formState.productLink?.trim(), label: 'Enlace del Producto' },
-      { valid: !!formState.keywords?.trim(), label: 'Palabras Clave' },
-      { valid: Number(formState.supplierPrice) > 0, label: 'Precio Proveedor' },
-      { valid: Number(formState.sellPrice) > 0, label: 'Precio de Venta Real' },
-      { valid: !!formState.needFulfilled?.trim(), label: '¿Qué necesidad suple?' },
-      { valid: !!formState.videoLink?.trim(), label: 'Enlace del Anuncio' },
-      { valid: !!formState.developer?.trim(), label: 'Quién lo desarrolla' },
-      { valid: !!formState.sellingAngle?.trim(), label: 'Ángulo de Venta Principal' },
-      { valid: !!formState.campaignName?.trim(), label: 'Nombre de la Campaña' },
-    ].find(f => !f.valid);
-
-    if (firstMissing) {
-      showToastMsg(`Completá: ${firstMissing.label}`, 'error');
-      return;
-    }
-
-    try {
-      const parsedData: Partial<Analysis> = {
-        ...formState,
-        suppliers: getSuppliersArray(suppliersInputStr),
-        score: scoreResult.scoreFinal,
-        result: scoreResult.result,
-        category: scoreResult.category,
-        marketplaceMessage: scoreResult.marketMessage
-      };
-
-      if (editingId) {
-        parsedData.id = editingId;
-      }
-
-      const savedId = await saveAnalysis(parsedData);
-      if (editingId) {
-        showToastMsg('Análisis actualizado exitosamente', 'success');
-        handleNewForm(true);
-        setEditingId(null);
-        setDetailItem(null);
-        setActiveTab('products');
-      } else {
-        showToastMsg('Análisis guardado exitosamente', 'success');
-        handleNewForm(true);
-      }
-      refreshAllData();
-    } catch (err: any) {
-      showToastMsg(err.message || 'Error al guardar el producto', 'error');
-    }
-  };
-
-  const handleDeleteProduct = () => {
-    if (!editingId) return;
-    setConfirmDialog({
-      show: true,
-      title: 'Eliminar Producto',
-      message: `¿Estás seguro de que deseas eliminar permanentemente el producto "${formState.productName}"? Esta operación es irreversible.`,
-      action: async () => {
-        try {
-          await deleteAnalysis(editingId);
-          handleNewForm();
-          showToastMsg('Producto eliminado');
-          refreshAllData();
-        } catch (err: any) {
-          showToastMsg(err.message || 'Error al eliminar', 'error');
-        }
-      }
-    });
-  };
-
-  const triggerSearchEdit = async (id: number) => {
-    try {
-      const data = await getById(id);
-      if (data) {
-        setEditingId(data.id || null);
-        setFormState(data);
-        setSuppliersInputStr(Array.isArray(data.suppliers) ? data.suppliers.join(', ') : '');
-        setActiveTab('analysis');
-        showToastMsg(`Cargado: ${data.productName}`);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-    } catch (err) {
-      showToastMsg('Error al cargar el análisis', 'error');
-    }
+  const triggerSearchEdit = (id: number) => {
+    setEditingId(id);
+    setActiveTab('analysis');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Config lists updates
@@ -866,7 +616,7 @@ export default function App() {
         for (const raw of listToImport) {
           if (raw.productName) {
             delete raw.id; // clear stored index
-            await saveAnalysis(raw);
+            await repository.save(raw);
             successCount++;
           }
         }
@@ -913,7 +663,7 @@ export default function App() {
       action: async () => {
         try {
           await clearAll();
-          handleNewForm();
+          setEditingId(null);
           showToastMsg('Base de datos vaciada por completo');
           refreshAllData();
         } catch (err: any) {
@@ -1128,8 +878,6 @@ export default function App() {
     };
   };
 
-  const catColors = getCategoryTheme(scoreResult.category);
-
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors duration-200">
       
@@ -1242,918 +990,36 @@ export default function App() {
         
         {/* TAB 1: PRODUCT ANALYSIS */}
         {activeTab === 'analysis' && (
-          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
-            
-            {/* LEFT COLUMN: EDIT FORM (Span 3/5) */}
-            <div className="lg:col-span-3 space-y-6">
-              
-
-              <form onSubmit={handleSaveProduct} className="space-y-6">
-                
-                {/* CARD 1: DATOS BÁSICOS */}
-                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden">
-                  <div className="border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center gap-2 bg-zinc-50/50 dark:bg-zinc-900/50">
-                    <Layers className="w-4 h-4 text-indigo-500" />
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Datos Básicos</h3>
-                  </div>
-                  
-                  <div className="p-5 space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Fecha</label>
-                        <input
-                          type="date"
-                          value={formState.date || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, date: e.target.value }))}
-                          onClick={e => {
-                            try {
-                              (e.target as any).showPicker();
-                            } catch (_) {}
-                          }}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer"
-                          required
-                        />
-                      </div>
-                      
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Nombre del Producto</label>
-                        <input
-                          type="text"
-                          placeholder="p. ej. Humidificador Ultrasónico"
-                          value={formState.productName || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, productName: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold"
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Plataforma</label>
-                          <button
-                            type="button"
-                            onClick={() => setActiveConfigKey('platforms')}
-                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
-                            title="Gestionar plataformas disponibles"
-                          >
-                            <Settings className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <CustomSelect
-                          value={formState.platform || ''}
-                          onChange={val => setFormState(prev => ({ ...prev, platform: val }))}
-                          placeholder="Seleccionar..."
-                          options={platforms.map(p => ({ value: p, label: p }))}
-                          className="w-full"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Enlace o ID de Producto</label>
-                        <input
-                          type="text"
-                          placeholder="URL del catálogo o ID del proveedor"
-                          value={formState.productLink || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, productLink: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Palabras Clave</label>
-                      <input
-                        type="text"
-                        placeholder="separadas por coma (ej. hogar, humidificador, bienestar)"
-                        value={formState.keywords || ''}
-                        onChange={e => setFormState(prev => ({ ...prev, keywords: e.target.value }))}
-                        className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
-                      />
-                    </div>
-
-                    {/* PHOTO INPUT COMPONENT */}
-                    <div>
-                      <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Imagen del Producto</label>
-                      <div className="flex items-center gap-3">
-                        <label className="flex-1 border-2 border-dashed border-zinc-250 dark:border-zinc-805 hover:border-indigo-500 dark:hover:border-indigo-500 rounded-xl p-4 text-center cursor-pointer bg-transparent hover:bg-indigo-50/5 dark:hover:bg-indigo-950/10 transition-all">
-                          <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
-                          <div className="flex flex-col items-center gap-1.5">
-                            <span className="text-xs text-zinc-400 dark:text-zinc-500 font-semibold flex items-center gap-2">
-                              <FileUp className="w-4 h-4 text-zinc-400" />
-                              Haz clic para seleccionar o arrastrar foto de producto
-                            </span>
-                          </div>
-                        </label>
-                        {sanitizeImageUrl(formState.photo) && (
-                          <div className="relative group shrink-0">
-                            {/* PREVIEW CONTAINER WITHOUT ANY HARSH GRAY BACKGROUND COLOR */}
-                            <div className="w-16 h-16 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden flex items-center justify-center p-0.5">
-                              <img src={sanitizeImageUrl(formState.photo)} alt="preview" className="w-full h-full object-cover rounded-lg" />
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setFormState(prev => ({ ...prev, photo: '' }))}
-                              className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full text-xs flex items-center justify-center shadow-md hover:bg-rose-600 transition cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* CARD 2: PRECIOS */}
-                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden">
-                  <div className="border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center gap-2 bg-zinc-50/50 dark:bg-zinc-900/50">
-                    <Coins className="w-4 h-4 text-indigo-500" />
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Precios y Competidores</h3>
-                  </div>
-
-                  <div className="p-5 space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Precio Proveedor ($)</label>
-                        <input
-                          type="number"
-                          value={formState.supplierPrice || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, supplierPrice: Number(e.target.value) }))}
-                          placeholder="Precio unitario de compra / coste inicial"
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold text-rose-600 dark:text-rose-400"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
-                          Lista de Tiendas Proveedoras ({getSuppliersCount(suppliersInputStr)})
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="tiendaA, tiendaB, Aliexpress, etc."
-                          value={suppliersInputStr}
-                          onChange={e => setSuppliersInputStr(e.target.value)}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Cantidad Competidores</label>
-                        <CustomSelect
-                          value={formState.competitorCount || 'Menos de 2'}
-                          onChange={val => setFormState(prev => ({ ...prev, competitorCount: val }))}
-                          options={[
-                            { value: 'Menos de 2', label: 'Menos de 2' },
-                            { value: 'Entre 2 y 3', label: 'Entre 2 y 3' },
-                            { value: 'Mas de 3', label: 'Mas de 3' },
-                          ]}
-                          className="w-full"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Precio Competencia ($)</label>
-                        <input
-                          type="number"
-                          value={formState.competitorPrice || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, competitorPrice: Number(e.target.value) }))}
-                          placeholder="Precio venta promedio mercado"
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Precio de Venta Sugerido ($)</label>
-                        <input
-                          type="number"
-                          value={formState.suggestedPrice || ''}
-                          readOnly
-                          placeholder="Calculado automáticamente"
-                          className="w-full px-3.5 py-2 border border-zinc-200/50 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950/50 text-sm rounded-xl font-bold text-indigo-600 dark:text-indigo-400 cursor-not-allowed outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Precio de Venta Real ($)</label>
-                        <input
-                          type="number"
-                          value={formState.sellPrice || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, sellPrice: Number(e.target.value) }))}
-                          placeholder="Establece tu precio real definitivo"
-                          className={`w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold ${
-                            formState.competitorPrice > 0 && formState.sellPrice > formState.competitorPrice
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : 'text-emerald-600 dark:text-emerald-400'
-                          }`}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* CARD 3: EVALUACIÓN */}
-                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden">
-                  <div className="border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center gap-2 bg-zinc-50/50 dark:bg-zinc-900/50">
-                    <Eye className="w-4 h-4 text-indigo-500" />
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Parámetros de Evaluación</h3>
-                  </div>
-
-                  <div className="p-5 space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Ticket</label>
-                        <CustomSelect
-                          value={formState.aov || 'Bajo'}
-                          onChange={val => setFormState(prev => ({ ...prev, aov: val }))}
-                          options={[
-                            { value: 'Bajo', label: 'Bajo (Fácil conversión)' },
-                            { value: 'Medio', label: 'Medio (Sugerido)' },
-                            { value: 'Alto', label: 'Alto (Gama Premium)' },
-                          ]}
-                          className="w-full"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿En catálogo público?</label>
-                        <CustomSelect
-                          value={formState.catalogAvailable || 'No'}
-                          onChange={val => setFormState(prev => ({ ...prev, catalogAvailable: val as 'Si' | 'No' }))}
-                          options={[
-                            { value: 'Si', label: 'Sí, disponible' },
-                            { value: 'No', label: 'No, exclusivo / nuevo' },
-                          ]}
-                          className="w-full"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Permite importación?</label>
-                        <CustomSelect
-                          value={formState.canImport || 'Si'}
-                          onChange={val => setFormState(prev => ({ ...prev, canImport: val as 'Si' | 'No' }))}
-                          options={[
-                            { value: 'Si', label: 'Sí, factible' },
-                            { value: 'No', label: 'No, restricciones' },
-                          ]}
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Satisface necesidad?</label>
-                        <CustomSelect
-                          value={formState.satisfiesNeed || 'Si'}
-                          onChange={val => setFormState(prev => ({ ...prev, satisfiesNeed: val as 'Si' | 'No' }))}
-                          options={[
-                            { value: 'Si', label: 'Sí' },
-                            { value: 'No', label: 'No' },
-                          ]}
-                          className="w-full"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Efecto WOW?</label>
-                        <CustomSelect
-                          value={formState.wowEffect || 'Si'}
-                          onChange={val => setFormState(prev => ({ ...prev, wowEffect: val as 'Si' | 'No' }))}
-                          options={[
-                            { value: 'Si', label: 'Sí' },
-                            { value: 'No', label: 'No' },
-                          ]}
-                          className="w-full"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Anuncio cautivador?</label>
-                        <CustomSelect
-                          value={formState.captivatingAd || 'No'}
-                          onChange={val => setFormState(prev => ({ ...prev, captivatingAd: val as 'Si' | 'No' }))}
-                          options={[
-                            { value: 'Si', label: 'Sí' },
-                            { value: 'No', label: 'No' },
-                          ]}
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Alta percepción de valor?</label>
-                        <CustomSelect
-                          value={formState.highValuePerception || 'Si'}
-                          onChange={val => setFormState(prev => ({ ...prev, highValuePerception: val as 'Si' | 'No' }))}
-                          options={[
-                            { value: 'Si', label: 'Sí' },
-                            { value: 'No', label: 'No' },
-                          ]}
-                          className="w-full"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Es nicho Black?</label>
-                        <CustomSelect
-                          value={formState.isBlackProduct || 'No'}
-                          onChange={val => setFormState(prev => ({ ...prev, isBlackProduct: val as 'Si' | 'No' }))}
-                          options={[
-                            { value: 'Si', label: 'Sí (Mayor censura / riesgo)' },
-                            { value: 'No', label: 'No (White legal seguro)' },
-                          ]}
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">¿Qué necesidad específica suple?</label>
-                      <textarea
-                        rows={2}
-                        placeholder="Define el problema real continuo que soluciona de forma directa..."
-                        value={formState.needFulfilled || ''}
-                        onChange={e => setFormState(prev => ({ ...prev, needFulfilled: e.target.value }))}
-                        className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* CARD DE DESARROLLO DE PRODUCTO (COLLAPSIBLE) */}
-                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden text-zinc-900 dark:text-zinc-100 mb-6">
-                  <div 
-                    onClick={() => setIsDevCardExpanded(!isDevCardExpanded)}
-                    className="border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50 cursor-pointer select-none"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Lightbulb className="w-4 h-4 text-amber-500" />
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Desarrollo e Investigación</h3>
-                      <span className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 rounded-md font-semibold font-mono">IA Ready</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {isDevCardExpanded ? (
-                        <ChevronUp className="w-4 h-4 text-zinc-400" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4 text-zinc-400" />
-                      )}
-                    </div>
-                  </div>
-
-                  {isDevCardExpanded && (
-                    <div className="p-5 space-y-4">
-                      {/* Strategic warning message preserving user's absolute rule (Collapsible, collapsed by default) */}
-                      <div className="bg-amber-500/5 border border-amber-500/20 text-xs rounded-xl overflow-hidden transition-all duration-300">
-                        <button
-                          type="button"
-                          onClick={() => setIsCriticalRuleExpanded(!isCriticalRuleExpanded)}
-                          className="w-full flex items-center justify-between p-3 text-left font-bold text-amber-805 dark:text-amber-205 select-none cursor-pointer focus:outline-none"
-                        >
-                          <span className="flex items-center gap-1.5 text-xs">
-                            ⚠️ Regla Crítica de Desarrollo: {isCriticalRuleExpanded ? "" : "Hacer click para leer..."}
-                          </span>
-                          <span className="text-[10px] text-amber-600 dark:text-amber-400 underline decoration-dotted">
-                            {isCriticalRuleExpanded ? "Ocultar" : "Mostrar"}
-                          </span>
-                        </button>
-                        {isCriticalRuleExpanded && (
-                          <div className="px-3 pb-3 border-t border-amber-550/10 pt-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-                            Evita iniciar la fase de producción o publicidad de este producto sin antes haber entablado comunicación con el proveedor. Almacenar esta ficha previene que pierdas tiempo volviendo a investigar información que ya habías analizado en Mercado Libre o Amazon.
-                          </div>
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Producto de Referencia (Nombre / Link de Amazon / Marketplace)</label>
-                        <input
-                          type="text"
-                          placeholder="Ej: Organizador de cocina de acero inoxidable recubierto - Amazon"
-                          value={formState.devReferenceName || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, devReferenceName: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Descripción e Información de control recopilada</label>
-                        <textarea
-                          rows={3}
-                          placeholder="Pega las especificaciones técnicas, características más vendidas o descripciones que encuentres en otras tiendas..."
-                          value={formState.devDescription || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, devDescription: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none text-zinc-800 dark:text-zinc-200"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Opiniones y Reviews del público objetivo (Dolores / Elogios)</label>
-                        <textarea
-                          rows={3}
-                          placeholder="Pega las opiniones más comunes de compradores, dolores críticos del cliente, o malas experiencias que sirvan para tus ángulos..."
-                          value={formState.devReviews || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, devReviews: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none text-zinc-800 dark:text-zinc-200"
-                        />
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Tipo de Oferta</label>
-                          <button
-                            type="button"
-                            onClick={() => setActiveConfigKey('offerTypes')}
-                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
-                            title="Gestionar tipos de oferta disponibles"
-                          >
-                            <Settings className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <CustomSelect
-                          value={formState.offerType || ''}
-                          onChange={val => setFormState(prev => ({ ...prev, offerType: val }))}
-                          placeholder="Seleccioná una estrategia de oferta..."
-                          options={offerTypes.map(o => ({ value: o, label: o }))}
-                          className="w-full"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Detalles de la Oferta (parámetros)</label>
-                        <textarea
-                          rows={3}
-                          placeholder="Ej: Combo de 2 unidades del mismo producto. Precio: 1x $60.000 / 2x $90.000. Ahorro: $30.000."
-                          value={formState.offerDetails || ''}
-                          onChange={e => setFormState(prev => ({ ...prev, offerDetails: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none text-zinc-800 dark:text-zinc-200"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Imágenes de Referencia (máximo 4)</label>
-                        <div className="grid grid-cols-8 gap-2">
-                          {(formState.referenceImages || []).map((img, idx) => (
-                            <div key={idx} className="relative group">
-                              <div className="aspect-square rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden">
-                                <img src={sanitizeImageUrl(img)} alt={`Referencia ${idx + 1}`} className="w-full h-full object-cover" />
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => removeReferenceImage(idx)}
-                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full text-xs flex items-center justify-center shadow-md hover:bg-rose-600 transition cursor-pointer"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                          {(formState.referenceImages || []).length < 4 && (
-                            <label className="aspect-square rounded-xl border-2 border-dashed border-zinc-250 dark:border-zinc-805 hover:border-indigo-500 dark:hover:border-indigo-500 hover:bg-indigo-50/5 dark:hover:bg-indigo-950/10 flex flex-col items-center justify-center cursor-pointer transition-all">
-                              <input type="file" accept="image/*" multiple onChange={handleReferenceImagesChange} className="hidden" />
-                              <Plus className="w-5 h-5 text-zinc-400 dark:text-zinc-500 mb-1" />
-                              <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-semibold">Agregar</span>
-                            </label>
-                          )}
-                        </div>
-                      </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                        <div>
-                          <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Recursos Gráficos (Links separados por saltos de línea)</label>
-                          <textarea
-                            rows={3}
-                            placeholder="Ej: https://canva.com/...&#10;https://drive.google.com/..."
-                            value={formState.devGraphicResources || ''}
-                            onChange={e => setFormState(prev => ({ ...prev, devGraphicResources: e.target.value }))}
-                            className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-zinc-800 dark:text-zinc-200 font-mono text-xs"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Recursos de Video (Links separados por saltos de línea)</label>
-                          <textarea
-                            rows={3}
-                            placeholder="Ej: https://tiktok.com/...&#10;https://youtube.com/..."
-                            value={formState.devVideoResources || ''}
-                            onChange={e => setFormState(prev => ({ ...prev, devVideoResources: e.target.value }))}
-                            className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-zinc-800 dark:text-zinc-200 font-mono text-xs"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* CARD 4: CAMPAÑA */}
-                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden pb-4">
-                  <div className="border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center gap-2 bg-zinc-50/50 dark:bg-zinc-900/50">
-                    <Video className="w-4 h-4 text-indigo-500" />
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Datos de Campaña</h3>
-                  </div>
-
-                  <div className="p-5 space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Tienda</label>
-                          <button
-                            type="button"
-                            onClick={() => setActiveConfigKey('stores')}
-                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
-                            title="Gestionar tiendas disponibles"
-                          >
-                            <Settings className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <CustomSelect
-                          value={formState.store || ''}
-                          onChange={val => setFormState(prev => ({ ...prev, store: val }))}
-                          placeholder="Seleccionar..."
-                          options={stores.map(s => ({ value: s, label: s }))}
-                          className="w-full"
-                        />
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Colección</label>
-                          <button
-                            type="button"
-                            onClick={() => setActiveConfigKey('collections')}
-                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
-                            title="Gestionar colecciones disponibles"
-                          >
-                            <Settings className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <CustomSelect
-                          value={formState.collection || ''}
-                          onChange={val => setFormState(prev => ({ ...prev, collection: val }))}
-                          placeholder="Seleccionar..."
-                          options={collections.map(c => ({ value: c, label: c }))}
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Estado de Campaña</label>
-                        <CustomSelect
-                          value={formState.campaignStatus || 'APAGADO'}
-                          onChange={val => setFormState(prev => ({ ...prev, campaignStatus: val }))}
-                          options={[
-                            { value: 'APAGADO', label: '🔴 APAGADO' },
-                            { value: 'ENCENDIDO', label: '🟢 ENCENDIDO' },
-                          ]}
-                          className="w-full"
-                        />
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Acción (PT)</label>
-                          <button
-                            type="button"
-                            onClick={() => setActiveConfigKey('actions')}
-                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
-                            title="Gestionar acciones de testeo"
-                          >
-                            <Settings className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <CustomSelect
-                          value={formState.testAction || ''}
-                          onChange={val => setFormState(prev => ({ ...prev, testAction: val }))}
-                          placeholder="Seleccionar..."
-                          options={actions.map(a => ({ value: a, label: a }))}
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Enlace Video Anuncio</label>
-                        <div className="relative">
-                          <input
-                            type="url"
-                            placeholder="p. ej. https://tiktok.com/..."
-                            value={formState.videoLink || ''}
-                            onChange={e => setFormState(prev => ({ ...prev, videoLink: e.target.value }))}
-                            className="w-full pl-9 pr-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
-                          />
-                          <LinkIcon className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Quién Desarrolla / Crea</label>
-                          <button
-                            type="button"
-                            onClick={() => setActiveConfigKey('developers')}
-                            className="p-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
-                            title="Gestionar creadores disponibles"
-                          >
-                            <Settings className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <CustomSelect
-                          value={formState.developer || ''}
-                          onChange={val => setFormState(prev => ({ ...prev, developer: val }))}
-                          placeholder="Seleccionar..."
-                          options={developers.map(d => ({ value: d, label: d }))}
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Ángulo de Venta Principal</label>
-                      <input
-                        type="text"
-                        placeholder="ej. Olvídate de dolores de espaldas permanentes"
-                        value={formState.sellingAngle || ''}
-                        onChange={e => setFormState(prev => ({ ...prev, sellingAngle: e.target.value }))}
-                        className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Nombres Campaña (CP)</label>
-                      <input
-                        type="text"
-                        placeholder="ej. BER_HUMIDIFICADOR_T1"
-                        value={formState.campaignName || ''}
-                        onChange={e => setFormState(prev => ({ ...prev, campaignName: e.target.value }))}
-                        className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Notas adicionales</label>
-                      <textarea
-                        rows={2}
-                        placeholder="Apuntes, detalles del proveedor o logística..."
-                        value={formState.notes || ''}
-                        onChange={e => setFormState(prev => ({ ...prev, notes: e.target.value }))}
-                        className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all resize-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* ── RECOMMENDED SAVE PLACEMENT STICKY ACTIONS BAR ── */}
-                <div className="sticky bottom-4 z-20 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/90 rounded-2xl p-4 shadow-xl flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleNewForm}
-                      className="px-4 py-2.5 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl text-xs font-bold text-zinc-600 dark:text-zinc-400 transition-all flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <PlusCircle className="w-4 h-4" />
-                      Nuevo
-                    </button>
-
-                    {editingId && (
-                      <button
-                        type="button"
-                      onClick={handleDeleteProduct}
-                      className="px-4 py-2.5 bg-rose-50/50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-900/50 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      Eliminar
-                    </button>
-                    )}
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="px-8 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-extrabold shadow-lg shadow-indigo-600/10 hover:shadow-indigo-600/25 transition-all flex items-center gap-2 cursor-pointer"
-                  >
-                    <Save className="w-4 h-4" />
-                    {editingId ? 'Actualizar Análisis' : 'Guardar Análisis'}
-                  </button>
-                </div>
-
-              </form>
-            </div>
-
-            {/* RIGHT COLUMN: INSIGHTS & REAL-TIME PREVIEW SCORE (Span 2/5) */}
-            <div className="lg:col-span-2 space-y-6 lg:sticky lg:top-[90px]">
-              
-              {/* PRIMARY VISUAL VERDICT & PHOTO CONTAINER */}
-              <div className="bg-transparent border border-zinc-200 dark:border-zinc-805/85 rounded-3xl p-6 flex flex-col items-center justify-center text-center relative overflow-hidden">
-                {/* Visual Grid overlay for premium Geometric Balance feel */}
-                <div className="absolute inset-0 opacity-[0.02] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#6366f1 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
-
-                <span className="text-[10px] uppercase tracking-widest font-extrabold text-zinc-400 dark:text-zinc-500 mb-4 z-10">Puntuación de Rendimiento</span>
-                
-                {/* PREVENT GAUGE DUMB BACKGROUND COLORS - TRANSPARENT RADIAL */}
-                <div className="relative mb-4 flex items-center justify-center z-10">
-                  <svg className="w-32 h-32 transform -rotate-90" viewBox="0 0 128 128">
-                    <circle
-                      cx="64"
-                      cy="64"
-                      r="56"
-                      stroke="currentColor"
-                      strokeWidth="6"
-                      fill="transparent"
-                      className="text-zinc-100 dark:text-zinc-800"
-                    />
-                    <circle
-                      cx="64"
-                      cy="64"
-                      r="56"
-                      stroke={catColors.accentHex}
-                      strokeWidth="8"
-                      fill="transparent"
-                      strokeDasharray={2 * Math.PI * 56}
-                      strokeDashoffset={2 * Math.PI * 56 * (1 - Math.max(0, Math.min(10, scoreResult.scoreFinal)) / 10)}
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                  
-                  {/* CENTRAL CONTAINER WITH ZERO BACKGROUND FILL PATTERNS ON ACTIVE PHOTO */}
-                  <div className="absolute inset-0 flex items-center justify-center p-2 rounded-full overflow-hidden bg-transparent">
-                    {sanitizeImageUrl(formState.photo) ? (
-                      <div className="w-[104px] h-[104px] rounded-full overflow-hidden border border-zinc-200 dark:border-zinc-850 bg-transparent">
-                        <img src={sanitizeImageUrl(formState.photo)} alt="Target" className="w-full h-full object-cover rounded-full" />
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-center text-zinc-400 dark:text-zinc-500 bg-transparent">
-                        <span className="text-3xl font-black">{scoreResult.scoreFinal}</span>
-                        <span className="text-[9px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest mt-0.5">Puntos</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 w-full mt-2">
-                  <div className={`inline-block px-4 py-1 rounded-full text-xs font-bold leading-tight uppercase tracking-wider ${catColors.badge}`}>
-                    {scoreResult.category}
-                  </div>
-                  <h4 className="text-sm font-bold mt-2">
-                    {formState.productName || <span className="text-zinc-400/80 italic font-normal">Sin nombre de producto</span>}
-                  </h4>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Criterio Base: {scoreResult.scoreBase} pts | Penalización Competencia: {scoreResult.pricePenalty}
-                  </p>
-                </div>
-              </div>
-
-              {/* COLLAPSIBLE BREAKDOWN LIST */}
-              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl overflow-hidden shadow-sm">
-                <button
-                  type="button"
-                  onClick={() => setBreakdownVisible(!breakdownVisible)}
-                  className="w-full border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50 cursor-pointer hover:bg-zinc-100/40 dark:hover:bg-zinc-800/40 transition"
-                >
-                  <div className="flex items-center gap-2">
-                    <Info className="w-4 h-4 text-indigo-500" />
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Desglose de Puntos</h3>
-                  </div>
-                  {breakdownVisible ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
-                </button>
-
-                <AnimatePresence>
-                  {breakdownVisible && (
-                    <motion.div
-                      initial={{ height: 0 }}
-                      animate={{ height: 'auto' }}
-                      exit={{ height: 0 }}
-                      className="overflow-hidden"
-                    >
-                      <div className="p-4 space-y-1 text-xs">
-                        {scoreResult.breakdownItems.map((item, idx) => (
-                          <div key={idx} className="flex items-center justify-between py-1.5 border-b border-zinc-50 dark:border-zinc-900 last:border-0 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 rounded-lg px-2 text-zinc-600 dark:text-zinc-400 transition-colors">
-                            <span>{item.label}</span>
-                            <span className={`font-bold ${
-                              item.points > 0
-                                ? 'text-emerald-500 dark:text-emerald-400'
-                                : item.points < 0
-                                ? 'text-rose-500 dark:text-rose-400'
-                                : 'text-zinc-400 dark:text-zinc-600'
-                            }`}>
-                              {item.points > 0 ? `+${item.points}` : item.points}
-                            </span>
-                          </div>
-                        ))}
-                        <div className="flex items-center justify-between border-t-2 border-zinc-200 dark:border-zinc-800/80 pt-3 mt-2 px-2 font-bold text-sm text-zinc-800 dark:text-zinc-200">
-                          <span>Total</span>
-                          <span style={{ color: catColors.accentHex }} className="text-base font-black">
-                            {scoreResult.scoreFinal} pts
-                          </span>
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              {/* LIVE MARKET CONTEXT DIAGRAMS */}
-              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-5 shadow-sm space-y-4">
-                <span className="text-xs font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider block">Contexto Operacional</span>
-                
-                <div className={`p-4 rounded-xl border flex gap-3 text-xs leading-relaxed ${catColors.bg} ${catColors.border} ${catColors.text}`}>
-                  <CheckCircle className="w-5 h-5 shrink-0" />
-                  <div>
-                    <span className="font-extrabold block mb-1">Resultado sugerido</span>
-                    El veredicto final califica como <span className="font-semibold">{scoreResult.category}</span>. {scoreResult.scoreFinal >= 8 ? 'Excelente opción de lanzamiento inmediato.' : 'Comprueba cuidadosamente tus márgenes financieros.'}
-                  </div>
-                </div>
-
-                {scoreResult.extraMessage && (
-                  <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-400 flex gap-3 text-xs leading-relaxed">
-                    <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />
-                    <div>
-                      <span className="font-extrabold block mb-1">Advertencia de competencia</span>
-                      {scoreResult.extraMessage}
-                    </div>
-                  </div>
-                )}
-
-                <div className="border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/45 text-xs rounded-xl overflow-hidden transition-all duration-300">
-                  <button
-                    type="button"
-                    onClick={() => setIsMarketplaceMessageExpanded(!isMarketplaceMessageExpanded)}
-                    className="w-full flex items-center justify-between p-3 text-left font-bold text-zinc-800 dark:text-zinc-200 select-none cursor-pointer focus:outline-none"
-                  >
-                    <span className="flex items-center gap-1.5 text-xs">
-                      <HelpCircle className="w-4 h-4 text-zinc-400 shrink-0" />
-                      Presencia en Marketplace
-                    </span>
-                    <span className="text-[10px] text-zinc-400 dark:text-zinc-500 underline decoration-dotted">
-                      {isMarketplaceMessageExpanded ? "Ocultar" : "Mostrar"}
-                    </span>
-                  </button>
-                  {isMarketplaceMessageExpanded && (
-                    <div className="px-3 pb-3 border-t border-zinc-150 dark:border-zinc-850 pt-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-                      {scoreResult.marketMessage}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* REAL-TIME PREVIEW PRICE SUMMARY */}
-              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-5 shadow-sm space-y-3.5">
-                <span className="text-xs font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider block">Resumen de Precios</span>
-                
-                <div className="space-y-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                  <div className="flex justify-between py-1 px-1 border-b border-zinc-100/30 dark:border-zinc-800 last:border-0">
-                    <span>Precio Costo Proveedor</span>
-                    <span className="font-extrabold text-rose-500 dark:text-rose-400 text-sm">
-                      {formState.supplierPrice ? formatCurrency(formState.supplierPrice, 'Colombia') : '—'}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between py-1 bg-indigo-50/20 dark:bg-indigo-950/10 px-2 rounded-lg border border-indigo-100/30 dark:border-indigo-900/30 font-semibold text-indigo-700 dark:text-indigo-400">
-                    <span>Precio Venta Sugerido (15% UT)</span>
-                    <span className="font-black text-sm">
-                      {currentCalcResult.suggestedPrice ? formatCurrency(currentCalcResult.suggestedPrice, 'Colombia') : '—'}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between py-1 px-1 border-b border-zinc-100/30 dark:border-zinc-800 last:border-0">
-                    <span>Precio de Venta Real fijado</span>
-                    <span className={`font-extrabold text-sm ${
-                      formState.competitorPrice > 0 && formState.sellPrice > formState.competitorPrice
-                        ? 'text-rose-500 dark:text-rose-400'
-                        : 'text-emerald-500 dark:text-emerald-400'
-                    }`}>
-                      {formState.sellPrice ? formatCurrency(formState.sellPrice, 'Colombia') : '—'}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between py-1 px-1 border-b border-zinc-100/30 dark:border-zinc-800 last:border-0">
-                    <span>Precio Competencia mercado</span>
-                    <span className="font-bold text-zinc-800 dark:text-zinc-200">
-                      {formState.competitorPrice ? formatCurrency(formState.competitorPrice, 'Colombia') : '—'}
-                    </span>
-                  </div>
-
-                  {formState.sellPrice && formState.supplierPrice ? (
-                    <div className="flex justify-between pt-2 border-t border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 font-bold px-1">
-                      <span>Utilidad Estimada</span>
-                      <span className="font-extrabold text-sm text-emerald-600 dark:text-emerald-400">
-                        {formatCurrency(formState.sellPrice - formState.supplierPrice, 'Colombia')} ({((formState.sellPrice - formState.supplierPrice) / formState.sellPrice * 100).toFixed(1)}%)
-                      </span>
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-
-            </div>
-
-          </div>
+          <AnalysisFormContainer
+            editingId={editingId}
+            repository={repository}
+            priceCalculator={priceCalculator}
+            productScorer={productScorer}
+            toastNotifier={toastNotifier}
+            configProvider={configProvider}
+            calcParams={calcParams}
+            onCalcParamsChange={setCalcParams}
+            onSaved={() => {
+              refreshAllData();
+              setEditingId(null);
+              setActiveTab('products');
+            }}
+            onReset={() => setEditingId(null)}
+            onManageConfig={setActiveConfigKey}
+            onDeleteRequest={(id) => {
+              setConfirmDialog({
+                show: true,
+                title: 'Eliminar Producto',
+                message: '¿Eliminar permanentemente el producto?',
+                action: async () => {
+                  await repository.delete(id);
+                  setEditingId(null);
+                  refreshAllData();
+                  setActiveTab('products');
+                },
+              });
+            }}
+          />
         )}
 
         {/* TAB 2: PRICE CALCULATOR ENGINE */}
@@ -2387,12 +1253,6 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => {
-                        setFormState(prev => ({
-                          ...prev,
-                          supplierPrice: calcParams.supplierPrice,
-                          suggestedPrice: currentCalcResult.suggestedPrice,
-                          country: calcParams.country
-                        }));
                         setActiveTab('analysis');
                         showToastMsg('Valores sugeridos aplicados al Análisis');
                       }}
