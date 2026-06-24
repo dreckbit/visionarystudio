@@ -32,13 +32,11 @@ import {
   Tag,
   Lightbulb,
   Store,
-  ListTodo,
-  ExternalLink,
 } from 'lucide-react';
 
-import { sanitizeUrl, sanitizeImageUrl } from './utils/sanitize';
+
 import { fileToBase64, validateImageFile } from './utils/image';
-import { Analysis, CalcParams, Country, KeywordTrackingEntry, StoreTrackingEntry } from './types';
+import { Analysis, CalcParams, Country } from './types';
 
 import {
   AnalysisFormContainer,
@@ -58,6 +56,11 @@ import {
   AppConfirmationDialog,
   MasterPromptGenerator,
 } from './features/history';
+import {
+  TrackingContainer,
+  IndexedDbTrackingRepository,
+  TrackingConfirmationDialog,
+} from './features/tracking';
 import {
   getAll,
   countProducts,
@@ -83,10 +86,6 @@ import {
   saveFulfillmentCosts,
   getOfferTypes,
   saveOfferTypes,
-  getStoreTracking,
-  saveStoreTracking,
-  getKeywordTracking,
-  saveKeywordTracking
 } from './db';
 
 import CustomSelect from './components/CustomSelect';
@@ -128,25 +127,6 @@ export default function App() {
   const [adminCosts, setAdminCosts] = useState<string[]>([]);
   const [fulfillmentCostsList, setFulfillmentCostsList] = useState<string[]>([]);
   const [offerTypes, setOfferTypes] = useState<string[]>([]);
-
-  // Store checking and keyword tracking states
-  const [storeTrackingList, setStoreTrackingList] = useState<StoreTrackingEntry[]>([]);
-  const [keywordTrackingList, setKeywordTrackingList] = useState<KeywordTrackingEntry[]>([]);
-  const [newKeywordText, setNewKeywordText] = useState<string>('');
-  const [editingStoreCheckId, setEditingStoreCheckId] = useState<string | null>(null);
-  const [filterStoreSearch, setFilterStoreSearch] = useState<string>('');
-  const [storeForm, setStoreForm] = useState<Partial<StoreTrackingEntry>>({
-    productName: '',
-    storeName: '',
-    storeLink: '',
-    fanPage: '',
-    fanPageLink: '',
-    fbAdLibraryLink: '',
-    tiktokAdLibraryLink: '',
-    comment: '',
-    photo: '',
-    viewedAt: new Date().toISOString().split('T')[0]
-  });
 
   // active editing identifier
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -245,11 +225,6 @@ export default function App() {
       const offers = await getOfferTypes();
       setOfferTypes(offers);
 
-      const stores_check = await getStoreTracking();
-      setStoreTrackingList(stores_check);
-
-      const kws_check = await getKeywordTracking();
-      setKeywordTrackingList(kws_check);
     } catch (err) {
       console.error('Initial DB Load error: ', err);
     }
@@ -491,182 +466,6 @@ export default function App() {
     }
   };
 
-  // =========================================================================
-  // HANDLERS FOR SEGUIMIENTO DE TIENDAS
-  // =========================================================================
-  
-  // Keyword Daily Checklist
-  const handleAddKeyword = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const txt = newKeywordText.trim();
-    if (!txt) return;
-    
-    const newKw: KeywordTrackingEntry = {
-      id: Date.now().toString(),
-      text: txt,
-      used: false
-    };
-    
-    const updated = [...keywordTrackingList, newKw];
-    setKeywordTrackingList(updated);
-    setNewKeywordText('');
-    await saveKeywordTracking(updated);
-    showToastMsg('Palabra clave de búsqueda agregada');
-  };
-
-  const handleToggleKeyword = async (id: string) => {
-    const updated = keywordTrackingList.map(kw => {
-      if (kw.id === id) {
-        return { ...kw, used: !kw.used };
-      }
-      return kw;
-    });
-    setKeywordTrackingList(updated);
-    await saveKeywordTracking(updated);
-  };
-
-  const handleDeleteKeyword = async (id: string) => {
-    const updated = keywordTrackingList.filter(kw => kw.id !== id);
-    setKeywordTrackingList(updated);
-    await saveKeywordTracking(updated);
-    showToastMsg('Palabra clave eliminada');
-  };
-
-  const handleResetKeywordsToday = async () => {
-    const updated = keywordTrackingList.map(kw => ({ ...kw, used: false }));
-    setKeywordTrackingList(updated);
-    await saveKeywordTracking(updated);
-    showToastMsg('Checklist diaria restablecida (todas desactivadas)');
-  };
-
-  // Competitor Store Tracking CRUD
-  const handleSaveStoreCheck = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    
-    if (!storeForm.productName?.trim() && !storeForm.storeName?.trim()) {
-      showToastMsg('Ingresa al menos el nombre del producto o de la tienda', 'error');
-      return;
-    }
-    
-    try {
-      let updated: StoreTrackingEntry[];
-      const isEditing = !!editingStoreCheckId;
-      
-      if (isEditing) {
-        updated = storeTrackingList.map(item => {
-          if (item.id === editingStoreCheckId) {
-            return {
-              ...item,
-              viewedAt: storeForm.viewedAt || new Date().toISOString().split('T')[0],
-              productName: (storeForm.productName || '').trim(),
-              storeName: (storeForm.storeName || '').trim(),
-              storeLink: (storeForm.storeLink || '').trim(),
-              fanPage: (storeForm.fanPage || '').trim(),
-              fanPageLink: (storeForm.fanPageLink || '').trim(),
-              fbAdLibraryLink: (storeForm.fbAdLibraryLink || '').trim(),
-              tiktokAdLibraryLink: (storeForm.tiktokAdLibraryLink || '').trim(),
-              comment: (storeForm.comment || '').trim(),
-              photo: storeForm.photo || ''
-            };
-          }
-          return item;
-        });
-        showToastMsg('Registro de tienda actualizado');
-      } else {
-        const newItem: StoreTrackingEntry = {
-          id: Date.now().toString(),
-          viewedAt: storeForm.viewedAt || new Date().toISOString().split('T')[0],
-          productName: (storeForm.productName || '').trim(),
-          storeName: (storeForm.storeName || '').trim(),
-          storeLink: (storeForm.storeLink || '').trim(),
-          fanPage: (storeForm.fanPage || '').trim(),
-          fanPageLink: (storeForm.fanPageLink || '').trim(),
-          fbAdLibraryLink: (storeForm.fbAdLibraryLink || '').trim(),
-          tiktokAdLibraryLink: (storeForm.tiktokAdLibraryLink || '').trim(),
-          comment: (storeForm.comment || '').trim(),
-          photo: storeForm.photo || ''
-        };
-        updated = [newItem, ...storeTrackingList];
-        showToastMsg('Nueva tienda agregada al seguimiento');
-      }
-      
-      setStoreTrackingList(updated);
-      await saveStoreTracking(updated);
-      handleCancelStoreCheckEdit();
-    } catch (err: any) {
-      showToastMsg('Error al guardar store: ' + err.message, 'error');
-    }
-  };
-
-  const handleEditStoreCheck = (item: StoreTrackingEntry) => {
-    setEditingStoreCheckId(item.id);
-    setStoreForm({
-      productName: item.productName,
-      storeName: item.storeName,
-      storeLink: item.storeLink || '',
-      fanPage: item.fanPage,
-      fanPageLink: item.fanPageLink,
-      fbAdLibraryLink: item.fbAdLibraryLink,
-      tiktokAdLibraryLink: item.tiktokAdLibraryLink,
-      comment: item.comment,
-      photo: item.photo || '',
-      viewedAt: item.viewedAt
-    });
-    const element = document.getElementById('form-seguimiento-tiendas');
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
-
-  const handleDeleteStoreCheck = async (id: string) => {
-    setConfirmDialog({
-      show: true,
-      title: 'Eliminar seguimiento',
-      message: '¿Estás seguro de que deseas eliminar este registro de tienda?',
-      action: async () => {
-        const updated = storeTrackingList.filter(item => item.id !== id);
-        setStoreTrackingList(updated);
-        await saveStoreTracking(updated);
-        showToastMsg('Tienda eliminada del seguimiento');
-        if (editingStoreCheckId === id) {
-          handleCancelStoreCheckEdit();
-        }
-      }
-    });
-  };
-
-  const handleCancelStoreCheckEdit = () => {
-    setEditingStoreCheckId(null);
-    setStoreForm({
-      productName: '',
-      storeName: '',
-      storeLink: '',
-      fanPage: '',
-      fanPageLink: '',
-      fbAdLibraryLink: '',
-      tiktokAdLibraryLink: '',
-      comment: '',
-      photo: '',
-      viewedAt: new Date().toISOString().split('T')[0]
-    });
-  };
-
-  const handleStoreFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    
-    if (file.size > 2 * 1024 * 1024) {
-      showToastMsg('La imagen no puede superar los 2MB', 'error');
-      return;
-    }
-    
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setStoreForm(prev => ({ ...prev, photo: event.target?.result as string }));
-    };
-    reader.readAsDataURL(file);
-  };
-
   // History feature adapters
   const historyRepository = useMemo(() => new IndexedDbHistoryRepository(), []);
   const historyFileExporter = useMemo(() => new JsonFileExporter(), []);
@@ -690,6 +489,13 @@ export default function App() {
   const historyAiPromptGenerator = useMemo(
     () => new MasterPromptGenerator(),
     []
+  );
+
+  // Tracking feature adapters
+  const trackingRepository = useMemo(() => new IndexedDbTrackingRepository(), []);
+  const trackingConfirmDialog = useMemo(
+    () => new TrackingConfirmationDialog(setConfirmDialog),
+    [setConfirmDialog]
   );
 
   return (
@@ -1169,440 +975,11 @@ export default function App() {
 
         {/* TAB 4: SEGUIMIENTO DE TIENDAS */}
         {activeTab === 'tracking' && (
-          <div className="space-y-6">
-            
-            {/* 2-COLUMN GRID FOR INPUTS AND KEYWORDS */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              
-              {/* STICKY COLUMN 1: KEYWORDS DAILY CHECKLIST */}
-              <div className="lg:col-span-4 space-y-6">
-                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden p-5 space-y-4">
-                  <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3 bg-transparent">
-                    <div className="flex items-center gap-2">
-                      <ListTodo className="w-5 h-5 text-indigo-500" />
-                      <h3 className="font-extrabold text-sm uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
-                        Keywords del Día
-                      </h3>
-                    </div>
-                    {keywordTrackingList.length > 0 && (
-                      <button
-                        onClick={handleResetKeywordsToday}
-                        className="text-[10px] uppercase font-extrabold text-zinc-500 hover:text-indigo-650 dark:hover:text-indigo-400 border border-zinc-200 dark:border-zinc-805 px-2.5 py-1 rounded-lg transition-all cursor-pointer"
-                        title="Desmarcar todas las palabras para un nuevo día"
-                      >
-                        Reiniciar
-                      </button>
-                    )}
-                  </div>
-
-                  <p className="text-xs text-zinc-400 leading-relaxed text-left">
-                    Usa esta lista para tachar las palabras clave de búsqueda que normalmente usas al revisar el mercado durante el día.
-                  </p>
-
-                  {/* QUICK ADD KEYWORD FORM */}
-                  <form onSubmit={handleAddKeyword} className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Nueva palabra clave..."
-                      value={newKeywordText}
-                      onChange={e => setNewKeywordText(e.target.value)}
-                      maxLength={40}
-                      className="flex-1 px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 font-semibold"
-                    />
-                    <button
-                      type="submit"
-                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition cursor-pointer shrink-0"
-                    >
-                      <Plus className="w-4 h-4" />
-                    </button>
-                  </form>
-
-                  {/* KEYWORDS LIST */}
-                  <div className="space-y-1.5 max-h-72 overflow-y-auto scrollbar-thin pr-1 bg-transparent">
-                    {keywordTrackingList.map(kw => (
-                      <div
-                        key={kw.id}
-                        className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
-                          kw.used
-                            ? 'bg-zinc-50/50 dark:bg-zinc-950/20 border-zinc-150 dark:border-zinc-850/50 opacity-60'
-                            : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50/30'
-                        }`}
-                      >
-                        <label className="flex items-center gap-2.5 flex-1 cursor-pointer select-none bg-transparent">
-                          <input
-                            type="checkbox"
-                            checked={kw.used}
-                            onChange={() => handleToggleKeyword(kw.id)}
-                            className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-200 dark:border-zinc-700 dark:bg-zinc-950 cursor-pointer"
-                          />
-                          <span
-                            className={`text-xs font-semibold ${
-                              kw.used
-                                ? 'line-through text-zinc-400 font-normal'
-                                : 'text-zinc-750 dark:text-zinc-205'
-                            }`}
-                          >
-                            {kw.text}
-                          </span>
-                        </label>
-                        <button
-                          onClick={() => handleDeleteKeyword(kw.id)}
-                          className="text-zinc-400 hover:text-rose-500 p-1 rounded-lg transition cursor-pointer"
-                          title="Eliminar palabra"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-
-                    {keywordTrackingList.length === 0 && (
-                      <div className="py-8 text-center text-zinc-400 text-xs font-semibold uppercase tracking-wider border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl bg-transparent">
-                        Sin palabras clave registradas
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* STICKY COLUMN 2: STORE TRACK CRUD INPUT FORM */}
-              <div id="form-seguimiento-tiendas" className="lg:col-span-8 space-y-6">
-                <form
-                  onSubmit={handleSaveStoreCheck}
-                  className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden text-left"
-                >
-                  <div className="border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-                    <div className="flex items-center gap-2 bg-transparent">
-                      <h3 className="font-extrabold text-sm uppercase tracking-wider text-zinc-700 dark:text-zinc-300 bg-transparent">
-                        {editingStoreCheckId ? 'Editar Tienda en Monitoreo' : 'Registrar Nueva Tienda en Monitoreo'}
-                      </h3>
-                    </div>
-                  </div>
-
-                  <div className="p-5 space-y-4">
-                    {/* ROW 1: PRODUCT & STORE */}
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Producto Monitoreado</label>
-                        <input
-                          type="text"
-                          placeholder="p. ej. Cepillo Alisador de Cabello"
-                          value={storeForm.productName || ''}
-                          onChange={e => setStoreForm(prev => ({ ...prev, productName: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold text-zinc-800 dark:text-zinc-100"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Nombre de la Tienda</label>
-                        <input
-                          type="text"
-                          placeholder="p. ej. Bellahair Store"
-                          value={storeForm.storeName || ''}
-                          onChange={e => setStoreForm(prev => ({ ...prev, storeName: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold text-zinc-800 dark:text-zinc-100"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Dirección Internet (URL)</label>
-                        <input
-                          type="url"
-                          placeholder="https://bellahairstore.com"
-                          value={storeForm.storeLink || ''}
-                          onChange={e => setStoreForm(prev => ({ ...prev, storeLink: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-semibold text-zinc-800 dark:text-zinc-100 text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Fecha de Avistamiento</label>
-                        <input
-                          type="date"
-                          value={storeForm.viewedAt || ''}
-                          onChange={e => setStoreForm(prev => ({ ...prev, viewedAt: e.target.value }))}
-                          onClick={e => {
-                            try {
-                              (e.target as any).showPicker();
-                            } catch (_) {}
-                          }}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all cursor-pointer font-semibold text-zinc-800 dark:text-zinc-100"
-                        />
-                      </div>
-                    </div>
-
-                    {/* ROW 2: FANPAGE DETAILS */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Fan Page en Facebook (Nombre)</label>
-                        <input
-                          type="text"
-                          placeholder="p. ej. Bellahair Colombia"
-                          value={storeForm.fanPage || ''}
-                          onChange={e => setStoreForm(prev => ({ ...prev, fanPage: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Link de Fan Page (URL)</label>
-                        <input
-                          type="url"
-                          placeholder="https://facebook.com/bellahairco"
-                          value={storeForm.fanPageLink || ''}
-                          onChange={e => setStoreForm(prev => ({ ...prev, fanPageLink: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-xs"
-                        />
-                      </div>
-                    </div>
-
-                    {/* ROW 3: AD LIBRARIES */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Facebook Ad Library Link (Vigías / Anuncios)</label>
-                        <input
-                          type="url"
-                          placeholder="https://facebook.com/ads/library/?active_status=all&..."
-                          value={storeForm.fbAdLibraryLink || ''}
-                          onChange={e => setStoreForm(prev => ({ ...prev, fbAdLibraryLink: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">TikTok Creative Center / Ad Library Link</label>
-                        <input
-                          type="url"
-                          placeholder="https://ads.tiktok.com/business/creativecenter/..."
-                          value={storeForm.tiktokAdLibraryLink || ''}
-                          onChange={e => setStoreForm(prev => ({ ...prev, tiktokAdLibraryLink: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-xs font-semibold"
-                        />
-                      </div>
-                    </div>
-
-                    {/* ROW 4: PHOTO UPLOAD AND NOTE */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Foto de Referencia del Producto</label>
-                        <div className="flex items-center gap-3">
-                          <label className="flex-1 border-2 border-dashed border-zinc-250 dark:border-zinc-805 hover:border-indigo-500 dark:hover:border-indigo-500 rounded-xl p-4 text-center cursor-pointer bg-transparent hover:bg-indigo-50/5 dark:hover:bg-indigo-950/10 transition-all">
-                            <input type="file" accept="image/*" onChange={handleStoreFileChange} className="hidden" />
-                            <div className="flex flex-col items-center gap-1.5">
-                              <span className="text-xs text-zinc-400 dark:text-zinc-500 font-semibold flex items-center gap-2 select-none">
-                                <FileUp className="w-4 h-4 text-zinc-400" />
-                                Cargar foto de producto
-                              </span>
-                            </div>
-                          </label>
-                          {sanitizeImageUrl(storeForm.photo) && (
-                            <div className="relative group shrink-0">
-                              <div className="w-16 h-16 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden flex items-center justify-center p-0.5 animate-fade-in">
-                                <img src={sanitizeImageUrl(storeForm.photo)} alt="preview" className="w-full h-full object-cover rounded-lg" />
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => setStoreForm(prev => ({ ...prev, photo: '' }))}
-                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full text-xs flex items-center justify-center shadow-md hover:bg-rose-600 transition cursor-pointer"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Notas o Comentario Especial</label>
-                        <textarea
-                          rows={2}
-                          placeholder="Escribe comentarios, observaciones clave, precios vistos en su tienda o detalles del ángulo de venta..."
-                          value={storeForm.comment || ''}
-                          onChange={e => setStoreForm(prev => ({ ...prev, comment: e.target.value }))}
-                          className="w-full px-3.5 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all leading-relaxed text-zinc-800 dark:text-zinc-200 font-semibold"
-                        />
-                      </div>
-                    </div>
-
-                    {/* SUBMIT BUTTON */}
-                    <div className="flex justify-end gap-2 pt-2">
-                      {editingStoreCheckId && (
-                        <button
-                          type="button"
-                          onClick={handleCancelStoreCheckEdit}
-                          className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-extrabold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-850 transition cursor-pointer"
-                        >
-                          Cancelar Edición
-                        </button>
-                      )}
-                      <button
-                        type="submit"
-                        className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-xl text-xs transition shadow-md shadow-indigo-600/10 flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Save className="w-4 h-4" />
-                        {editingStoreCheckId ? 'Actualizar Registro' : 'Guardar en Monitoreo'}
-                      </button>
-                    </div>
-                  </div>
-                </form>
-              </div>
-
-            </div>
-
-            {/* SEGUIMIENTO HISTORY TABLE / CARDS AREA */}
-            <div className="space-y-4">
-              
-              {/* SEARCH AND TITLE BAR */}
-              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-4 md:p-6 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 text-left">
-                <div>
-                  <h4 className="font-extrabold text-sm uppercase tracking-wider text-zinc-750 dark:text-zinc-350 flex items-center gap-2">
-                    Monitoreo y Seguimiento Activo ({storeTrackingList.length})
-                  </h4>
-                  <p className="text-[11px] text-zinc-400">Compara las tiendas de la competencia, revisa sus bibliotecas de anuncios y saca ideas ganadoras</p>
-                </div>
-
-                <div className="relative w-full sm:w-72">
-                  <input
-                    type="text"
-                    placeholder="Buscar producto, tienda o comentario..."
-                    value={filterStoreSearch}
-                    onChange={e => setFilterStoreSearch(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs focus:outline-none transition-all font-semibold"
-                  />
-                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
-                </div>
-              </div>
-
-              {/* LIST / CARDS */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {(() => {
-                  const filtered = storeTrackingList.filter(item => {
-                    const search = filterStoreSearch.toLowerCase().trim();
-                    if (!search) return true;
-                    return (
-                      (item.nombreProducto || '').toLowerCase().includes(search) ||
-                      (item.nombreTienda || '').toLowerCase().includes(search) ||
-                      (item.comentario || '').toLowerCase().includes(search) ||
-                      (item.fanPage || '').toLowerCase().includes(search)
-                    );
-                  });
-
-                  return filtered.map(item => (
-                    <div
-                      key={item.id}
-                      className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 rounded-2xl p-4 shadow-sm hover:shadow-md transition-all flex flex-col gap-4 relative overflow-hidden text-left"
-                    >
-                      <div className="flex gap-4 w-full">
-                        {/* PRODUCT PHOTO — only show if there's a photo */}
-                        {sanitizeImageUrl(item.photo) && (
-                          <div className="shrink-0 bg-transparent">
-                            <div className="w-20 h-20 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent flex items-center justify-center p-0.5">
-                              <img src={sanitizeImageUrl(item.photo)} alt={item.nombreProducto} className="w-full h-full object-cover rounded-lg" />
-                            </div>
-                          </div>
-                        )}
-
-                        {/* CORE DATA AND LINKS */}
-                        <div className="space-y-2 flex-1 min-w-0 bg-transparent">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 rounded">
-                              Visto el: {item.fechaVisualizacion}
-                            </span>
-                            {item.nombreTienda && (
-                              <span className="text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded">
-                                Tienda: {item.nombreTienda}
-                              </span>
-                            )}
-                          </div>
-
-                          {item.nombreProducto && (
-                            <h5 className="font-black text-sm text-zinc-850 dark:text-zinc-100 truncate">
-                              {item.nombreProducto}
-                            </h5>
-                          )}
-
-                          {item.comentario && (
-                            <p className="text-xs text-zinc-500 dark:text-zinc-450 leading-relaxed font-semibold bg-zinc-50/50 dark:bg-zinc-950/40 p-2.5 rounded-xl border border-zinc-150 dark:border-zinc-850">
-                              {item.comentario}
-                            </p>
-                          )}
-
-                          {/* LINKS IN ROW */}
-                          <div className="flex flex-wrap gap-2 pt-1">
-                            {sanitizeUrl(item.linkTienda) && (
-                              <a
-                                href={sanitizeUrl(item.linkTienda)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-teal-600 hover:text-teal-700 bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 dark:text-teal-400 dark:hover:text-teal-300 rounded-lg transition-all"
-                              >
-                                <span>Ver Tienda</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            )}
-                            {sanitizeUrl(item.linkFanPage) && (
-                              <a
-                                href={sanitizeUrl(item.linkFanPage)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-zinc-600 hover:text-indigo-600 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 border border-zinc-200 dark:border-zinc-800 dark:text-zinc-450 dark:hover:text-zinc-200 rounded-lg transition-all"
-                              >
-                                <span>FanPage {item.fanPage ? `(${item.fanPage.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)})` : ''}</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            )}
-                            {sanitizeUrl(item.linkAdLibraryFB) && (
-                              <a
-                                href={sanitizeUrl(item.linkAdLibraryFB)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-zinc-50 dark:bg-zinc-950 text-indigo-600 border border-indigo-100 dark:border-indigo-950 rounded-lg hover:border-indigo-300 dark:hover:border-indigo-900 transition-all font-semibold"
-                              >
-                                <span>Facebook Ads</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            )}
-                            {sanitizeUrl(item.linkAdLibraryTikTok) && (
-                              <a
-                                href={sanitizeUrl(item.linkAdLibraryTikTok)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-zinc-50 dark:bg-zinc-950 text-emerald-600 border border-emerald-100 dark:border-emerald-950 rounded-lg hover:border-emerald-300 dark:hover:border-emerald-950 transition-all font-semibold"
-                              >
-                                <span>TikTok Ads</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* ACTIONS ROW - AT THE BOTTOM */}
-                      <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800/65 w-full bg-transparent">
-                        <button
-                          onClick={() => handleEditStoreCheck(item)}
-                          className="px-3.5 py-1.5 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-455 transition cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
-                          title="Editar registro"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                          <span>Editar</span>
-                        </button>
-                        <button
-                          onClick={() => handleDeleteStoreCheck(item.id)}
-                          className="px-3.5 py-1.5 border border-rose-100 dark:border-rose-955 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/20 text-rose-500 transition cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
-                          title="Eliminar registro"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Eliminar</span>
-                        </button>
-                      </div>
-                    </div>
-                  ));
-                })()}
-
-                {storeTrackingList.length === 0 && (
-                  <div className="col-span-1 md:col-span-2 py-12 text-center text-zinc-400 font-medium bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 rounded-2xl">
-                    No tienes tiendas registradas en seguimiento. Usa el formulario superior para comenzar.
-                  </div>
-                )}
-              </div>
-            </div>
-
-          </div>
+          <TrackingContainer
+            repository={trackingRepository}
+            confirmationDialog={trackingConfirmDialog}
+            toastNotifier={toastNotifier}
+          />
         )}
 
         {activeTab === 'launch' && (
