@@ -34,8 +34,6 @@ import {
   Store,
 } from 'lucide-react';
 
-
-import { fileToBase64, validateImageFile } from './utils/image';
 import { Analysis, CalcParams, Country } from './types';
 
 import {
