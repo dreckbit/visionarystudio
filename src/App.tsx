@@ -47,7 +47,7 @@ import {
 
 import { sanitizeUrl, sanitizeImageUrl } from './utils/sanitize';
 import { fileToBase64, validateImageFile } from './utils/image';
-import { Analysis, CalcParams, Country, KeywordTrackingEntry, StoreTrackingEntry, LAUNCH_STAGES } from './types';
+import { Analysis, CalcParams, Country, KeywordTrackingEntry, StoreTrackingEntry } from './types';
 import {
   saveAnalysis,
   getAll,
@@ -80,15 +80,11 @@ import {
   getStoreTracking,
   saveStoreTracking,
   getKeywordTracking,
-  saveKeywordTracking,
-  getLaunches,
-  saveLaunch,
-  getLaunchByAnalysisId,
-  getNextLaunchId
+  saveKeywordTracking
 } from './db';
 
-import ProductLaunchPanel from './components/ProductLaunch';
 import CustomSelect from './components/CustomSelect';
+import LaunchManager from './presentation/launches/LaunchManager';
 
 import {
   evaluateProduct,
@@ -220,11 +216,9 @@ export default function App() {
   // active editing identifier
   const [editingId, setEditingId] = useState<number | null>(null);
 
-  // Product launch (desarrollo)
-  const [refreshLaunchesTrigger, setRefreshLaunchesTrigger] = useState<number>(0);
-  const [showStartLaunch, setShowStartLaunch] = useState<Analysis | null>(null);
-  const [startLaunchStock, setStartLaunchStock] = useState(false);
-  const [startLaunchProveedor, setStartLaunchProveedor] = useState(false);
+  // Product launch request triggered from the history/detail drawer.
+  // The actual launch state and logic live in LaunchManager.
+  const [pendingLaunchAnalysis, setPendingLaunchAnalysis] = useState<Analysis | null>(null);
 
   // Raw interactive form inputs
   const [formState, setFormState] = useState<Partial<Analysis>>({
@@ -690,65 +684,6 @@ export default function App() {
         }
       }
     });
-  };
-
-  const handleStartLaunch = async () => {
-    if (!showStartLaunch) return;
-    try {
-      const existingLaunch = await getLaunchByAnalysisId(showStartLaunch.id || 0);
-      if (existingLaunch) {
-        showToastMsg('Este producto ya está en desarrollo', 'error');
-        setShowStartLaunch(null);
-        return;
-      }
-
-      const newId = await getNextLaunchId();
-      const now = new Date().toISOString();
-      const launch = {
-        id: newId,
-        productName: showStartLaunch.productName,
-        analysisId: showStartLaunch.id || 0,
-        store: showStartLaunch.store || '',
-        campaignName: showStartLaunch.campaignName || '',
-        adAccount: '',
-        assignee: showStartLaunch.developer || '',
-        startDate: now,
-        status: 'en_desarrollo' as const,
-        stages: LAUNCH_STAGES.map(stageDef => ({
-          id: `stage-${stageDef.type}`,
-          type: stageDef.type,
-          name: stageDef.name,
-          order: stageDef.order,
-          items: stageDef.defaultItems.map((item, i) => ({
-            id: `item-${stageDef.type}-${i}`,
-            description: item,
-            completed: false
-          })),
-          completed: false,
-          assignee: stageDef.order === 0 ? (showStartLaunch.developer || '') : undefined
-        })),
-        totalCost: 0,
-        country: showStartLaunch.country || 'Colombia',
-        stockVerified: startLaunchStock,
-        supplierConfirmed: startLaunchProveedor,
-        log: [{
-          date: now,
-          action: 'Producto enviado a desarrollo',
-          detail: `Desde análisis "${showStartLaunch.productName}"`
-        }]
-      };
-
-      await saveLaunch(launch);
-      showToastMsg(`"${showStartLaunch.productName}" enviado a desarrollo 🚀`);
-      setShowStartLaunch(null);
-      setDetailItem(null);
-      setStartLaunchStock(false);
-      setStartLaunchProveedor(false);
-      setRefreshLaunchesTrigger(prev => prev + 1);
-      setActiveTab('launch');
-    } catch (err: any) {
-      showToastMsg(err.message || 'Error al iniciar desarrollo', 'error');
-    }
   };
 
   const triggerSearchEdit = async (id: number) => {
@@ -2706,9 +2641,8 @@ export default function App() {
                                 </button>
                                 <button
                                   onClick={() => {
-                                    setShowStartLaunch(product);
-                                    setStartLaunchStock(false);
-                                    setStartLaunchProveedor(false);
+                                    setPendingLaunchAnalysis(product);
+                                    setActiveTab('launch');
                                   }}
                                   className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-amber-600 dark:text-amber-400 font-bold transition flex items-center gap-1 cursor-pointer"
                                   title="Enviar a desarrollo"
@@ -3174,10 +3108,10 @@ export default function App() {
         )}
 
         {activeTab === 'launch' && (
-          <ProductLaunchPanel
-            refreshTrigger={refreshLaunchesTrigger}
-            adAccounts={adAccounts}
+          <LaunchManager
+            activeTab={activeTab}
             analyses={productList}
+            adAccounts={adAccounts}
             aiContainer={aiContainer}
             onAddAdAccount={(name) => {
               if (adAccounts.includes(name)) { showToastMsg('Esta cuenta ya existe', 'error'); return; }
@@ -3194,6 +3128,8 @@ export default function App() {
               showToastMsg('Cuenta eliminada');
             }}
             onShowToast={showToastMsg}
+            pendingStartAnalysis={pendingLaunchAnalysis}
+            onPendingStartResolved={() => setPendingLaunchAnalysis(null)}
           />
         )}
 
@@ -3553,9 +3489,9 @@ export default function App() {
                 </button>
                 <button
                   onClick={() => {
-                    setShowStartLaunch(detailItem);
-                    setStartLaunchStock(false);
-                    setStartLaunchProveedor(false);
+                    setPendingLaunchAnalysis(detailItem);
+                    setDetailItem(null);
+                    setActiveTab('launch');
                   }}
                   className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs transition flex-1 flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/10 cursor-pointer"
                 >
@@ -3685,76 +3621,6 @@ export default function App() {
                   className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold hover:bg-zinc-50 transition cursor-pointer"
                 >
                   Cerrar
-                </button>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* ── START LAUNCH DIALOG ── */}
-      <AnimatePresence>
-        {showStartLaunch && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowStartLaunch(null)}
-              className="fixed inset-0 z-50 bg-black backdrop-blur-xs"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="fixed inset-x-4 top-1/4 md:top-1/3 md:max-w-md mx-auto z-50 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-2xl space-y-4"
-            >
-              <div className="flex items-center gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-3">
-                <Rocket className="w-5 h-5 text-amber-500" />
-                <h4 className="font-extrabold text-sm uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
-                  Iniciar Desarrollo
-                </h4>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Antes de pasar <span className="font-bold text-zinc-700 dark:text-zinc-300">{showStartLaunch.productName}</span> a desarrollo, confirmá:
-              </p>
-              <div className="space-y-3">
-                <label className="flex items-center gap-3 px-3 py-2.5 border border-zinc-200 dark:border-zinc-800 rounded-xl cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={startLaunchStock}
-                    onChange={e => setStartLaunchStock(e.target.checked)}
-                    className="w-4 h-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                  />
-                  <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Stock/producto verificado — existencias reales confirmadas</span>
-                </label>
-                <label className="flex items-center gap-3 px-3 py-2.5 border border-zinc-200 dark:border-zinc-800 rounded-xl cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={startLaunchProveedor}
-                    onChange={e => setStartLaunchProveedor(e.target.checked)}
-                    className="w-4 h-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                  />
-                  <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Proveedor confirmado — respondió y tiene disponibilidad</span>
-                </label>
-              </div>
-              <p className="text-[10px] text-zinc-400 italic">
-                Se crearán las etapas de desarrollo con los valores de tienda, ad account y ejecutor del análisis.
-              </p>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  onClick={() => setShowStartLaunch(null)}
-                  className="px-4 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 transition cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={handleStartLaunch}
-                  disabled={!startLaunchStock || !startLaunchProveedor}
-                  className="px-4 py-2 text-xs font-bold text-white bg-amber-500 rounded-xl hover:bg-amber-600 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1.5"
-                >
-                  <Rocket className="w-3.5 h-3.5" />
-                  Iniciar Desarrollo
                 </button>
               </div>
             </motion.div>

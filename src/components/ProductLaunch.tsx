@@ -669,28 +669,50 @@ const ActivityLog: React.FC<{ log: LaunchLogEntry[] }> = ({ log }) => {
    ═══════════════════════════════════════════════════════ */
 
 interface ProductLaunchPanelProps {
-  refreshTrigger: number;
   adAccounts: string[];
   analyses: Analysis[];
   aiContainer: AppContainer;
   onAddAdAccount: (name: string) => void;
   onRemoveAdAccount: (name: string) => void;
-  onRefreshDone?: () => void;
   onShowToast?: (message: string, type?: 'success' | 'error') => void;
+  // Controlled mode: when provided, the panel does not load or own the launches list.
+  launches?: ProductLaunch[];
+  loading?: boolean;
+  onLaunchesChange?: (launches: ProductLaunch[]) => void;
+  onRefresh?: () => void;
 }
 
 export default function ProductLaunchPanel({
-  refreshTrigger,
   adAccounts,
   analyses,
   aiContainer,
   onAddAdAccount,
   onRemoveAdAccount,
-  onRefreshDone,
-  onShowToast
+  onShowToast,
+  launches: externalLaunches,
+  loading: externalLoading,
+  onLaunchesChange,
+  onRefresh
 }: ProductLaunchPanelProps) {
-  const [launches, setLaunches] = useState<ProductLaunch[]>([]);
-  const [loading, setLoading] = useState(true);
+  const isControlled = externalLaunches !== undefined;
+
+  const [internalLaunches, setInternalLaunches] = useState<ProductLaunch[]>([]);
+  const [internalLoading, setInternalLoading] = useState(true);
+
+  const launches = isControlled ? externalLaunches : internalLaunches;
+  const loading = isControlled ? (externalLoading ?? false) : internalLoading;
+
+  const setLaunches = useCallback((valueOrUpdater: React.SetStateAction<ProductLaunch[]>) => {
+    if (isControlled) {
+      const next = typeof valueOrUpdater === 'function'
+        ? (valueOrUpdater as (prev: ProductLaunch[]) => ProductLaunch[])(launches)
+        : valueOrUpdater;
+      onLaunchesChange?.(next);
+    } else {
+      setInternalLaunches(valueOrUpdater);
+    }
+  }, [isControlled, launches, onLaunchesChange]);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<LaunchStatus | ''>('');
   const [expandedId, setExpandedId] = useState<number | null>(null);
@@ -713,23 +735,29 @@ export default function ProductLaunchPanel({
     return () => { mounted = false; };
   }, [aiContainer]);
 
-  // Load launches
+  // Load launches (only in uncontrolled mode)
   const loadLaunches = useCallback(async () => {
-    setLoading(true);
+    if (isControlled) {
+      onRefresh?.();
+      return;
+    }
+
+    setInternalLoading(true);
     try {
       const data = await getLaunches();
-      setLaunches(data);
+      setInternalLaunches(data);
     } catch (err) {
       console.error('Error loading launches:', err);
     } finally {
-      setLoading(false);
-      onRefreshDone?.();
+      setInternalLoading(false);
     }
-  }, [onRefreshDone]);
+  }, [isControlled, onRefresh]);
 
   useEffect(() => {
-    loadLaunches();
-  }, [loadLaunches, refreshTrigger]);
+    if (!isControlled) {
+      loadLaunches();
+    }
+  }, [isControlled, loadLaunches]);
 
   // Filter launches
   const filteredLaunches = useMemo(() => {
