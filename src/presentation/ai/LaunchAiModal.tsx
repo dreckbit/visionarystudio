@@ -44,6 +44,16 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
     }
   };
 
+  const confirmAndRegenerate = (stage: LaunchAiStage) => {
+    if (
+      window.confirm(
+        '¿Estás seguro? Se perderán los cambios manuales y se generará nuevo contenido con IA.'
+      )
+    ) {
+      handleRegenerate(stage);
+    }
+  };
+
   const hasContent = (stage: LaunchAiStage): boolean =>
     (contents[stage] || '').trim().length > 0;
 
@@ -107,7 +117,7 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
               <Sparkles className="w-8 h-8 opacity-30" />
               <span className="text-xs font-medium">No hay resultados para esta etapa</span>
               <button
-                onClick={() => handleRegenerate(activeStage)}
+                onClick={() => confirmAndRegenerate(activeStage)}
                 disabled={!!regenerating}
                 className="text-xs text-indigo-600 dark:text-indigo-400 font-bold hover:underline disabled:opacity-50"
               >
@@ -119,7 +129,7 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
 
         <div className="px-5 py-4 border-t border-zinc-100 dark:border-zinc-800 flex flex-wrap justify-end gap-2 shrink-0">
           <button
-            onClick={() => handleRegenerate(activeStage)}
+            onClick={() => confirmAndRegenerate(activeStage)}
             disabled={!!regenerating}
             className="px-4 py-2 text-xs font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800 rounded-xl hover:bg-amber-100 dark:hover:bg-amber-900/40 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >

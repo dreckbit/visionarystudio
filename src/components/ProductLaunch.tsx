@@ -452,7 +452,13 @@ const StageSection: React.FC<{
               <button
                 onClick={e => {
                   e.stopPropagation();
-                  onGenerateAi(launch, stage.type);
+                  if (
+                    window.confirm(
+                      '¿Estás seguro? Se perderán los cambios manuales y se generará nuevo contenido con IA.'
+                    )
+                  ) {
+                    onGenerateAi(launch, stage.type);
+                  }
                 }}
                 disabled={isGenerating}
                 className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
@@ -695,7 +701,7 @@ export default function ProductLaunchPanel({
 
   // AI generation state
   const [generatingLaunchId, setGeneratingLaunchId] = useState<number | null>(null);
-  const [aiProgress, setAiProgress] = useState<{ stage: string; message: string; progress: number } | null>(null);
+  const [aiProgress, setAiProgress] = useState<{ stage: LaunchAiStage; message: string; progress: number } | null>(null);
   const [aiModal, setAiModal] = useState<{ launch: ProductLaunch; initialStage: LaunchAiStage } | null>(null);
   const [aiService, setAiService] = useState<LaunchAiService | null>(null);
 
@@ -948,7 +954,9 @@ export default function ProductLaunchPanel({
     setAiProgress({ stage, message: `Generando ${STAGE_LABELS[stage]}...`, progress: 0 });
 
     try {
-      const content = await aiService.generateStage(stage, launch, analysis);
+      const content = await aiService.generateStage(stage, launch, analysis, (subProgress, message) => {
+        setAiProgress({ stage, message, progress: subProgress });
+      });
       const results: AiGeneratedContent = {
         ...(launch.aiResults || { mercado: '', videos: '', covers: '', landing: '' }),
         [stage]: content

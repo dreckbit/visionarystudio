@@ -3,6 +3,7 @@ import { AiProvider } from '@/domain/ai/ports/AiProvider';
 import { AiRequest } from '@/domain/ai/models/AiRequest';
 import { ImageFormatAdapter } from '@/infrastructure/ai/adapters/ImageFormatAdapter';
 import { loadPrompt } from './promptLoaders';
+import { fillCoversPrompt } from './coversPromptFiller';
 
 export interface LaunchAiProgress {
   stage: LaunchAiStage;
@@ -17,6 +18,13 @@ const STAGE_LABELS: Record<LaunchAiStage, string> = {
   videos: 'Guiones de Video',
   covers: 'Covers',
   landing: 'Landing Page'
+};
+
+const STAGE_PROGRESS_LABELS: Record<LaunchAiStage, string> = {
+  mercado: 'Mercado',
+  videos: 'Videos',
+  covers: 'Covers',
+  landing: 'Landing'
 };
 
 function formatCOP(value: number | undefined | null): string {
@@ -38,15 +46,27 @@ export class LaunchAiService {
 
     for (let i = 0; i < STAGES.length; i++) {
       const stage = STAGES[i];
-      const progress = Math.round(((i + 1) / STAGES.length) * 100);
-      onProgress?.({
-        stage,
-        message: `Generando ${STAGE_LABELS[stage]}...`,
-        progress
-      });
 
-      const content = await this.generateStage(stage, launch, analysis);
+      const report = (subProgress: number, message: string) => {
+        const totalProgress = Math.round(i * 25 + subProgress * 0.25);
+        onProgress?.({
+          stage,
+          message: `Etapa ${i + 1}/4: ${STAGE_PROGRESS_LABELS[stage]} — ${message}`,
+          progress: totalProgress
+        });
+      };
+
+      report(0, 'Iniciando...');
+
+      const content = await this.generateStage(
+        stage,
+        launch,
+        analysis,
+        (subProgress, message) => report(subProgress, message)
+      );
+
       results[stage] = content;
+      report(100, 'Completada');
     }
 
     return results as AiGeneratedContent;
@@ -55,14 +75,20 @@ export class LaunchAiService {
   async generateStage(
     stage: LaunchAiStage,
     launch: ProductLaunch,
-    analysis: Partial<Analysis>
+    analysis: Partial<Analysis>,
+    onProgress?: (subProgress: number, message: string) => void
   ): Promise<string> {
+    onProgress?.(5, 'Cargando prompt...');
     const promptTemplate = await loadPrompt(stage);
-    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis);
+
+    onProgress?.(15, 'Enviando solicitud...');
+    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis, stage);
 
     const images = (analysis.referenceImages ?? [])
       .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
       .map(img => ImageFormatAdapter.fromDataUrl(img));
+
+    onProgress?.(40, 'Esperando respuesta...');
 
     const request: AiRequest = {
       systemPrompt:
@@ -74,13 +100,16 @@ export class LaunchAiService {
     };
 
     const response = await this.provider.generate(request);
+
+    onProgress?.(75, 'Procesando resultado...');
     return response.content;
   }
 
   private fillPrompt(
     template: string,
     launch: ProductLaunch,
-    analysis: Partial<Analysis>
+    analysis: Partial<Analysis>,
+    stage?: LaunchAiStage
   ): string {
     const replacements: Record<string, string> = {
       productName: analysis.productName || launch.productName || '',
@@ -99,9 +128,15 @@ export class LaunchAiService {
       needFulfilled: analysis.needFulfilled || ''
     };
 
-    return Object.entries(replacements).reduce(
+    let result = Object.entries(replacements).reduce(
       (acc, [key, value]) => acc.replace(new RegExp(`{{${key}}}`, 'g'), value),
       template
     );
+
+    if (stage === 'covers') {
+      result = fillCoversPrompt(result, analysis);
+    }
+
+    return result;
   }
 }

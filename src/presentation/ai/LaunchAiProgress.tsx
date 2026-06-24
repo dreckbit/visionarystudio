@@ -1,11 +1,19 @@
 import React from 'react';
 import { Loader2 } from 'lucide-react';
+import { LaunchAiStage } from '@/types';
 
 interface LaunchAiProgressProps {
-  stage: string;
+  stage: LaunchAiStage;
   message: string;
   progress: number;
 }
+
+const STAGE_LABELS: Record<LaunchAiStage, string> = {
+  mercado: 'Estudio de Mercado',
+  videos: 'Guiones de Video',
+  covers: 'Covers',
+  landing: 'Landing Page'
+};
 
 export const LaunchAiProgress: React.FC<LaunchAiProgressProps> = ({
   stage,
@@ -28,7 +36,7 @@ export const LaunchAiProgress: React.FC<LaunchAiProgressProps> = ({
         />
       </div>
       <span className="text-[10px] text-indigo-600/70 dark:text-indigo-400/70 font-medium">
-        Etapa: {stage}
+        Etapa: {STAGE_LABELS[stage]}
       </span>
     </div>
   );

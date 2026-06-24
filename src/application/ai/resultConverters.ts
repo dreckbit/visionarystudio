@@ -45,7 +45,7 @@ function splitByBullets(content: string): string[] {
   return chunks.length >= 2 ? chunks : [];
 }
 
-function splitAiContent(content: string): LaunchStageItem[] {
+export function splitAiContent(content: string): LaunchStageItem[] {
   const trimmed = content.trim();
   if (!trimmed) return [];
 

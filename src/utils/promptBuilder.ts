@@ -4,6 +4,7 @@
  */
 
 import { Analysis } from '../types';
+import { fillCoversPrompt } from '@/application/ai/coversPromptFiller';
 
 function formatCOP(value: number | undefined | null): string {
   if (value === undefined || value === null || Number.isNaN(Number(value))) {
@@ -37,6 +38,15 @@ export async function buildMasterPrompt(
   }
 
   const masterPrompt = await response.text();
+
+  const coversResponse = await fetch('/ai-prompts/covers-generic.md');
+  if (!coversResponse.ok) {
+    throw new Error(
+      `No se pudo cargar el prompt de covers (${coversResponse.status}: ${coversResponse.statusText}).`
+    );
+  }
+  const coversTemplate = await coversResponse.text();
+  const coversPrompt = fillCoversPrompt(coversTemplate, productData);
 
   const sellPrice = formatCOP(productData.sellPrice);
   const ticket = productData.aov || 'No indicado';
@@ -90,5 +100,13 @@ ${bundleLine}- **Ángulo principal de venta:** ${formatText(productData.sellingA
 - Esperá mi "GO" antes de pasar a la FASE 2.
 `;
 
-  return `${masterPrompt.trim()}${briefSection}${contextSection}${executionSection}`;
+  const coversSection = `
+---
+
+# PROMPT PARA GENERAR COVERS/MINIATURAS
+
+${coversPrompt.trim()}
+`;
+
+  return `${masterPrompt.trim()}${briefSection}${contextSection}${executionSection}${coversSection}`;
 }

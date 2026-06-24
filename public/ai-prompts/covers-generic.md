@@ -48,7 +48,7 @@ TIPOGRAFÍA (TEXTO LEGIBLE EN MÓVIL):
 ═══════════════════════════════════════════════════════════════
 ELEMENTO VISUAL PRINCIPAL (PRODUCTO/PERSONA):
 ═══════════════════════════════════════════════════════════════
-- [AQUÍ INSERTAR DESCRIPCIÓN DEL PRODUCTO/RECURSO ESPECÍFICO]
+- {{productDescription}}
 - Debe ocupar 40-50% de la zona segura
 - Si es producto: mostrarlo con iluminación dramática, ángulo 3/4, con reflejos/brillos
 - Si es persona: expresión emocional fuerte (sorpresa, curiosidad, felicidad extrema)
@@ -78,12 +78,12 @@ ESTILO E - "ANTES/DESPUÉS": División diagonal o vertical mostrando transformac
 ═══════════════════════════════════════════════════════════════
 GUION ESPECÍFICO DEL ANUNCIO:
 ═══════════════════════════════════════════════════════════════
-[En los talleres de alta costura, una puntada torcida arruina la prenda. Por eso, más de tres mil modistas ya no cosen al ojo, usan el LaserTrack. Su luz roja certificada te da precisión exacta sin dañar tu vista ni manchar la tela. Se ajusta firme a cualquier máquina. Cose como experta, pídelo hoy.]
+{{adScript}}
 
 ═══════════════════════════════════════════════════════════════
 RECURSOS DEL PRODUCTO:
 ═══════════════════════════════════════════════════════════════
-[YA TE PASE LAS IMAGENES Y RECURSOS]
+{{referenceImages}}
 
 ═══════════════════════════════════════════════════════════════
 INSTRUCCIÓN FINAL:
