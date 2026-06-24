@@ -3,30 +3,25 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   TrendingUp,
   Plus,
   Trash2,
   Save,
-  FileDown,
   FileUp,
   ChevronDown,
   ChevronUp,
   Coins,
-  Eye,
   Edit,
   Sun,
   Moon,
   Settings,
-  Layers,
   Video,
   Link as LinkIcon,
   Search,
-  CheckCircle,
   HelpCircle,
-  Download,
   AlertTriangle,
   Info,
   Calendar,
@@ -35,14 +30,10 @@ import {
   X,
   PlusCircle,
   Tag,
-  Copy,
-  Loader2,
   Lightbulb,
   Store,
   ListTodo,
   ExternalLink,
-
-  Rocket
 } from 'lucide-react';
 
 import { sanitizeUrl, sanitizeImageUrl } from './utils/sanitize';
@@ -58,8 +49,17 @@ import {
   StaticConfigProvider,
 } from './features/analysis';
 import {
+  HistoryContainer,
+  IndexedDbHistoryRepository,
+  JsonFileExporter,
+  JsonFileImporter,
+  StaticHistoryConfigProvider,
+  AppHistoryNavigator,
+  AppConfirmationDialog,
+  MasterPromptGenerator,
+} from './features/history';
+import {
   getAll,
-  clearAll,
   countProducts,
   getDevelopers,
   saveDevelopers,
@@ -99,76 +99,11 @@ import {
   formatCurrency
 } from './utils/calculator';
 
-import { buildMasterPrompt } from './utils/promptBuilder';
+
 
 import { createContainer } from '@/infrastructure/container';
 
 const aiContainer = createContainer();
-
-const ReferenceImagesSection: React.FC<{ images?: string[] }> = ({ images }) => (
-  <div className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
-    <span className="text-zinc-500 dark:text-zinc-400 font-bold text-xs block">Imágenes de Referencia</span>
-    {images && images.length > 0 ? (
-      <div className="grid grid-cols-8 gap-2">
-        {images.map((img, idx) => (
-          <div key={idx} className="aspect-square rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden">
-            <img src={sanitizeImageUrl(img)} alt={`Referencia ${idx + 1}`} className="w-full h-full object-cover" />
-          </div>
-        ))}
-      </div>
-    ) : (
-      <span className="text-xs text-zinc-800 dark:text-zinc-205 font-semibold">—</span>
-    )}
-  </div>
-);
-
-const ExpandableTextCard: React.FC<{
-  label: string;
-  text: string;
-  isExpanded: boolean;
-  onToggle: () => void;
-  lineLimit?: number;
-}> = ({ label, text, isExpanded, onToggle, lineLimit = 8 }) => {
-  const textRef = useRef<HTMLDivElement>(null);
-  const [needsTruncation, setNeedsTruncation] = useState(false);
-
-  useEffect(() => {
-    if (textRef.current) {
-      setNeedsTruncation(textRef.current.scrollHeight > textRef.current.clientHeight);
-    }
-  }, [text]);
-
-  const hasContent = text && text !== '—' && text.trim() !== '';
-
-  return (
-    <div className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
-      <div className="flex justify-between items-center bg-transparent">
-        <span className="text-zinc-500 dark:text-zinc-400 font-bold text-xs">{label}</span>
-        {needsTruncation && (
-          <button
-            type="button"
-            onClick={onToggle}
-            className="text-[10px] text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline select-none cursor-pointer"
-          >
-            {isExpanded ? 'Ver menos' : 'Ver más'}
-          </button>
-        )}
-      </div>
-      <div
-        ref={textRef}
-        className="text-xs text-zinc-800 dark:text-zinc-205 font-semibold whitespace-pre-wrap leading-relaxed break-words text-left"
-        style={isExpanded ? {} : {
-          display: '-webkit-box',
-          WebkitLineClamp: lineLimit,
-          WebkitBoxOrient: 'vertical',
-          overflow: 'hidden'
-        }}
-      >
-        {hasContent ? text : '—'}
-      </div>
-    </div>
-  );
-};
 
 export default function App() {
   // Navigation tabs
@@ -220,33 +155,6 @@ export default function App() {
   // The actual launch state and logic live in LaunchManager.
   const [pendingLaunchAnalysis, setPendingLaunchAnalysis] = useState<Analysis | null>(null);
 
-  const [isCopyingPrompt, setIsCopyingPrompt] = useState<boolean>(false);
-
-  // Slide-out detail drawer state
-  const [detailItem, setDetailItem] = useState<Analysis | null>(null);
-  const [isDetailRefNameExpanded, setIsDetailRefNameExpanded] = useState<boolean>(false);
-  const [isDetailDescExpanded, setIsDetailDescExpanded] = useState<boolean>(false);
-  const [isDetailReviewsExpanded, setIsDetailReviewsExpanded] = useState<boolean>(false);
-  const [isDetailRecursosGraficosExpanded, setIsDetailRecursosGraficosExpanded] = useState<boolean>(false);
-  const [isDetailRecursosVideoExpanded, setIsDetailRecursosVideoExpanded] = useState<boolean>(false);
-  const [isDetailOfferTypeExpanded, setIsDetailOfferTypeExpanded] = useState<boolean>(false);
-  const [isDetailOfferDetailsExpanded, setIsDetailOfferDetailsExpanded] = useState<boolean>(false);
-  const [expandedLongText, setExpandedLongText] = useState<Record<string, boolean>>({});
-
-  const toggleLongText = (key: string) => setExpandedLongText(prev => ({ ...prev, [key]: !prev[key] }));
-
-  const openDetailItem = (product: Analysis) => {
-    setIsDetailRefNameExpanded(false);
-    setIsDetailDescExpanded(false);
-    setIsDetailReviewsExpanded(false);
-    setIsDetailRecursosGraficosExpanded(false);
-    setIsDetailRecursosVideoExpanded(false);
-    setIsDetailOfferTypeExpanded(false);
-    setIsDetailOfferDetailsExpanded(false);
-    setExpandedLongText({});
-    setDetailItem(product);
-  };
-
   // Manage config modal states
   const [activeConfigKey, setActiveConfigKey] = useState<'developers' | 'adAccounts' | 'stores' | 'collections' | 'actions' | 'platforms' | 'freightCosts' | 'destinationCountries' | 'adminCosts' | 'fulfillmentCosts' | 'offerTypes' | null>(null);
   const [newConfigItem, setNewConfigItem] = useState<string>('');
@@ -263,11 +171,6 @@ export default function App() {
 
   // Toast notifier states
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
-  // History filtering and sorting states
-  const [searchTerm, setSearchTerm] = useState<string>('');
-  const [filterCollection, setFilterCollection] = useState<string>('');
-  const [filterVerdict, setFilterVerdict] = useState<string>('');
 
   // Dynamic Calculator Input States
   const [calcParams, setCalcParams] = useState<CalcParams>({
@@ -430,22 +333,6 @@ export default function App() {
     localStorage.setItem('selectedCountry', country);
   };
 
-  // DB Handlers
-
-  const handleCopyDetailItemDevInfo = async (item: Analysis) => {
-    setIsCopyingPrompt(true);
-    showToastMsg('Cargando prompt maestro...');
-    try {
-      const text = await buildMasterPrompt(item);
-      await navigator.clipboard.writeText(text);
-      showToastMsg('Prompt maestro con datos del producto copiado al portapapeles 🚀');
-    } catch (err: any) {
-      showToastMsg(err.message || 'Error al cargar el prompt maestro', 'error');
-    } finally {
-      setIsCopyingPrompt(false);
-    }
-  };
-
   const triggerSearchEdit = (id: number) => {
     setEditingId(id);
     setActiveTab('analysis');
@@ -602,75 +489,6 @@ export default function App() {
     } catch (err: any) {
       showToastMsg(err.message || 'Error al eliminar', 'error');
     }
-  };
-
-  const handleImportJSON = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files && files[0]) {
-      try {
-        const text = await files[0].text();
-        const parsed = JSON.parse(text);
-        const listToImport = Array.isArray(parsed) ? parsed : [parsed];
-        
-        let successCount = 0;
-        for (const raw of listToImport) {
-          if (raw.productName) {
-            delete raw.id; // clear stored index
-            await repository.save(raw);
-            successCount++;
-          }
-        }
-        
-        showToastMsg(`${successCount} producto(s) importado(s) correctamente`);
-        refreshAllData();
-      } catch (err: any) {
-        showToastMsg('Error en formato de archivo de importación: ' + err.message, 'error');
-      }
-      e.target.value = '';
-    }
-  };
-
-  const handleExportAllJSON = () => {
-    if (productList.length === 0) {
-      showToastMsg('No hay productos para exportar', 'error');
-      return;
-    }
-    const blob = new Blob([JSON.stringify(productList, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `analisis-todos-${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToastMsg('Exportación completada');
-  };
-
-  const handleExportSingleJSON = (item: Analysis) => {
-    const blob = new Blob([JSON.stringify(item, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `analisis-${item.productName.slice(0, 20).replace(/[^a-zA-Z0-9]/g, '_')}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleClearDatabase = () => {
-    setConfirmDialog({
-      show: true,
-      title: 'Limpiar base de datos',
-      message: '¿Estás seguro de que deseas eliminar TODOS los análisis guardados? Esta acción es definitiva y vaciará permanentemente tu historial.',
-      action: async () => {
-        try {
-          await clearAll();
-          setEditingId(null);
-          showToastMsg('Base de datos vaciada por completo');
-          refreshAllData();
-        } catch (err: any) {
-          showToastMsg(err.message, 'error');
-        }
-      }
-    });
   };
 
   // =========================================================================
@@ -849,34 +667,30 @@ export default function App() {
     reader.readAsDataURL(file);
   };
 
-  // Color mappings
-  const getCategoryTheme = (category: string) => {
-    if (category === 'Testeo fijo') {
-      return {
-        bg: 'bg-emerald-50 dark:bg-emerald-950/25',
-        border: 'border-emerald-200 dark:border-emerald-800',
-        text: 'text-emerald-700 dark:text-emerald-400',
-        accentHex: 'rgba(16, 185, 129, 1)',
-        badge: 'bg-emerald-500 text-white'
-      };
-    }
-    if (category === 'Alta posibilidad de testeo') {
-      return {
-        bg: 'bg-amber-50 dark:bg-amber-950/25',
-        border: 'border-amber-200 dark:border-amber-800',
-        text: 'text-amber-700 dark:text-amber-400',
-        accentHex: 'rgba(245, 158, 11, 1)',
-        badge: 'bg-amber-500 text-white'
-      };
-    }
-    return {
-      bg: 'bg-rose-50 dark:bg-rose-950/25',
-      border: 'border-rose-200 dark:border-rose-800',
-      text: 'text-rose-700 dark:text-rose-400',
-      accentHex: 'rgba(239, 68, 68, 1)',
-      badge: 'bg-rose-500 text-white'
-    };
-  };
+  // History feature adapters
+  const historyRepository = useMemo(() => new IndexedDbHistoryRepository(), []);
+  const historyFileExporter = useMemo(() => new JsonFileExporter(), []);
+  const historyFileImporter = useMemo(() => new JsonFileImporter(), []);
+  const historyConfigProvider = useMemo(
+    () => new StaticHistoryConfigProvider({ collections }),
+    [collections]
+  );
+  const historyNavigator = useMemo(
+    () => new AppHistoryNavigator({
+      setEditingId,
+      setActiveTab,
+      setPendingLaunchAnalysis,
+    }),
+    [setEditingId, setActiveTab, setPendingLaunchAnalysis]
+  );
+  const historyConfirmDialog = useMemo(
+    () => new AppConfirmationDialog(setConfirmDialog),
+    [setConfirmDialog]
+  );
+  const historyAiPromptGenerator = useMemo(
+    () => new MasterPromptGenerator(),
+    []
+  );
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors duration-200">
@@ -1338,195 +1152,19 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 3: SAVED HISTORY TABLES */}
         {activeTab === 'products' && (
-          <div className="space-y-6">
-            
-            {/* SEARCHING AND OPERATIONS CONTROL BAR */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-4 md:p-6 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-              
-              <div className="relative w-full md:w-80">
-                <input
-                  type="text"
-                  placeholder="Buscar producto por nombre..."
-                  value={searchTerm}
-                  onChange={e => setSearchTerm(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs focus:outline-none transition-all"
-                />
-                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
-              </div>
-
-              <div className="flex flex-wrap gap-2 w-full md:w-auto">
-                <CustomSelect
-                  value={filterCollection}
-                  onChange={setFilterCollection}
-                  placeholder="Todas las colecciones"
-                  options={[
-                    { value: '', label: 'Todas las colecciones' },
-                    ...collections.map(c => ({ value: c, label: c }))
-                  ]}
-                  className="flex-1 md:flex-none md:min-w-[180px]"
-                />
-
-                <CustomSelect
-                  value={filterVerdict}
-                  onChange={setFilterVerdict}
-                  placeholder="Todos los veredictos"
-                  options={[
-                    { value: '', label: 'Todos los veredictos' },
-                    { value: 'Testeo fijo', label: '✅ Testeo fijo' },
-                    { value: 'Alta posibilidad de testeo', label: '⚠️ Alta posibilidad' },
-                    { value: 'No se debería testear', label: '❌ No se debería testear' }
-                  ]}
-                  className="flex-1 md:flex-none md:min-w-[180px]"
-                />
-              </div>
-
-              <div className="flex gap-2 w-full md:w-auto border-t md:border-t-0 border-zinc-100 dark:border-zinc-800 pt-3 md:pt-0">
-                <button
-                  onClick={handleExportAllJSON}
-                  className="px-3 py-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-bold rounded-xl text-zinc-700 dark:text-zinc-300 transition-all flex items-center gap-1.5 flex-1 md:flex-none cursor-pointer"
-                  title="Exportar base completa a archivo JSON"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  JSON
-                </button>
-
-                <label className="px-3 py-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-bold rounded-xl text-zinc-700 dark:text-zinc-300 transition-all flex items-center gap-1.5 cursor-pointer justify-center flex-1 md:flex-none">
-                  <FileUp className="w-3.5 h-3.5" />
-                  Importar
-                  <input type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
-                </label>
-
-                <button
-                  onClick={handleClearDatabase}
-                  className="px-3 py-2 border border-rose-200 dark:border-rose-950 bg-rose-50/50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 flex-1 md:flex-none cursor-pointer"
-                  title="Eliminar todos los registros de la app"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Vaciar
-                </button>
-              </div>
-
-            </div>
-
-            {/* TABLE GRID */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/30 text-zinc-400 font-bold text-xs uppercase tracking-wider">
-                      <th className="py-3 px-4 w-12">Foto</th>
-                      <th className="py-3 px-4">Producto</th>
-                      <th className="py-3 px-4 text-center w-16">Score</th>
-                      <th className="py-3 px-4">Veredicto Criterio</th>
-                      <th className="py-3 px-4">Colección</th>
-                      <th className="py-3 px-4 text-right">Monto Real</th>
-                      <th className="py-3 px-4 text-center w-28">Controles</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 text-xs font-medium">
-                    {productList
-                      .filter(p => {
-                        const matchSearch = p.productName.toLowerCase().includes(searchTerm.toLowerCase());
-                        const matchCol = filterCollection ? p.collection === filterCollection : true;
-                        const matchVer = filterVerdict ? p.category === filterVerdict : true;
-                        return matchSearch && matchCol && matchVer;
-                      })
-                      .map((product) => {
-                        const cardTheme = getCategoryTheme(product.category);
-                        return (
-                          <tr key={product.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/40 transition-colors">
-                            <td className="py-3 px-4">
-                              {/* NO HARSH UNDERLYING COLORS OR PADDING ARTIFACTS ON HOVER PREVIEWS */}
-                              <div className="w-10 h-10 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-transparent overflow-hidden flex items-center justify-center">
-                                {sanitizeImageUrl(product.photo) ? (
-                                  <img src={sanitizeImageUrl(product.photo)} className="w-full h-full object-cover" alt="minipreview" />
-                                ) : (
-                                  <span className="text-zinc-300 dark:text-zinc-650 font-semibold">📷</span>
-                                )}
-                              </div>
-                            </td>
-                            
-                            <td className="py-3 px-4">
-                              <span className="font-bold text-zinc-800 dark:text-zinc-200 block text-sm">
-                                {product.productName}
-                              </span>
-                              <span className="text-zinc-400 font-medium text-[10px]">
-                                Creado {new Date(product.createdAt || '').toLocaleDateString('es-ES')}
-                              </span>
-                            </td>
-
-                            <td className="py-3 px-4 text-center font-bold">
-                              <span
-                                style={{ stroke: cardTheme.accentHex }}
-                                className={`inline-block w-7 h-7 leading-7 text-center rounded-full font-black text-xs ${cardTheme.bg} ${cardTheme.text}`}
-                              >
-                                {product.score}
-                              </span>
-                            </td>
-
-                            <td className="py-3 px-4">
-                              <span className={`inline-block px-2 py-0.5 rounded-full font-bold text-[8px] uppercase tracking-wider whitespace-nowrap ${cardTheme.badge}`}>
-                                {product.category}
-                              </span>
-                            </td>
-
-                            <td className="py-3 px-4 text-zinc-500 font-bold">
-                              {product.collection || '—'}
-                            </td>
-
-                            <td className="py-3 px-4 text-right font-black text-indigo-600 dark:text-indigo-400">
-                              {product.sellPrice ? formatCurrency(product.sellPrice, 'Colombia') : '—'}
-                            </td>
-
-                            <td className="py-3 px-4">
-                              <div className="flex items-center justify-center gap-1">
-                                <button
-                                  onClick={() => openDetailItem(product)}
-                                  className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-zinc-600 dark:text-zinc-300 font-bold transition flex items-center gap-1 cursor-pointer"
-                                  title="Ver detalles completos en panel de lectura"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                  Ver
-                                </button>
-                                
-                                <button
-                                  onClick={() => triggerSearchEdit(product.id || 0)}
-                                  className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-indigo-600 dark:text-indigo-400 font-bold transition flex items-center gap-1 cursor-pointer"
-                                  title="Cargar análisis al formulario de edición"
-                                >
-                                  <Edit className="w-3.5 h-3.5" />
-                                  Editar
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    setPendingLaunchAnalysis(product);
-                                    setActiveTab('launch');
-                                  }}
-                                  className="p-1 px-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg text-amber-600 dark:text-amber-400 font-bold transition flex items-center gap-1 cursor-pointer"
-                                  title="Enviar a desarrollo"
-                                >
-                                  <Rocket className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    {productList.length === 0 && (
-                      <tr>
-                        <td colSpan={8} className="py-12 px-4 text-center text-zinc-400 font-medium">
-                          No tienes productos grabados de momento. Comienza creando un análisis nuevo.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-          </div>
+          <HistoryContainer
+            products={productList}
+            repository={historyRepository}
+            configProvider={historyConfigProvider}
+            fileExporter={historyFileExporter}
+            fileImporter={historyFileImporter}
+            confirmationDialog={historyConfirmDialog}
+            aiPromptGenerator={historyAiPromptGenerator}
+            toastNotifier={toastNotifier}
+            navigator={historyNavigator}
+            onDataChange={refreshAllData}
+          />
         )}
 
         {/* TAB 4: SEGUIMIENTO DE TIENDAS */}
@@ -1995,374 +1633,7 @@ export default function App() {
 
       </main>
 
-      {/* ── DETAIL DRAWER PANEL (SLIDE WINDOW) ── */}
-      <AnimatePresence>
-        {detailItem && (
-          <>
-            {/* BACKDROP */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setDetailItem(null)}
-              className="fixed inset-0 z-50 bg-black backdrop-blur-xs cursor-pointer"
-            />
-            {/* PANEL DRAG */}
-            <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed right-0 top-0 bottom-0 z-50 w-full sm:w-[540px] bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden"
-            >
-              <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-                <div className="flex items-center gap-2">
-                  <span className="p-1.5 bg-indigo-50 dark:bg-indigo-950 rounded-lg text-indigo-600 dark:text-indigo-400">
-                    <Layers className="w-4 h-4" />
-                  </span>
-                  <h3 className="font-extrabold text-sm uppercase tracking-wider text-zinc-650">Ficha Técnica de Producto</h3>
-                </div>
-                <button
-                  onClick={() => setDetailItem(null)}
-                  className="p-1.5 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition text-zinc-400 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
 
-              <div className="flex-1 overflow-y-auto p-6 space-y-6 scrollbar-thin">
-                
-                        {sanitizeImageUrl(detailItem.photo) ? (
-                  <div className="w-full h-44 rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-805 bg-transparent flex items-center justify-center p-1">
-                    <img src={sanitizeImageUrl(detailItem.photo)} alt="Detail" className="w-full h-full object-contain rounded-xl" />
-                  </div>
-                ) : (
-                  <div className="w-full h-32 rounded-2xl border-2 border-dashed border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-400 text-xs font-semibold uppercase tracking-wider bg-transparent">
-                    Imagen del producto no provista
-                  </div>
-                )}
-
-                <div className={`p-4 rounded-xl border flex gap-3 text-xs leading-relaxed ${getCategoryTheme(detailItem.category).bg} ${getCategoryTheme(detailItem.category).border} ${getCategoryTheme(detailItem.category).text}`}>
-                  <CheckCircle className="w-5 h-5 shrink-0" />
-                  <div>
-                    <span className="font-extrabold block mb-1">Veredicto Criterio</span>
-                    El producto fue clasificado con un score de <span className="font-bold">{detailItem.score} puntos</span> en la categoría <span className="font-extrabold">{detailItem.category}</span>.
-                  </div>
-                </div>
-
-                {/* FIELDS BREAKDOWN */}
-                <div className="space-y-4">
-                  {[
-                    {
-                      groupName: 'Datos Generales',
-                      items: [
-                        { label: 'Producto', val: detailItem.productName },
-                        { label: 'Ingreso', val: detailItem.date },
-                        { label: 'Plataforma', val: detailItem.platform },
-                        { label: 'Enlace', val: detailItem.productLink, isLink: true },
-                        { label: 'Palabras clave', val: detailItem.keywords }
-                      ]
-                    },
-                    {
-                      groupName: 'Finanzas e Inventarios',
-                      items: [
-                        { label: 'Precio Unitario Proveedor', val: detailItem.supplierPrice ? formatCurrency(detailItem.supplierPrice, 'Colombia') : '—', highlight: true },
-                        { label: 'Cantidad competidores', val: detailItem.competitorCount },
-                        { label: 'Precio Competencia promedio', val: detailItem.competitorPrice ? formatCurrency(detailItem.competitorPrice, 'Colombia') : '—' },
-                        { label: 'Precio Sugerido 15% Ut', val: detailItem.suggestedPrice ? formatCurrency(detailItem.suggestedPrice, 'Colombia') : '—' },
-                        { label: 'Precio Real Fijado', val: detailItem.sellPrice ? formatCurrency(detailItem.sellPrice, 'Colombia') : '—', highlight: true },
-                        { label: 'Mapeo de proveedores', val: Array.isArray(detailItem.suppliers) ? detailItem.suppliers.join(', ') : '—' }
-                      ]
-                    },
-                    {
-                      groupName: 'Criterios Evaluados',
-                      items: [
-                        { label: 'Análisis de Catálogo Público', val: detailItem.catalogAvailable === 'Si' ? 'Sí' : 'No' },
-                        { label: 'Permite Importación directa', val: detailItem.canImport === 'Si' ? 'Sí' : 'No' },
-                        { label: 'Nivel ticket', val: detailItem.aov },
-                        { label: 'Satisface necesidad real', val: detailItem.satisfiesNeed === 'Si' ? 'Sí' : 'No' },
-                        { label: 'Causa efecto WOW', val: detailItem.wowEffect === 'Si' ? 'Sí' : 'No' },
-                        { label: 'Desencadena nicho Black', val: detailItem.isBlackProduct === 'Si' ? 'Sí' : 'No' },
-                        { label: 'Problema que resuelve', val: detailItem.needFulfilled || '—', longText: true }
-                      ]
-                    },
-                    {
-                      groupName: 'Desarrollo de Producto (IA Ready)',
-                      isDev: true,
-                      items: [
-                        { label: 'Producto de Referencia', val: detailItem.devReferenceName || '—' },
-                        { label: 'Descripción Competencia', val: detailItem.devDescription || '—' },
-                        { label: 'Opiniones y Reviews', val: detailItem.devReviews || '—' },
-                        { label: 'Tipo de Oferta', val: detailItem.offerType || '—' },
-                        { label: 'Detalles de la Oferta', val: detailItem.offerDetails || '—' },
-                        { label: 'Recursos Gráficos', val: detailItem.devGraphicResources || '', copyable: true },
-                        { label: 'Recursos de Video', val: detailItem.devVideoResources || '', copyable: true }
-                      ]
-                    },
-                    {
-                      groupName: 'Campaña y Marketing',
-                      items: [
-                        { label: 'Tienda destino', val: detailItem.store },
-                        { label: 'Colección de tienda', val: detailItem.collection },
-                        { label: 'Estado activo campaña', val: detailItem.campaignStatus },
-                        { label: 'Link de video creativo', val: detailItem.videoLink, isLink: true },
-                        { label: 'Ángulo principal de venta', val: detailItem.sellingAngle, longText: true },
-                        { label: 'Acción de testeo', val: detailItem.testAction, longText: true },
-                        { label: 'Quien desarrolla activo', val: detailItem.developer },
-                        { label: 'Notas adicionales', val: detailItem.notes || '—', longText: true }
-                      ]
-                    }
-                  ].map((group, gIdx) => (
-                    <div key={gIdx} className="space-y-2 border-b border-zinc-100 dark:border-zinc-800 pb-4 last:border-0 last:pb-0">
-                      <div className="flex justify-between items-center mb-2">
-                        <span className="text-[10px] uppercase font-extrabold tracking-widest text-zinc-400 dark:text-zinc-500 block">{group.groupName}</span>
-                        {group.isDev && (
-                          <button
-                            type="button"
-                            disabled={isCopyingPrompt}
-                            onClick={() => handleCopyDetailItemDevInfo(detailItem)}
-                            className="text-[10px] text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline transition flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                          >
-                            {isCopyingPrompt ? (
-                              <Loader2 className="w-3 h-3 animate-spin" />
-                            ) : (
-                              <Copy className="w-3 h-3" />
-                            )}
-                            {isCopyingPrompt ? 'Cargando...' : 'Copiar Prompt IA'}
-                          </button>
-                        )}
-                      </div>
-                      <div className="space-y-1.5 text-xs">
-                        {group.isDev ? (
-                          <>
-                            {group.items.map((field, fIdx) => {
-                            let isExpanded = false;
-                            let setIsExpanded = (val: boolean | ((prev: boolean) => boolean)) => {};
-                            let limit = 8;
-
-                            if (fIdx === 0) {
-                              isExpanded = isDetailRefNameExpanded;
-                              setIsExpanded = setIsDetailRefNameExpanded;
-                              limit = 3;
-                            } else if (fIdx === 1) {
-                              isExpanded = isDetailDescExpanded;
-                              setIsExpanded = setIsDetailDescExpanded;
-                              limit = 8;
-                            } else if (fIdx === 2) {
-                              isExpanded = isDetailReviewsExpanded;
-                              setIsExpanded = setIsDetailReviewsExpanded;
-                              limit = 8;
-                            } else if (fIdx === 3) {
-                              isExpanded = isDetailOfferTypeExpanded;
-                              setIsExpanded = setIsDetailOfferTypeExpanded;
-                              limit = 3;
-                            } else if (fIdx === 4) {
-                              isExpanded = isDetailOfferDetailsExpanded;
-                              setIsExpanded = setIsDetailOfferDetailsExpanded;
-                              limit = 8;
-                            } else if (fIdx === 5) {
-                              isExpanded = isDetailRecursosGraficosExpanded;
-                              setIsExpanded = setIsDetailRecursosGraficosExpanded;
-                              limit = 3;
-                            } else if (fIdx === 6) {
-                              isExpanded = isDetailRecursosVideoExpanded;
-                              setIsExpanded = setIsDetailRecursosVideoExpanded;
-                              limit = 3;
-                            }
-
-                            const hasContent = field.val && field.val !== '—' && field.val.trim() !== '';
-                            const rawText = field.val || '—';
-                            let showToggle = hasContent;
-                            if (fIdx === 5 || fIdx === 6) {
-                              const lines = rawText.split('\n');
-                              const urlCount = lines.filter(l => l.trim().startsWith('http://') || l.trim().startsWith('https://')).length;
-                              showToggle = urlCount > 3;
-                            }
-
-                            const card = (
-                              <div className="bg-zinc-50 dark:bg-zinc-950/40 p-3 rounded-xl border border-zinc-150 dark:border-zinc-850 space-y-1.5 text-left">
-                                <div className="flex justify-between items-center bg-transparent">
-                                  <span className="text-zinc-500 dark:text-zinc-400 font-bold text-xs">{field.label}</span>
-                                  {showToggle && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setIsExpanded(prev => !prev)}
-                                      className="text-[10px] text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline select-none cursor-pointer"
-                                    >
-                                      {isExpanded ? 'Ver menos' : 'Ver más'}
-                                    </button>
-                                  )}
-                                </div>
-                                <div
-                                  className="text-xs text-zinc-800 dark:text-zinc-205 font-semibold whitespace-pre-wrap leading-relaxed break-words text-left"
-                                  style={fIdx === 5 || fIdx === 6 ? {} : (isExpanded ? {} : {
-                                    display: '-webkit-box',
-                                    WebkitLineClamp: limit,
-                                    WebkitBoxOrient: 'vertical',
-                                    overflow: 'hidden'
-                                  })}
-                                >
-                                  {(() => {
-                                    const text = field.val || '—';
-                                    if (text === '—') return '—';
-
-                                    if (fIdx === 5 || fIdx === 6) {
-                                      const lines = text.split('\n');
-                                      const urlLines: { trimmed: string; lIdx: number }[] = [];
-                                      const nonUrlLines: { line: string; lIdx: number }[] = [];
-
-                                      lines.forEach((line, lIdx) => {
-                                        const trimmed = line.trim();
-                                        if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-                                          urlLines.push({ trimmed, lIdx });
-                                        } else {
-                                          nonUrlLines.push({ line, lIdx });
-                                        }
-                                      });
-
-                                      const displayUrlCount = isExpanded ? urlLines.length : Math.min(3, urlLines.length);
-
-                                      return (
-                                        <>
-                                          {nonUrlLines.map(({ line, lIdx }) => (
-                                            <div key={lIdx}>{line}</div>
-                                          ))}
-                                          {urlLines.slice(0, displayUrlCount).map(({ trimmed, lIdx }) => (
-                                            <div key={lIdx} className="flex items-center gap-2 justify-between">
-                                              <span className="text-indigo-600 dark:text-indigo-400 font-extrabold text-xs truncate">
-                                                {trimmed.slice(0, 30)}...
-                                              </span>
-                                              <button
-                                                onClick={() => { navigator.clipboard.writeText(trimmed); showToastMsg('Enlace copiado'); }}
-                                                className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 bg-indigo-50 dark:bg-indigo-950/30 px-2 py-0.5 rounded-lg transition cursor-pointer shrink-0"
-                                              >
-                                                Copiar enlace
-                                              </button>
-                                            </div>
-                                          ))}
-                                        </>
-                                      );
-                                    }
-
-                                    const lines = text.split('\n');
-                                    return lines.map((line, lIdx) => {
-                                      const trimmed = line.trim();
-                                      if (sanitizeUrl(trimmed)) {
-                                        return (
-                                          <div key={lIdx} className="truncate">
-                                            <a
-                                              href={sanitizeUrl(trimmed) || '#'}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              referrerPolicy="no-referrer"
-                                              className="text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline"
-                                            >
-                                              {trimmed}
-                                            </a>
-                                          </div>
-                                        );
-                                      }
-                                      return <div key={lIdx}>{line}</div>;
-                                    });
-                                  })()}
-                                </div>
-                              </div>
-                            );
-
-                            if (fIdx === 4) {
-                              return (
-                                <React.Fragment key={`dev-${fIdx}`}>
-                                  {card}
-                                  <ReferenceImagesSection images={detailItem.referenceImages} />
-                                </React.Fragment>
-                              );
-                            }
-
-                            return card;
-                          })}
-                          </>
-                        ) : (
-                          group.items.map((field, fIdx) => {
-                            if (field.longText) {
-                              return (
-                                <ExpandableTextCard
-                                  key={fIdx}
-                                  label={field.label}
-                                  text={field.val || ''}
-                                  isExpanded={!!expandedLongText[field.label]}
-                                  onToggle={() => toggleLongText(field.label)}
-                                />
-                              );
-                            }
-                            return (
-                              <div key={fIdx} className="flex justify-between items-start py-1 px-1">
-                                <span className="text-zinc-500 dark:text-zinc-400 font-medium shrink-0 w-36">{field.label}</span>
-                                <span className={`text-right word-break break-words font-semibold text-zinc-850 dark:text-zinc-100 ${field.highlight ? 'text-indigo-600 dark:text-indigo-400 font-extrabold text-xs' : ''}`}>
-                                  {field.isLink && sanitizeUrl(field.val) ? (
-                                    <a href={sanitizeUrl(field.val) || '#'} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-bold underline hover:text-indigo-500 transition-colors">
-                                      {field.val.length > 40 ? 'Ver enlace web' : field.val}
-                                    </a>
-                                  ) : (field as any).copyable && field.val ? (
-                                    <div className="flex items-center gap-2 justify-end">
-                                      <span className="text-xs text-zinc-600 dark:text-zinc-400 truncate max-w-[120px] md:max-w-[200px]">
-                                        {field.val.slice(0, 20)}...
-                                      </span>
-                                      <button
-                                        onClick={() => { navigator.clipboard.writeText(field.val); showToastMsg('Enlace copiado'); }}
-                                        className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 bg-indigo-50 dark:bg-indigo-950/30 px-2 py-0.5 rounded-lg transition cursor-pointer shrink-0"
-                                      >
-                                        Copiar enlace
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    field.val || '—'
-                                  )}
-                                </span>
-                              </div>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-              </div>
-
-              <div className="p-4 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex gap-2">
-                <button
-                  onClick={() => handleExportSingleJSON(detailItem)}
-                  className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-400 bg-white dark:bg-zinc-900 transition hover:bg-zinc-50 flex-1 flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                  Descargar JSON
-                </button>
-                <button
-                  onClick={() => {
-                    triggerSearchEdit(detailItem.id || 0);
-                    setDetailItem(null);
-                  }}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition flex-1 flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/10 cursor-pointer"
-                >
-                  <Edit className="w-4 h-4" />
-                  Editar Análisis
-                </button>
-                <button
-                  onClick={() => {
-                    setPendingLaunchAnalysis(detailItem);
-                    setDetailItem(null);
-                    setActiveTab('launch');
-                  }}
-                  className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs transition flex-1 flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/10 cursor-pointer"
-                >
-                  <Rocket className="w-4 h-4" />
-                  Iniciar Desarrollo
-                </button>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
 
       {/* ── MODULAR CONFIG POPUP MODAL (EDIT SELECTS) ── */}
       <AnimatePresence>
