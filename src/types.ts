@@ -191,6 +191,7 @@ export interface LaunchStageItem {
   description: string;
   completed: boolean;
   completedAt?: string;
+  imageUrl?: string;
   cost?: number;
   notes?: string;
   source?: 'manual' | 'ai';

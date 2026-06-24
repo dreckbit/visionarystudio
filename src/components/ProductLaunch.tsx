@@ -28,7 +28,8 @@ import {
   Undo2,
   Sparkles,
   Eye,
-  RotateCcw
+  RotateCcw,
+  Image
 } from 'lucide-react';
 import {
   ProductLaunch,
@@ -57,6 +58,9 @@ import {
   coversResultToItems,
   landingResultToItems
 } from '@/application/ai/resultConverters';
+import ImageGenerationModal from '@/presentation/ai-image/components/ImageGenerationModal';
+import { ImageGenerationService } from '@/application/ai-image/ImageGenerationService';
+import { GeminiImageProvider } from '@/infrastructure/ai-image/providers/GeminiImageProvider';
 
 /* ═══════════════════════════════════════════════════════
    HELPERS
@@ -113,6 +117,10 @@ const STAGE_LABELS: Record<LaunchAiStage, string> = {
 
 function isAiStage(type: LaunchStageType): type is LaunchAiStage {
   return AI_STAGE_TYPES.includes(type as LaunchAiStage);
+}
+
+function isImageStage(type: LaunchStageType): boolean {
+  return type === 'covers' || type === 'landing';
 }
 
 function resultToItems(stage: LaunchAiStage, content: string): LaunchStageItem[] {
@@ -247,21 +255,25 @@ const ProgressBar: React.FC<{ progress: number }> = ({ progress }) => {
 const StageItemRow: React.FC<{
   item: LaunchStageItem;
   stageId: string;
+  stageType: LaunchStageType;
   launch: ProductLaunch;
   onToggle: (stageId: string, itemId: string) => void;
   onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
   onDeleteItem: (stageId: string, itemId: string) => void;
   blocked: boolean;
   autoEdit?: boolean;
+  onGenerateImage?: (item: LaunchStageItem) => void;
 }> = ({
   item,
   stageId,
+  stageType,
   launch,
   onToggle,
   onUpdateItem,
   onDeleteItem,
   blocked,
-  autoEdit
+  autoEdit,
+  onGenerateImage
 }) => {
   const [editing, setEditing] = useState<'desc' | 'cost' | 'notes' | null>(
     autoEdit ? 'desc' : null
@@ -383,6 +395,19 @@ const StageItemRow: React.FC<{
               <Pencil className="w-4 h-4" />
             </button>
           )}
+          {isImageStage(stageType) && onGenerateImage && item.description && (
+            <button
+              onClick={() => onGenerateImage(item)}
+              className={`p-0.5 transition-all duration-300 cursor-pointer select-none ${
+                item.imageUrl
+                  ? 'text-emerald-500 hover:text-emerald-600'
+                  : 'text-zinc-400 hover:text-emerald-500'
+              }`}
+              title={item.imageUrl ? 'Imagen generada - Regenerar' : 'Generar imagen'}
+            >
+              <Image className="w-4 h-4" />
+            </button>
+          )}
           <button onClick={() => onDeleteItem(stageId, item.id)} className="p-0.5 text-zinc-400 hover:text-rose-500 transition-all duration-300 cursor-pointer select-none" title="Eliminar item">
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -401,6 +426,8 @@ const StageSection: React.FC<{
   onUpdateStage: (stageId: string, updates: Partial<LaunchStage>) => void;
   onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onOpenAiResults?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
+  onGenerateImage?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
+  onGenerateImageItem?: (item: LaunchStageItem) => void;
   isGenerating?: boolean;
 }> = ({
   stage,
@@ -411,6 +438,8 @@ const StageSection: React.FC<{
   onUpdateStage,
   onGenerateAi,
   onOpenAiResults,
+  onGenerateImage,
+  onGenerateImageItem,
   isGenerating
 }) => {
   const [expanded, setExpanded] = useState(true);
@@ -482,6 +511,19 @@ const StageSection: React.FC<{
                 Ver resultado
               </button>
             </div>
+          )}
+          {isImageStage(stage.type) && onGenerateImage && (
+            <button
+              onClick={e => {
+                e.stopPropagation();
+                onGenerateImage(launch, stage.type as LaunchAiStage);
+              }}
+              disabled={isGenerating}
+              className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <Image className="w-3 h-3" />
+              Generar Imagen
+            </button>
           )}
           {stage.deadline && (
             <span className="text-[10px] text-zinc-400 flex items-center gap-1">
@@ -574,11 +616,13 @@ const StageSection: React.FC<{
                     item={item}
                     stageId={stage.id}
                     launch={launch}
+                    stageType={stage.type}
                     onToggle={onToggleItem}
                     onUpdateItem={onUpdateItem}
                     onDeleteItem={onDeleteItem}
                     blocked={blocked}
                     autoEdit={item.id === lastCreatedItemId}
+                    onGenerateImage={onGenerateImageItem}
                   />
                 ))}
               </div>
@@ -726,11 +770,21 @@ export default function ProductLaunchPanel({
   const [aiProgress, setAiProgress] = useState<{ stage: LaunchAiStage; message: string; progress: number } | null>(null);
   const [aiModal, setAiModal] = useState<{ launch: ProductLaunch; initialStage: LaunchAiStage } | null>(null);
   const [aiService, setAiService] = useState<LaunchAiService | null>(null);
+  const [imageGenModal, setImageGenModal] = useState<{
+    mode: 'single' | 'batch';
+    launch: ProductLaunch;
+    stage: LaunchAiStage;
+    items: LaunchStageItem[];
+  } | null>(null);
+  const [imageGenService, setImageGenService] = useState<ImageGenerationService | null>(null);
 
   useEffect(() => {
     let mounted = true;
     aiContainer.createProvider().then(provider => {
-      if (mounted) setAiService(new LaunchAiService(provider));
+      if (mounted) {
+        setAiService(new LaunchAiService(provider));
+        setImageGenService(new ImageGenerationService(new GeminiImageProvider()));
+      }
     });
     return () => { mounted = false; };
   }, [aiContainer]);
@@ -1009,6 +1063,53 @@ export default function ProductLaunchPanel({
   const handleOpenAiResults = useCallback((launch: ProductLaunch, initialStage: LaunchAiStage = 'mercado') => {
     setAiModal({ launch, initialStage });
   }, []);
+
+  // Open image generation modal - BATCH mode (all items)
+  const handleGenerateImage = useCallback((launch: ProductLaunch, stage: LaunchAiStage) => {
+    if (!imageGenService) {
+      onShowToast?.('Servicio de generación de imágenes no disponible', 'error');
+      return;
+    }
+    const stageObj = launch.stages.find(s => s.type === stage);
+    const items = stageObj?.items.filter(i => i.description) ?? [];
+    if (items.length === 0) {
+      onShowToast?.('No hay items con descripción para generar imágenes', 'error');
+      return;
+    }
+    setImageGenModal({ mode: 'batch', launch, stage, items });
+  }, [imageGenService, onShowToast]);
+
+  // Open image generation modal - SINGLE mode (one item)
+  const handleGenerateImageItem = useCallback((launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => {
+    setImageGenModal({ mode: 'single', launch, stage, items: [item] });
+  }, []);
+
+  // Handle image generation confirmation
+  const handleImageConfirm = useCallback(async (results: Array<{ itemId: string; imageDataUrl: string }>) => {
+    const launch = launches.find(l => l.id === imageGenModal?.launch.id);
+    if (!launch || !imageGenModal) return;
+
+    let updated = { ...launch };
+    const updatedStages = launch.stages.map(stage => {
+      if (stage.type !== imageGenModal.stage) return stage;
+      const updatedItems = stage.items.map(item => {
+        const result = results.find(r => r.itemId === item.id);
+        if (!result) return item;
+        return { ...item, imageUrl: result.imageDataUrl };
+      });
+      return { ...stage, items: updatedItems };
+    });
+    updated = { ...updated, stages: updatedStages };
+
+    const stageLabel = STAGE_LABELS[imageGenModal.stage];
+    const count = results.length;
+    updated = addLogEntry(updated, `Imágenes generadas: ${stageLabel}`, `${count} imagen(es) generada(s) con IA`);
+
+    await saveLaunch(updated);
+    setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+    setImageGenModal(null);
+    onShowToast?.(`${count} imagen(es) generada(s) correctamente`);
+  }, [imageGenModal, launches, onShowToast]);
 
   // Save edited AI content from modal
   const handleSaveAiContent = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage, content: string) => {
@@ -1332,6 +1433,8 @@ export default function ProductLaunchPanel({
                               onUpdateStage={handleUpdateStage}
                               onGenerateAi={handleGenerateStageAi}
                               onOpenAiResults={handleOpenAiResults}
+                              onGenerateImage={handleGenerateImage}
+                              onGenerateImageItem={(item) => handleGenerateImageItem(expandedLaunch, stage.type as LaunchAiStage, item)}
                               isGenerating={generatingLaunchId === expandedLaunch.id}
                             />
                           ))
@@ -1393,6 +1496,22 @@ export default function ProductLaunchPanel({
             onClose={() => setAiModal(null)}
             onSave={(stage, content) => handleSaveAiContent(aiModal.launch, stage, content)}
             onRegenerate={stage => handleRegenerateAiContent(aiModal.launch, stage)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Image Generation Modal */}
+      <AnimatePresence>
+        {imageGenModal && (
+          <ImageGenerationModal
+            isOpen={!!imageGenModal}
+            onClose={() => setImageGenModal(null)}
+            mode={imageGenModal.mode}
+            items={imageGenModal.items}
+            stage={imageGenModal.stage}
+            analysis={getAnalysisForLaunch(imageGenModal.launch)}
+            imageService={imageGenService!}
+            onConfirm={handleImageConfirm}
           />
         )}
       </AnimatePresence>

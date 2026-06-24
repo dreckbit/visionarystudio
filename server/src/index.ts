@@ -15,7 +15,7 @@ app.use(
     origin: ['http://localhost:5173', 'http://localhost:3000'],
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
 
 function getProviderConfig(providerId: string): ProviderConfig {
   switch (providerId) {
@@ -81,6 +81,99 @@ app.post('/api/ai/:providerId', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('Proxy error:', err instanceof Error ? err.message : err);
     return res.status(502).json({ error: 'Error de conexión con el proveedor de IA' });
+  }
+});
+
+app.post('/api/ai/gemini-image/generate', async (req: Request, res: Response) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!apiKey) {
+    return res.status(500).json({ error: 'API key de Gemini no configurada en el servidor' });
+  }
+
+  const {
+    prompt,
+    sourceImages = [],
+    aspectRatio = '4:5',
+    imageSize = '1K',
+    model = 'gemini-2.5-flash-image',
+  } = req.body;
+
+  const validRatios = ['16:9', '9:16', '4:3', '3:4', '5:4', '4:5', '1:1'];
+  if (!validRatios.includes(aspectRatio)) {
+    return res.status(400).json({ error: `aspectRatio inválido. Valores válidos: ${validRatios.join(', ')}` });
+  }
+
+  const validSizes = ['1K', '2K', '4K'];
+  if (!validSizes.includes(imageSize)) {
+    return res.status(400).json({ error: `imageSize inválido. Valores válidos: ${validSizes.join(', ')}` });
+  }
+
+  if (!prompt || typeof prompt !== 'string') {
+    return res.status(400).json({ error: 'El campo prompt es requerido' });
+  }
+
+  const input: { type: string; text?: string; mime_type?: string; data?: string }[] = [
+    { type: 'text', text: prompt },
+  ];
+
+  for (const [idx, dataUrl] of sourceImages.entries()) {
+    if (typeof dataUrl !== 'string') {
+      return res.status(400).json({ error: `sourceImages[${idx}] debe ser un string` });
+    }
+    const match = dataUrl.match(/^data:(.+?);base64,(.+)$/);
+    if (!match) {
+      return res.status(400).json({ error: `sourceImages[${idx}] no es una data URL válida` });
+    }
+    input.push({ type: 'image', mime_type: match[1], data: match[2] });
+  }
+
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/interactions`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          model,
+          input,
+          response_format: {
+            type: 'image',
+            aspect_ratio: aspectRatio,
+            image_size: imageSize,
+          },
+        }),
+      }
+    );
+
+    const data = (await response.json()) as {
+      steps?: { type: string; content?: { type: string; text?: string; data?: string }[] }[];
+      error?: { message?: string };
+    };
+
+    if (!response.ok) {
+      return res.status(response.status).json({
+        error: data.error?.message || 'Error del proveedor Gemini',
+      });
+    }
+
+    const modelOutput = data.steps?.find((s) => s.type === 'model_output');
+    const content = modelOutput?.content ?? [];
+
+    const imageBlock = content.find((c) => c.type === 'image');
+    const textBlock = content.find((c) => c.type === 'text');
+
+    return res.json({
+      imageData: imageBlock?.data ?? null,
+      mimeType: 'image/png',
+      stepText: textBlock?.text ?? null,
+    });
+  } catch (err) {
+    console.error('Gemini image proxy error:', err instanceof Error ? err.message : err);
+    return res.status(502).json({ error: 'Error de conexión con Gemini' });
   }
 });
 

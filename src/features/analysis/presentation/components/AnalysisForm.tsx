@@ -44,11 +44,13 @@ export const AnalysisForm = React.memo<AnalysisFormProps>(function AnalysisForm(
   suppliersInput,
   scoreResult,
   calcResult,
+  calcParams,
   config,
   isEditing,
   isSubmitting,
   setField,
   setSuppliersInput,
+  setCalcParam,
   handleFileChange,
   handleReferenceImagesChange,
   removeReferenceImage,
@@ -73,6 +75,9 @@ export const AnalysisForm = React.memo<AnalysisFormProps>(function AnalysisForm(
             formState={formState}
             suppliersInput={suppliersInput}
             suppliersCount={suppliersInput.split(',').map(s => s.trim()).filter(Boolean).length}
+            suggestedPrice={calcResult.suggestedPrice}
+            calcSupplierPrice={calcParams.supplierPrice}
+            onCalcSupplierPriceChange={(val) => setCalcParam('supplierPrice', val)}
             onFieldChange={setField}
             onSuppliersInputChange={setSuppliersInput}
           />

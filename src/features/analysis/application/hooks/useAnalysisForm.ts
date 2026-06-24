@@ -167,11 +167,16 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
     }
   }, [isControlled, calcParams, onCalcParamsChange]);
 
+  const setCalcParamsRef = useRef(setCalcParams);
+  setCalcParamsRef.current = setCalcParams;
+  const externalCalcParamsRef = useRef(externalCalcParams);
+  externalCalcParamsRef.current = externalCalcParams;
+
   const resetForm = useCallback(() => {
     setFormState(getInitialFormState(config));
     setSuppliersInput('');
-    setCalcParams(() => getInitialCalcParams(config, externalCalcParams));
-  }, [config, externalCalcParams, setCalcParams]);
+    setCalcParamsRef.current(() => getInitialCalcParams(config, externalCalcParamsRef.current));
+  }, [config]);
 
   useEffect(() => {
     if (editingId) {
@@ -180,17 +185,21 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
         if (cancelled || !data) return;
         setFormState(data);
         setSuppliersInput(Array.isArray(data.suppliers) ? data.suppliers.join(', ') : '');
-        if (data.country) {
-          setCalcParams(prev => ({ ...prev, country: data.country as Country }));
-        }
+        setCalcParamsRef.current(prev => ({
+          ...prev,
+          country: (data.country as Country) || prev.country,
+          supplierPrice: Number(data.supplierPrice) || 0,
+        }));
       }).catch(() => {
         toastNotifier.error('Error al cargar el análisis');
       });
       return () => { cancelled = true; };
     } else {
-      resetForm();
+      setFormState(getInitialFormState(config));
+      setSuppliersInput('');
     }
-  }, [editingId, repository, resetForm, toastNotifier, setCalcParams]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingId, repository, toastNotifier, config]);
 
   const setField = useCallback(<K extends keyof Analysis>(field: K, value: Analysis[K]) => {
     setFormState(prev => ({ ...prev, [field]: value }));
@@ -201,8 +210,8 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
   }, []);
 
   const setCalcParam = useCallback(<K extends keyof CalcParams>(field: K, value: CalcParams[K]) => {
-    setCalcParams(prev => ({ ...prev, [field]: value }));
-  }, [setCalcParams]);
+    setCalcParamsRef.current(prev => ({ ...prev, [field]: value }));
+  }, []);
 
   const handleCountryChange = useCallback((country: Country) => {
     const baseFreightVal = getValueForCountry(country, config.freightCosts) ?? priceCalculator.getDefaultConstants(country).baseFreight ?? null;
@@ -299,19 +308,6 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
   const scoreResult = useMemo(() => productScorer.evaluate(formState, suppliersInput), [productScorer, formState, suppliersInput]);
 
   const calcResult = useMemo(() => priceCalculator.calculate(calcParams), [priceCalculator, calcParams]);
-
-  useEffect(() => {
-    const pProv = Number(formState.supplierPrice) || 0;
-    if (pProv > 0 && calcParams.supplierPrice !== pProv) {
-      setCalcParam('supplierPrice', pProv);
-    }
-  }, [formState.supplierPrice, calcParams.supplierPrice, setCalcParam]);
-
-  useEffect(() => {
-    if (calcResult.suggestedPrice > 0 && formState.suggestedPrice !== calcResult.suggestedPrice) {
-      setFormState(prev => ({ ...prev, suggestedPrice: calcResult.suggestedPrice }));
-    }
-  }, [calcResult.suggestedPrice, formState.suggestedPrice]);
 
   const saveProduct = useCallback(async () => {
     setIsSubmitting(true);
