@@ -193,6 +193,8 @@ export interface LaunchStageItem {
   completedAt?: string;
   cost?: number;
   notes?: string;
+  source?: 'manual' | 'ai';
+  aiContent?: string;
 }
 
 export interface LaunchStage {
@@ -212,6 +214,15 @@ export interface LaunchLogEntry {
   detail?: string;
 }
 
+export interface AiGeneratedContent {
+  mercado: string;
+  videos: string;
+  covers: string;
+  landing: string;
+}
+
+export type LaunchAiStage = 'mercado' | 'videos' | 'covers' | 'landing';
+
 export interface ProductLaunch {
   id: number;
   productName: string;
@@ -229,6 +240,7 @@ export interface ProductLaunch {
   stockVerified: boolean;
   supplierConfirmed: boolean;
   log: LaunchLogEntry[];
+  aiResults?: AiGeneratedContent;
 }
 
 export interface StoreTrackingEntry {

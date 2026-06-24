@@ -28,7 +28,6 @@ import {
   HelpCircle,
   Download,
   AlertTriangle,
-  Sparkles,
   Info,
   Calendar,
   DollarSign,
@@ -107,7 +106,6 @@ import {
 import { buildMasterPrompt } from './utils/promptBuilder';
 
 import { createContainer } from '@/infrastructure/container';
-import { AiGenerationPanel } from '@/presentation/ai/components/AiGenerationPanel';
 
 const aiContainer = createContainer();
 
@@ -603,23 +601,6 @@ export default function App() {
       referenceImages: [],
     });
     if (!silent) showToastMsg('Formulario restablecido para un nuevo análisis');
-  };
-
-  const handleCopyDevInfo = async () => {
-    setIsCopyingPrompt(true);
-    showToastMsg('Cargando prompt maestro...');
-    try {
-      const text = await buildMasterPrompt(formState, {
-        price2x: currentCalcResult.twoUnitOffer.sellingPrice,
-        price3x: currentCalcResult.threeUnitOffer.sellingPrice
-      });
-      await navigator.clipboard.writeText(text);
-      showToastMsg('Prompt maestro con datos del producto copiado al portapapeles 🚀');
-    } catch (err: any) {
-      showToastMsg(err.message || 'Error al cargar el prompt maestro', 'error');
-    } finally {
-      setIsCopyingPrompt(false);
-    }
   };
 
   const handleCopyDetailItemDevInfo = async (item: Analysis) => {
@@ -1685,22 +1666,6 @@ export default function App() {
                       <span className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 rounded-md font-semibold font-mono">IA Ready</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={isCopyingPrompt}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleCopyDevInfo();
-                        }}
-                        className="text-[10px] text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline transition flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {isCopyingPrompt ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                        {isCopyingPrompt ? 'Cargando...' : 'Copiar Prompt IA'}
-                      </button>
                       {isDevCardExpanded ? (
                         <ChevronUp className="w-4 h-4 text-zinc-400" />
                       ) : (
@@ -1823,15 +1788,6 @@ export default function App() {
                           )}
                         </div>
                       </div>
-
-                      <AiGenerationPanel
-                        container={aiContainer}
-                        analysis={formState}
-                        bundlePrices={{
-                          price2x: currentCalcResult.twoUnitOffer?.sellingPrice,
-                          price3x: currentCalcResult.threeUnitOffer?.sellingPrice
-                        }}
-                      />
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                         <div>
@@ -3221,6 +3177,8 @@ export default function App() {
           <ProductLaunchPanel
             refreshTrigger={refreshLaunchesTrigger}
             adAccounts={adAccounts}
+            analyses={productList}
+            aiContainer={aiContainer}
             onAddAdAccount={(name) => {
               if (adAccounts.includes(name)) { showToastMsg('Esta cuenta ya existe', 'error'); return; }
               const updated = [...adAccounts, name].sort();
@@ -3235,6 +3193,7 @@ export default function App() {
               setAdAccounts(updated);
               showToastMsg('Cuenta eliminada');
             }}
+            onShowToast={showToastMsg}
           />
         )}
 
@@ -3519,10 +3478,6 @@ export default function App() {
                                 <React.Fragment key={`dev-${fIdx}`}>
                                   {card}
                                   <ReferenceImagesSection images={detailItem.referenceImages} />
-                                  <AiGenerationPanel
-                                    container={aiContainer}
-                                    analysis={detailItem}
-                                  />
                                 </React.Fragment>
                               );
                             }

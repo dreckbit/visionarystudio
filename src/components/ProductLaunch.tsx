@@ -25,7 +25,10 @@ import {
   Trash2,
   AlertTriangle,
   GripVertical,
-  Undo2
+  Undo2,
+  Sparkles,
+  Eye,
+  RotateCcw
 } from 'lucide-react';
 import {
   ProductLaunch,
@@ -35,10 +38,25 @@ import {
   LaunchStageType,
   LAUNCH_STAGES,
   LaunchLogEntry,
-  Country
+  Country,
+  Analysis,
+  LaunchAiStage,
+  AiGeneratedContent
 } from '../types';
 import { getLaunches, saveLaunch, deleteLaunch, getNextLaunchId } from '../db';
 import CustomSelect from './CustomSelect';
+
+import { AppContainer } from '@/infrastructure/container';
+import { AiProvider } from '@/domain/ai/ports/AiProvider';
+import { LaunchAiService } from '@/application/ai/LaunchAiService';
+import { LaunchAiModal } from '@/presentation/ai/LaunchAiModal';
+import { LaunchAiProgress } from '@/presentation/ai/LaunchAiProgress';
+import {
+  marketResultToItems,
+  videosResultToItems,
+  coversResultToItems,
+  landingResultToItems
+} from '@/application/ai/resultConverters';
 
 /* ═══════════════════════════════════════════════════════
    HELPERS
@@ -82,6 +100,47 @@ function createDefaultStages(assignee: string): LaunchStage[] {
     completed: false,
     assignee: stageDef.order === 0 ? assignee : undefined
   }));
+}
+
+const AI_STAGE_TYPES: LaunchAiStage[] = ['mercado', 'videos', 'covers', 'landing'];
+
+const STAGE_LABELS: Record<LaunchAiStage, string> = {
+  mercado: 'Estudio de Mercado',
+  videos: 'Guiones de Video',
+  covers: 'Covers',
+  landing: 'Landing Page'
+};
+
+function isAiStage(type: LaunchStageType): type is LaunchAiStage {
+  return AI_STAGE_TYPES.includes(type as LaunchAiStage);
+}
+
+function resultToItems(stage: LaunchAiStage, content: string): LaunchStageItem[] {
+  switch (stage) {
+    case 'mercado':
+      return marketResultToItems(content);
+    case 'videos':
+      return videosResultToItems(content);
+    case 'covers':
+      return coversResultToItems(content);
+    case 'landing':
+      return landingResultToItems(content);
+    default:
+      return [];
+  }
+}
+
+function upsertAiItems(
+  stages: LaunchStage[],
+  stageType: LaunchAiStage,
+  items: LaunchStageItem[]
+): LaunchStage[] {
+  return stages.map(stage => {
+    if (stage.type !== stageType) return stage;
+
+    const withoutOldAi = stage.items.filter(item => item.source !== 'ai');
+    return { ...stage, items: [...withoutOldAi, ...items] };
+  });
 }
 
 function calcStageProgress(stage: LaunchStage): number {
@@ -340,13 +399,19 @@ const StageSection: React.FC<{
   onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
   onDeleteItem: (stageId: string, itemId: string) => void;
   onUpdateStage: (stageId: string, updates: Partial<LaunchStage>) => void;
+  onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
+  onOpenAiResults?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
+  isGenerating?: boolean;
 }> = ({
   stage,
   launch,
   onToggleItem,
   onUpdateItem,
   onDeleteItem,
-  onUpdateStage
+  onUpdateStage,
+  onGenerateAi,
+  onOpenAiResults,
+  isGenerating
 }) => {
   const [expanded, setExpanded] = useState(true);
   const blocked = isStageBlocked(launch.stages, stage);
@@ -382,6 +447,36 @@ const StageSection: React.FC<{
           <span className="text-[10px] font-bold text-zinc-400">{progress}%</span>
         </div>
         <div className="flex items-center gap-2">
+          {isAiStage(stage.type) && onGenerateAi && onOpenAiResults && (
+            <div className="flex items-center gap-1">
+              <button
+                onClick={e => {
+                  e.stopPropagation();
+                  onGenerateAi(launch, stage.type);
+                }}
+                disabled={isGenerating}
+                className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {launch.aiResults?.[stage.type] ? (
+                  <RotateCcw className="w-3 h-3" />
+                ) : (
+                  <Sparkles className="w-3 h-3" />
+                )}
+                {launch.aiResults?.[stage.type] ? 'Regenerar' : 'Generar'}
+              </button>
+              <button
+                onClick={e => {
+                  e.stopPropagation();
+                  onOpenAiResults(launch, stage.type);
+                }}
+                disabled={isGenerating}
+                className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <Eye className="w-3 h-3" />
+                Ver resultado
+              </button>
+            </div>
+          )}
           {stage.deadline && (
             <span className="text-[10px] text-zinc-400 flex items-center gap-1">
               <Calendar className="w-3 h-3" />
@@ -570,12 +665,24 @@ const ActivityLog: React.FC<{ log: LaunchLogEntry[] }> = ({ log }) => {
 interface ProductLaunchPanelProps {
   refreshTrigger: number;
   adAccounts: string[];
+  analyses: Analysis[];
+  aiContainer: AppContainer;
   onAddAdAccount: (name: string) => void;
   onRemoveAdAccount: (name: string) => void;
   onRefreshDone?: () => void;
+  onShowToast?: (message: string, type?: 'success' | 'error') => void;
 }
 
-export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAdAccount, onRemoveAdAccount, onRefreshDone }: ProductLaunchPanelProps) {
+export default function ProductLaunchPanel({
+  refreshTrigger,
+  adAccounts,
+  analyses,
+  aiContainer,
+  onAddAdAccount,
+  onRemoveAdAccount,
+  onRefreshDone,
+  onShowToast
+}: ProductLaunchPanelProps) {
   const [launches, setLaunches] = useState<ProductLaunch[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -585,6 +692,20 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
   const [showAdAccountConfig, setShowAdAccountConfig] = useState(false);
   const [newAdAccountName, setNewAdAccountName] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
+
+  // AI generation state
+  const [generatingLaunchId, setGeneratingLaunchId] = useState<number | null>(null);
+  const [aiProgress, setAiProgress] = useState<{ stage: string; message: string; progress: number } | null>(null);
+  const [aiModal, setAiModal] = useState<{ launch: ProductLaunch; initialStage: LaunchAiStage } | null>(null);
+  const [aiService, setAiService] = useState<LaunchAiService | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    aiContainer.createProvider().then(provider => {
+      if (mounted) setAiService(new LaunchAiService(provider));
+    });
+    return () => { mounted = false; };
+  }, [aiContainer]);
 
   // Load launches
   const loadLaunches = useCallback(async () => {
@@ -766,6 +887,142 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
   // Expanded launch
   const expandedLaunch = useMemo(() => launches.find(l => l.id === expandedId), [launches, expandedId]);
 
+  // Resolve analysis for a launch
+  const getAnalysisForLaunch = useCallback((launch: ProductLaunch): Partial<Analysis> | null => {
+    const analysis = analyses.find(a => a.id === launch.analysisId);
+    return analysis || null;
+  }, [analyses]);
+
+  // Generate all AI stages in cascade
+  const handleGenerateAllAi = useCallback(async (launch: ProductLaunch) => {
+    if (!aiService) {
+      onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    const analysis = getAnalysisForLaunch(launch);
+    if (!analysis) {
+      onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
+      return;
+    }
+
+    setGeneratingLaunchId(launch.id);
+    setAiProgress({ stage: 'mercado', message: 'Generando Estudio de Mercado...', progress: 0 });
+
+    try {
+      const results = await aiService.generateAll(launch, analysis, progress => {
+        setAiProgress({
+          stage: progress.stage,
+          message: progress.message,
+          progress: progress.progress
+        });
+      });
+
+      let updated: ProductLaunch = { ...launch, aiResults: results };
+      updated = applyAiResultsToStages(updated, results);
+      updated = addLogEntry(updated, 'Generación con IA completada', 'Todas las etapas generadas en cascada');
+
+      await saveLaunch(updated);
+      setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+      onShowToast?.('Contenido IA generado correctamente');
+    } catch (err: any) {
+      onShowToast?.(err.message || 'Error al generar con IA', 'error');
+    } finally {
+      setGeneratingLaunchId(null);
+      setAiProgress(null);
+    }
+  }, [aiService, getAnalysisForLaunch, onShowToast]);
+
+  // Generate a single AI stage
+  const handleGenerateStageAi = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage) => {
+    if (!aiService) {
+      onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    const analysis = getAnalysisForLaunch(launch);
+    if (!analysis) {
+      onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
+      return;
+    }
+
+    setGeneratingLaunchId(launch.id);
+    setAiProgress({ stage, message: `Generando ${STAGE_LABELS[stage]}...`, progress: 0 });
+
+    try {
+      const content = await aiService.generateStage(stage, launch, analysis);
+      const results: AiGeneratedContent = {
+        ...(launch.aiResults || { mercado: '', videos: '', covers: '', landing: '' }),
+        [stage]: content
+      };
+
+      let updated: ProductLaunch = { ...launch, aiResults: results };
+      updated = applyAiResultToStage(updated, stage, content);
+      updated = addLogEntry(updated, `IA generada: ${STAGE_LABELS[stage]}`, stage);
+
+      await saveLaunch(updated);
+      setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+      onShowToast?.(`${STAGE_LABELS[stage]} generado correctamente`);
+    } catch (err: any) {
+      onShowToast?.(err.message || 'Error al generar con IA', 'error');
+    } finally {
+      setGeneratingLaunchId(null);
+      setAiProgress(null);
+    }
+  }, [aiService, getAnalysisForLaunch, onShowToast]);
+
+  // Open results modal
+  const handleOpenAiResults = useCallback((launch: ProductLaunch, initialStage: LaunchAiStage = 'mercado') => {
+    setAiModal({ launch, initialStage });
+  }, []);
+
+  // Save edited AI content from modal
+  const handleSaveAiContent = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage, content: string) => {
+    const results: AiGeneratedContent = {
+      ...(launch.aiResults || { mercado: '', videos: '', covers: '', landing: '' }),
+      [stage]: content
+    };
+
+    let updated: ProductLaunch = { ...launch, aiResults: results };
+    updated = applyAiResultToStage(updated, stage, content);
+    updated = addLogEntry(updated, `Resultado IA actualizado: ${STAGE_LABELS[stage]}`, stage);
+
+    await saveLaunch(updated);
+    setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+    setAiModal(prev => (prev && prev.launch.id === launch.id ? { ...prev, launch: updated } : prev));
+    onShowToast?.('Cambios guardados');
+  }, [onShowToast]);
+
+  // Regenerate single stage from modal
+  const handleRegenerateAiContent = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage): Promise<string> => {
+    if (!aiService) throw new Error('Servicio de IA no disponible');
+    const analysis = getAnalysisForLaunch(launch);
+    if (!analysis) throw new Error('No se encontró el análisis asociado al lanzamiento');
+
+    const content = await aiService.generateStage(stage, launch, analysis);
+    return content;
+  }, [aiService, getAnalysisForLaunch]);
+
+  // Helpers
+  function applyAiResultsToStages(launch: ProductLaunch, results: AiGeneratedContent): ProductLaunch {
+    let updated: ProductLaunch = launch;
+    AI_STAGE_TYPES.forEach(stage => {
+      const content = results[stage];
+      if (content && content.trim().length > 0) {
+        updated = applyAiResultToStage(updated, stage, content);
+      }
+    });
+    return updated;
+  }
+
+  function applyAiResultToStage(launch: ProductLaunch, stage: LaunchAiStage, content: string): ProductLaunch {
+    const items = resultToItems(stage, content);
+    const newStages = upsertAiItems(launch.stages, stage, items);
+    return {
+      ...launch,
+      stages: newStages,
+      totalCost: calcTotalCost(newStages)
+    };
+  }
+
   return (
     <div className="space-y-6">
       {/* Filters */}
@@ -939,6 +1196,22 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
                         <ProgressBar progress={calcTotalProgress(launch.stages)} />
                       </div>
                       <button
+                        onClick={(e) => { e.stopPropagation(); handleGenerateAllAi(launch); }}
+                        disabled={generatingLaunchId === launch.id}
+                        className="px-3 py-1.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-xl hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        Generar con IA
+                      </button>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); handleOpenAiResults(launch, 'mercado'); }}
+                        disabled={generatingLaunchId === launch.id}
+                        className="px-3 py-1.5 text-[10px] font-bold text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-700 transition flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <Eye className="w-3 h-3" />
+                        Resultados IA
+                      </button>
+                      <button
                         onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(launch.id); }}
                         className="px-3 py-1.5 text-[10px] font-bold text-zinc-500 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition flex items-center gap-1 cursor-pointer"
                       >
@@ -947,6 +1220,15 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
                       </button>
                     </div>
                   </div>
+                  {generatingLaunchId === launch.id && aiProgress && (
+                    <div className="px-4 pb-3 md:px-5 md:pb-4" onClick={e => e.stopPropagation()}>
+                      <LaunchAiProgress
+                        stage={aiProgress.stage}
+                        message={aiProgress.message}
+                        progress={aiProgress.progress}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1012,6 +1294,9 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
                               onUpdateItem={handleUpdateItem}
                               onDeleteItem={handleDeleteItem}
                               onUpdateStage={handleUpdateStage}
+                              onGenerateAi={handleGenerateStageAi}
+                              onOpenAiResults={handleOpenAiResults}
+                              isGenerating={generatingLaunchId === expandedLaunch.id}
                             />
                           ))
                         }
@@ -1062,6 +1347,19 @@ export default function ProductLaunchPanel({ refreshTrigger, adAccounts, onAddAd
           ))}
         </div>
       )}
+
+      {/* AI Results Modal */}
+      <AnimatePresence>
+        {aiModal && (
+          <LaunchAiModal
+            launch={aiModal.launch}
+            initialStage={aiModal.initialStage}
+            onClose={() => setAiModal(null)}
+            onSave={(stage, content) => handleSaveAiContent(aiModal.launch, stage, content)}
+            onRegenerate={stage => handleRegenerateAiContent(aiModal.launch, stage)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Delete confirmation */}
       <AnimatePresence>

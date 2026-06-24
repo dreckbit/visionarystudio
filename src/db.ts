@@ -438,6 +438,14 @@ export async function getLaunches(): Promise<ProductLaunch[]> {
           return stage;
         });
       }
+      // Ensure aiResults always exists with the expected keys
+      const aiResults = data.aiResults || {};
+      data.aiResults = {
+        mercado: aiResults.mercado,
+        videos: aiResults.videos,
+        covers: aiResults.covers,
+        landing: aiResults.landing
+      };
       return data as ProductLaunch;
     } catch {
       return null;
