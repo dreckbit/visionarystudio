@@ -347,6 +347,22 @@ const StageItemRow: React.FC<{
         </div>
       </div>
 
+      {/* Generar Imagen button — inline entre contenido y acciones */}
+      {!blocked && isImageStage(stageType) && onGenerateImage && item.description && (
+        <button
+          onClick={() => onGenerateImage(item)}
+          className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded-lg transition shrink-0 cursor-pointer select-none ${
+            item.imageUrl
+              ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
+              : 'text-zinc-500 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-300 dark:hover:border-emerald-700'
+          }`}
+          title={item.imageUrl ? 'Imagen generada - Regenerar' : 'Generar imagen para este item'}
+        >
+          <Image className="w-3 h-3" />
+          {item.imageUrl ? 'Regenerar' : 'Generar Imagen'}
+        </button>
+      )}
+
       {/* Actions (only when not blocked) */}
       {!blocked && (
         <div className="flex items-center gap-0.5 shrink-0">
@@ -393,19 +409,6 @@ const StageItemRow: React.FC<{
           ) : (
             <button onClick={() => startEdit('desc')} className="p-0.5 text-zinc-400 hover:text-indigo-500 transition-all duration-300 cursor-pointer select-none" title="Editar descripción">
               <Pencil className="w-4 h-4" />
-            </button>
-          )}
-          {isImageStage(stageType) && onGenerateImage && item.description && (
-            <button
-              onClick={() => onGenerateImage(item)}
-              className={`p-0.5 transition-all duration-300 cursor-pointer select-none ${
-                item.imageUrl
-                  ? 'text-emerald-500 hover:text-emerald-600'
-                  : 'text-zinc-400 hover:text-emerald-500'
-              }`}
-              title={item.imageUrl ? 'Imagen generada - Regenerar' : 'Generar imagen'}
-            >
-              <Image className="w-4 h-4" />
             </button>
           )}
           <button onClick={() => onDeleteItem(stageId, item.id)} className="p-0.5 text-zinc-400 hover:text-rose-500 transition-all duration-300 cursor-pointer select-none" title="Eliminar item">
@@ -522,7 +525,7 @@ const StageSection: React.FC<{
               className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <Image className="w-3 h-3" />
-              Generar Imagen
+              Generar TODAS
             </button>
           )}
           {stage.deadline && (
