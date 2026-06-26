@@ -110,7 +110,7 @@ export interface KeywordTrackingEntry {
    ═══════════════════════════════════════════════════════ */
 
 export type LaunchStatus = 'en_desarrollo' | 'pausado' | 'lanzado' | 'cancelado';
-export type LaunchStageType = 'mercado' | 'videos' | 'covers' | 'landing' | 'campaign' | 'checkout';
+export type LaunchStageType = 'mercado' | 'assets' | 'covers' | 'landing' | 'checkout' | 'campaign';
 
 export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number; defaultItems: string[] }[] = [
   {
@@ -118,23 +118,21 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
     name: 'Estudio de Mercado',
     order: 0,
     defaultItems: [
-      'Estudio de mercado completado',
-      'Guiones de video escritos',
-      'Voz en off grabada',
-      'Música seleccionada',
-      'Piezas gráficas fabricadas'
+      'Estudio de Mercado'
     ]
   },
   {
-    type: 'videos',
-    name: 'Videos',
+    type: 'assets',
+    name: 'Assets Creativos',
     order: 1,
     defaultItems: [
       'Ángulo de Beneficio Específico',
       'Ángulo Emocional',
       'Ángulo de Comparación',
-      'Ángulo de Validación (expertos/doctores/testimonios)',
-      'Ángulo de Testimonio'
+      'Ángulo de Validación',
+      'Ángulo de Testimonio',
+      'Voz en off grabada',
+      'Música seleccionada'
     ]
   },
   {
@@ -196,6 +194,14 @@ export interface LaunchStageItem {
   notes?: string;
   source?: 'manual' | 'ai';
   aiContent?: string;
+  /** Assets Creativos: visual scene description */
+  scene?: string;
+  /** Assets Creativos: voice-over sample context (tone, emotion, pacing) */
+  sampleContext?: string;
+  /** Assets Creativos: written voice-over script with [tag] markers */
+  script?: string;
+  /** Assets Creativos: selected music track/style (stage-level, stored on 1st item) */
+  music?: string;
 }
 
 export interface LaunchStage {
@@ -217,12 +223,12 @@ export interface LaunchLogEntry {
 
 export interface AiGeneratedContent {
   mercado: string;
-  videos: string;
+  assets: string;
   covers: string;
   landing: string;
 }
 
-export type LaunchAiStage = 'mercado' | 'videos' | 'covers' | 'landing';
+export type LaunchAiStage = 'mercado' | 'assets' | 'covers' | 'landing';
 
 export interface ProductLaunch {
   id: number;

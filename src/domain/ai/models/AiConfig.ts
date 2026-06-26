@@ -1,4 +1,4 @@
-export type AiProviderId = 'nano-banana-pro' | 'openai';
+export type AiProviderId = 'gemini-text' | 'nano-banana-pro' | 'openai';
 
 export interface AiProviderConfig {
   model?: string;

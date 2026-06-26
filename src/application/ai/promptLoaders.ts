@@ -2,7 +2,7 @@ import { LaunchAiStage } from '@/types';
 
 const STAGE_TO_FILE: Record<LaunchAiStage, string> = {
   mercado: '/ai-prompts/market-study.md',
-  videos: '/ai-prompts/video-scripts.md',
+  assets: '/ai-prompts/assets-creativos.md',
   covers: '/ai-prompts/covers-generic.md',
   landing: '/ai-prompts/landing-page.md'
 };

@@ -177,6 +177,91 @@ app.post('/api/ai/gemini-image/generate', async (req: Request, res: Response) =>
   }
 });
 
+app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!apiKey) {
+    return res.status(500).json({ error: 'API key de Gemini no configurada en el servidor' });
+  }
+
+  const {
+    systemPrompt,
+    userPrompt,
+    images = [],
+    temperature = 0.7,
+    maxTokens = 4096,
+    model = 'gemini-2.5-flash',
+  } = req.body;
+
+  if (!userPrompt || typeof userPrompt !== 'string') {
+    return res.status(400).json({ error: 'El campo userPrompt es requerido' });
+  }
+
+  const contents: { role: string; parts: { text?: string; inline_data?: { mime_type: string; data: string } }[] }[] = [
+    {
+      role: 'user',
+      parts: [{ text: userPrompt }],
+    },
+  ];
+
+  if (images && Array.isArray(images)) {
+    for (const img of images) {
+      if (img.type === 'base64' && img.mimeType && img.data) {
+        contents[0].parts.push({
+          inline_data: { mime_type: img.mimeType, data: img.data },
+        });
+      }
+    }
+  }
+
+  const body: Record<string, unknown> = {
+    contents,
+    generationConfig: {
+      temperature,
+      maxOutputTokens: maxTokens,
+    },
+  };
+
+  if (systemPrompt && typeof systemPrompt === 'string') {
+    body.system_instruction = { parts: [{ text: systemPrompt }] };
+  }
+
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify(body),
+      }
+    );
+
+    const data = (await response.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+      error?: { message?: string };
+    };
+
+    if (!response.ok) {
+      return res.status(response.status).json({
+        error: data.error?.message || 'Error del proveedor Gemini',
+      });
+    }
+
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+
+    return res.json({
+      content: text,
+      usage: { totalTokens: 0 },
+    });
+  } catch (err) {
+    console.error('Gemini text proxy error:', err instanceof Error ? err.message : err);
+    return res.status(502).json({ error: 'Error de conexión con Gemini' });
+  }
+});
+
 const PORT = process.env.PORT ?? 3001;
 app.listen(PORT, () => {
   console.log(`AI Proxy listening on port ${PORT}`);

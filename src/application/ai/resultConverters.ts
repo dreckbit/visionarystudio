@@ -16,67 +16,76 @@ function createAiItem(content: string): LaunchStageItem {
   };
 }
 
+function createSingleItem(content: string): LaunchStageItem[] {
+  const trimmed = content.trim();
+  if (!trimmed) return [];
+  return [createAiItem(trimmed)];
+}
+
 function splitByHeaders(content: string): string[] {
   // Split by markdown headers (## or ###) while keeping the header text in each chunk
   const parts = content.split(/(?=^#{2,3}\s+.+$)/m).map(s => s.trim()).filter(Boolean);
   return parts.length >= 2 ? parts : [];
 }
 
-function splitByBullets(content: string): string[] {
-  // Split by bullet points (- or *) or numbered items (1. , 2. )
-  const lines = content.split('\n');
-  const chunks: string[] = [];
-  let current = '';
-
-  for (const line of lines) {
-    const isNewItem = /^\s*([-*]|\d+\.)\s+/.test(line);
-    if (isNewItem) {
-      if (current.trim()) {
-        chunks.push(current.trim());
-      }
-      current = line.trim();
-    } else {
-      current += '\n' + line;
-    }
-  }
-  if (current.trim()) {
-    chunks.push(current.trim());
-  }
-  return chunks.length >= 2 ? chunks : [];
-}
-
-export function splitAiContent(content: string): LaunchStageItem[] {
-  const trimmed = content.trim();
-  if (!trimmed) return [];
-
-  // Strategy 1: split by markdown headers
-  let pieces = splitByHeaders(trimmed);
-
-  // Strategy 2: if too few, split by bullets or numbers
-  if (pieces.length < 2) {
-    pieces = splitByBullets(trimmed);
-  }
-
-  // Fallback: single item with the whole content
-  if (pieces.length < 2) {
-    pieces = [trimmed];
-  }
-
-  return pieces.map(p => createAiItem(p));
+/** Parse a single asset section to extract scene, sampleContext, script */
+function parseAssetSections(text: string): { scene: string; sampleContext: string; script: string } {
+  const sceneMatch = text.match(/^##\s*Scene\s*\n([\s\S]*?)(?=\n##\s|$)/m);
+  const contextMatch = text.match(/^##\s*Sample Context\s*\n([\s\S]*?)(?=\n##\s|$)/m);
+  const scriptMatch = text.match(/^##\s*Gui[óo]n\s*\n([\s\S]*?)(?=\n##\s|$)/m);
+  return {
+    scene: (sceneMatch?.[1] ?? '').trim(),
+    sampleContext: (contextMatch?.[1] ?? '').trim(),
+    script: (scriptMatch?.[1] ?? '').trim(),
+  };
 }
 
 export function marketResultToItems(content: string): LaunchStageItem[] {
-  return splitAiContent(content);
+  // Mercado is a single cohesive market intelligence report — don't split
+  return createSingleItem(content);
 }
 
-export function videosResultToItems(content: string): LaunchStageItem[] {
-  return splitAiContent(content);
+export function assetsResultToItems(content: string): LaunchStageItem[] {
+  // Extract stage-level music section before splitting by angle
+  const musicMatch = content.match(/^### \uD83C\uDFB5\s*M[úu]sica\s*\n([\s\S]*?)$/m);
+  const musicContent = musicMatch?.[1]?.trim() || '';
+
+  // Split by angle headers (### 🎬) — each angle is one asset item
+  const angles = content.split(/(?=^### \uD83C\uDFAC\s+.+$)/m)
+    .map(s => s.trim())
+    .filter(Boolean);
+  const valid = angles.filter(a => /^### \uD83C\uDFAC/m.test(a));
+
+  if (valid.length >= 2) {
+    const items = valid.map(a => {
+      const base = createAiItem(a);
+      const parsed = parseAssetSections(a);
+      return { ...base, scene: parsed.scene, sampleContext: parsed.sampleContext, script: parsed.script };
+    });
+    // Store stage-level music on the first item
+    if (musicContent && items[0]) {
+      items[0] = { ...items[0], music: musicContent };
+    }
+    return items;
+  }
+  // Fallback: whole content as one item (with music if found)
+  const fallback = createSingleItem(content);
+  if (musicContent && fallback[0]) {
+    fallback[0] = { ...fallback[0], music: musicContent };
+  }
+  return fallback;
 }
 
 export function coversResultToItems(content: string): LaunchStageItem[] {
-  return splitAiContent(content);
+  // Covers text describes the visual design for image generation — don't split
+  return createSingleItem(content);
 }
 
 export function landingResultToItems(content: string): LaunchStageItem[] {
-  return splitAiContent(content);
+  // Landing page: split by section headers (### 🎯, ### 💥, etc.)
+  const sections = splitByHeaders(content);
+  if (sections.length >= 2) {
+    return sections.map(s => createAiItem(s));
+  }
+  return createSingleItem(content);
 }

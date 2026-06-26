@@ -2,6 +2,7 @@ import { AiProvider } from '@/domain/ai/ports/AiProvider';
 import { AiConfig } from '@/domain/ai/models/AiConfig';
 import { NanoBananaProvider } from './NanoBananaProvider';
 import { OpenAiProvider } from './OpenAiProvider';
+import { GeminiTextProvider } from './GeminiTextProvider';
 
 export class ProviderFactory {
   static create(config: AiConfig): AiProvider {
@@ -9,6 +10,8 @@ export class ProviderFactory {
     const providerConfig = config.providers[providerId];
 
     switch (providerId) {
+      case 'gemini-text':
+        return new GeminiTextProvider(providerConfig?.baseUrl);
       case 'nano-banana-pro':
         return new NanoBananaProvider(providerConfig?.baseUrl);
       case 'openai':

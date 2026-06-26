@@ -442,10 +442,29 @@ export async function getLaunches(): Promise<ProductLaunch[]> {
       const aiResults = data.aiResults || {};
       data.aiResults = {
         mercado: aiResults.mercado,
-        videos: aiResults.videos,
+        assets: aiResults.assets || aiResults.videos,  // fallback for old data
         covers: aiResults.covers,
         landing: aiResults.landing
       };
+      // Migrate legacy field names in items (escena→scene, guion→script, musica→music)
+      if (data.stages && Array.isArray(data.stages)) {
+        data.stages = data.stages.map((stage: any) => {
+          if (stage.items && Array.isArray(stage.items)) {
+            stage.items = stage.items.map((item: any) => {
+              if ('escena' in item || 'guion' in item || 'musica' in item) {
+                item.scene = item.scene ?? item.escena;
+                item.script = item.script ?? item.guion;
+                item.music = item.music ?? item.musica;
+                delete item.escena;
+                delete item.guion;
+                delete item.musica;
+              }
+              return item;
+            });
+          }
+          return stage;
+        });
+      }
       return data as ProductLaunch;
     } catch {
       return null;

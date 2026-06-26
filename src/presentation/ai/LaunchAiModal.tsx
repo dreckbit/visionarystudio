@@ -5,7 +5,7 @@ import { ProductLaunch, AiGeneratedContent, LaunchAiStage } from '@/types';
 
 const STAGE_TABS: { id: LaunchAiStage; label: string }[] = [
   { id: 'mercado', label: 'Mercado' },
-  { id: 'videos', label: 'Videos' },
+  { id: 'assets', label: 'Assets' },
   { id: 'covers', label: 'Covers' },
   { id: 'landing', label: 'Landing' }
 ];
@@ -28,7 +28,7 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
   const [activeStage, setActiveStage] = useState<LaunchAiStage>(initialStage);
   const [contents, setContents] = useState<AiGeneratedContent>({
     mercado: launch.aiResults?.mercado || '',
-    videos: launch.aiResults?.videos || '',
+    assets: launch.aiResults?.assets || '',
     covers: launch.aiResults?.covers || '',
     landing: launch.aiResults?.landing || ''
   });

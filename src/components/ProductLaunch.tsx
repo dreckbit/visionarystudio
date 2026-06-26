@@ -29,7 +29,8 @@ import {
   Sparkles,
   Eye,
   RotateCcw,
-  Image
+  Image,
+  ClipboardEdit
 } from 'lucide-react';
 import {
   ProductLaunch,
@@ -54,7 +55,7 @@ import { LaunchAiModal } from '@/presentation/ai/LaunchAiModal';
 import { LaunchAiProgress } from '@/presentation/ai/LaunchAiProgress';
 import {
   marketResultToItems,
-  videosResultToItems,
+  assetsResultToItems,
   coversResultToItems,
   landingResultToItems
 } from '@/application/ai/resultConverters';
@@ -106,11 +107,11 @@ function createDefaultStages(assignee: string): LaunchStage[] {
   }));
 }
 
-const AI_STAGE_TYPES: LaunchAiStage[] = ['mercado', 'videos', 'covers', 'landing'];
+const AI_STAGE_TYPES: LaunchAiStage[] = ['mercado', 'assets', 'covers', 'landing'];
 
 const STAGE_LABELS: Record<LaunchAiStage, string> = {
   mercado: 'Estudio de Mercado',
-  videos: 'Guiones de Video',
+  assets: 'Assets Creativos',
   covers: 'Covers',
   landing: 'Landing Page'
 };
@@ -127,8 +128,8 @@ function resultToItems(stage: LaunchAiStage, content: string): LaunchStageItem[]
   switch (stage) {
     case 'mercado':
       return marketResultToItems(content);
-    case 'videos':
-      return videosResultToItems(content);
+    case 'assets':
+      return assetsResultToItems(content);
     case 'covers':
       return coversResultToItems(content);
     case 'landing':
@@ -263,6 +264,7 @@ const StageItemRow: React.FC<{
   blocked: boolean;
   autoEdit?: boolean;
   onGenerateImage?: (item: LaunchStageItem) => void;
+  onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
 }> = ({
   item,
   stageId,
@@ -273,13 +275,15 @@ const StageItemRow: React.FC<{
   onDeleteItem,
   blocked,
   autoEdit,
-  onGenerateImage
+  onGenerateImage,
+  onGenerateAi
 }) => {
   const [editing, setEditing] = useState<'desc' | 'cost' | 'notes' | null>(
     autoEdit ? 'desc' : null
   );
   const [editValue, setEditValue] = useState(autoEdit ? '' : '');
   const [viewingImage, setViewingImage] = useState(false);
+  const [showProduction, setShowProduction] = useState(false);
 
   const startEdit = (field: 'desc' | 'cost' | 'notes') => {
     setEditing(field);
@@ -380,6 +384,20 @@ const StageItemRow: React.FC<{
         </div>
       )}
 
+      {/* Individual Generar button for AI text stages */}
+      {!blocked && isAiStage(stageType) && !isImageStage(stageType) && onGenerateAi && item.description && (
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            onClick={() => onGenerateAi(launch, stageType as LaunchAiStage)}
+            className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition cursor-pointer select-none"
+            title="Generar contenido con IA para este item"
+          >
+            <Sparkles className="w-3 h-3" />
+            Generar
+          </button>
+        </div>
+      )}
+
       {/* Actions (only when not blocked) */}
       {!blocked && (
         <div className="flex items-center gap-0.5 shrink-0">
@@ -428,12 +446,63 @@ const StageItemRow: React.FC<{
               <Pencil className="w-4 h-4" />
             </button>
           )}
-          <button onClick={() => onDeleteItem(stageId, item.id)} className="p-0.5 text-zinc-400 hover:text-rose-500 transition-all duration-300 cursor-pointer select-none" title="Eliminar item">
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          {stageType !== 'mercado' && (
+            <button onClick={() => onDeleteItem(stageId, item.id)} className="p-0.5 text-zinc-400 hover:text-rose-500 transition-all duration-300 cursor-pointer select-none" title="Eliminar item">
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       )}
     </div>
+
+      {/* Production sheet for assets items */}
+      {stageType === 'assets' && !blocked && (
+        <div className="ml-9">
+          <button
+            onClick={() => setShowProduction(!showProduction)}
+            className="flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 hover:text-amber-600 dark:hover:text-amber-300 transition cursor-pointer select-none mt-1"
+          >
+            <ClipboardEdit className="w-3 h-3" />
+            {showProduction ? 'Ocultar ficha' : 'Ficha de producción'}
+          </button>
+          {showProduction && (
+            <div className="mt-1.5 space-y-2 pb-2">
+              <div>
+                <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-0.5">Scene</label>
+                <textarea
+                  value={item.scene || ''}
+                  onChange={e => onUpdateItem(stageId, item.id, { scene: e.target.value })}
+                  rows={2}
+                  className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none"
+                  placeholder="Descripción visual: fondo, producto, cámara, duración..."
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-0.5">Sample Context</label>
+                <textarea
+                  value={item.sampleContext || ''}
+                  onChange={e => onUpdateItem(stageId, item.id, { sampleContext: e.target.value })}
+                  rows={2}
+                  className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none"
+                  placeholder="Contexto premium para el locutor: tono, emoción, estilo..."
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-0.5">Guión (voz en off)</label>
+                <textarea
+                  value={item.script || ''}
+                  onChange={e => onUpdateItem(stageId, item.id, { script: e.target.value })}
+                  rows={4}
+                  className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none font-mono"
+                  placeholder='[intrigue] Texto con intriga...
+[desire] Texto que genera deseo...
+[confident] CTA final...'
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Full-size image viewer modal */}
       <AnimatePresence>
@@ -501,9 +570,14 @@ const StageSection: React.FC<{
   const blocked = isStageBlocked(launch.stages, stage);
   const progress = calcStageProgress(stage);
   const [editingDeadline, setEditingDeadline] = useState(false);
-  const [editingAssignee, setEditingEjecutor] = useState(false);
+  const [editingAssignee, setEditingAssignee] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
   const [lastCreatedItemId, setLastCreatedItemId] = useState<string | null>(null);
+  const [showMusic, setShowMusic] = useState(false);
+
+  // Music field lives on the first item for stage-level storage
+  const musicItem = stage.items[0];
+  const musicValue = musicItem?.music || '';
 
   useEffect(() => {
     if (notification) {
@@ -648,15 +722,15 @@ const StageSection: React.FC<{
                       onChange={e => {
                         onUpdateStage(stage.id, { assignee: e.target.value });
                       }}
-                      onKeyDown={e => { if (e.key === 'Enter') setEditingEjecutor(false); if (e.key === 'Escape') setEditingEjecutor(false); }}
+                      onKeyDown={e => { if (e.key === 'Enter') setEditingAssignee(false); if (e.key === 'Escape') setEditingAssignee(false); }}
                       className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 w-24"
                       autoFocus
                       placeholder="Nombre"
                     />
-                    <button onClick={() => setEditingEjecutor(false)} className="p-0.5 text-zinc-400 cursor-pointer"><X className="w-3 h-3" /></button>
+                    <button onClick={() => setEditingAssignee(false)} className="p-0.5 text-zinc-400 cursor-pointer"><X className="w-3 h-3" /></button>
                   </div>
                 ) : (
-                  <button onClick={() => setEditingEjecutor(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
+                  <button onClick={() => setEditingAssignee(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
                     <span>👤</span>
                     {stage.assignee || 'Asignar'}
                   </button>
@@ -678,6 +752,7 @@ const StageSection: React.FC<{
                     blocked={blocked}
                     autoEdit={item.id === lastCreatedItemId}
                     onGenerateImage={onGenerateImageItem}
+                    onGenerateAi={onGenerateAi}
                   />
                 ))}
               </div>
@@ -710,6 +785,31 @@ const StageSection: React.FC<{
                     </div>
                   )}
                 </>
+
+              )}
+
+              {/* Música seleccionada substage (only for assets stage) */}
+              {stage.type === 'assets' && !blocked && musicItem && (
+                <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700">
+                  <button
+                    onClick={() => setShowMusic(!showMusic)}
+                    className="flex items-center gap-1.5 text-[10px] font-bold text-amber-700 dark:text-amber-400 hover:text-amber-600 dark:hover:text-amber-300 transition cursor-pointer select-none px-2"
+                  >
+                    <span>🎵</span>
+                    {showMusic ? 'Ocultar música' : 'Música seleccionada'}
+                  </button>
+                  {showMusic && (
+                    <div className="mt-1.5 px-2 pb-1">
+                      <textarea
+                        value={musicValue}
+                        onChange={e => onUpdateItem(stage.id, musicItem.id, { music: e.target.value })}
+                        rows={2}
+                        className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none"
+                        placeholder="Estilo musical, tempo, instrumentación, entrada/salida..."
+                      />
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </motion.div>
@@ -1095,7 +1195,7 @@ export default function ProductLaunchPanel({
         setAiProgress({ stage, message, progress: subProgress });
       });
       const results: AiGeneratedContent = {
-        ...(launch.aiResults || { mercado: '', videos: '', covers: '', landing: '' }),
+        ...(launch.aiResults || { mercado: '', assets: '', covers: '', landing: '' }),
         [stage]: content
       };
 
@@ -1169,7 +1269,7 @@ export default function ProductLaunchPanel({
   // Save edited AI content from modal
   const handleSaveAiContent = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage, content: string) => {
     const results: AiGeneratedContent = {
-      ...(launch.aiResults || { mercado: '', videos: '', covers: '', landing: '' }),
+      ...(launch.aiResults || { mercado: '', assets: '', covers: '', landing: '' }),
       [stage]: content
     };
 

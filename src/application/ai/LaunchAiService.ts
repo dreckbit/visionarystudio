@@ -11,18 +11,18 @@ export interface LaunchAiProgress {
   progress: number;
 }
 
-const STAGES: LaunchAiStage[] = ['mercado', 'videos', 'covers', 'landing'];
+const STAGES: LaunchAiStage[] = ['mercado', 'assets', 'covers', 'landing'];
 
 const STAGE_LABELS: Record<LaunchAiStage, string> = {
   mercado: 'Estudio de Mercado',
-  videos: 'Guiones de Video',
+  assets: 'Assets Creativos',
   covers: 'Covers',
   landing: 'Landing Page'
 };
 
 const STAGE_PROGRESS_LABELS: Record<LaunchAiStage, string> = {
   mercado: 'Mercado',
-  videos: 'Videos',
+  assets: 'Assets',
   covers: 'Covers',
   landing: 'Landing'
 };

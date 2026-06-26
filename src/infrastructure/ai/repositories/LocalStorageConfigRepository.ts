@@ -9,11 +9,11 @@ export class LocalStorageConfigRepository implements AiConfigRepository {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
-        return { selectedProvider: 'nano-banana-pro', providers: {} };
+        return { selectedProvider: 'gemini-text', providers: {} };
       }
       const parsed = JSON.parse(raw) as AiConfig;
       return {
-        selectedProvider: parsed.selectedProvider ?? 'nano-banana-pro',
+        selectedProvider: parsed.selectedProvider ?? 'gemini-text',
         providers: parsed.providers ?? {}
       };
     } catch (err) {
