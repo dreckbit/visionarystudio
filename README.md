@@ -10,11 +10,16 @@ View your app in AI Studio: https://ai.studio/apps/daa693ca-8209-4422-bbee-398c9
 
 ## Run Locally
 
-**Prerequisites:**  Node.js
-
+**Prerequisites:** Node.js, pnpm
 
 1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+   `pnpm install`
+2. Set the `GEMINI_API_KEY` in [server/.env](server/.env) to your Gemini API key.
+3. Run the app and the AI proxy server together:
+   `pnpm dev:all`
+
+The frontend will be available at `http://localhost:5173` and the AI proxy at `http://localhost:3001`.
+
+If you prefer to run them in separate terminals (e.g. for debugging):
+- Terminal 1 (frontend): `pnpm dev`
+- Terminal 2 (WSL, AI proxy): `cd server && pnpm dev`

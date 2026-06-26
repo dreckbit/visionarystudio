@@ -1,0 +1,48 @@
+# openspec/config.yaml
+schema: spec-driven
+
+context: |
+  Tech stack: React 19 + Vite 6 + TypeScript 5.8 + Tailwind CSS 4 + Express proxy
+  Architecture: Hexagonal / Clean Architecture (domain, application, infrastructure, presentation, features)
+  Testing: Vitest 4.1.9 (unit), no integration or E2E tools detected
+  Style: React functional components, paths aliased via @/*, DI via container pattern
+  Backend: Express AI proxy (server/) using tsx runner, no tests detected
+  Package manager: pnpm (with workspace config)
+
+strict_tdd: true
+
+testing:
+  runner: vitest
+  runner_command: "pnpm test"
+  layers:
+    unit: true
+    integration: false
+    e2e: false
+  coverage_available: false
+  linter: "tsc --noEmit"
+  type_checker: "tsc"
+  formatter: null
+
+rules:
+  proposal:
+    - Include rollback plan for risky changes
+  specs:
+    - Use Given/When/Then for scenarios
+    - Use RFC 2119 keywords (MUST, SHALL, SHOULD, MAY)
+  design:
+    - Include sequence diagrams for complex flows
+    - Document architecture decisions with rationale
+  tasks:
+    - Group by phase, use hierarchical numbering
+    - Keep tasks completable in one session
+  apply:
+    - Follow existing hexagonal architecture patterns
+    - Keep tests in same directory as source (co-located .test.ts files)
+    tdd: true
+    test_command: "pnpm test"
+  verify:
+    test_command: "pnpm test"
+    build_command: "pnpm build"
+    coverage_threshold: 0
+  archive:
+    - Warn before merging destructive deltas

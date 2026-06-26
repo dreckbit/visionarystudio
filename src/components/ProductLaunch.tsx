@@ -1075,7 +1075,7 @@ export default function ProductLaunchPanel({
 
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
-  }, [launches, expandedId]);
+  }, [launches, expandedId, setLaunches]);
 
   // Update item (edit desc, cost, notes)
   const handleUpdateItem = useCallback(async (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => {
@@ -1107,7 +1107,7 @@ export default function ProductLaunchPanel({
     const updated = { ...launch, stages: updatedStages, totalCost: calcTotalCost(updatedStages) };
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
-  }, [launches, expandedId]);
+  }, [launches, expandedId, setLaunches]);
 
   // Delete item
   const handleDeleteItem = useCallback(async (stageId: string, itemId: string) => {
@@ -1124,7 +1124,7 @@ export default function ProductLaunchPanel({
     updated = addLogEntry(updated, 'Item eliminado', deletedItem?.description || '');
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
-  }, [launches, expandedId]);
+  }, [launches, expandedId, setLaunches]);
 
   // Update stage (deadline, assignee)
   const handleUpdateStage = useCallback(async (stageId: string, updates: Partial<LaunchStage>) => {
@@ -1139,7 +1139,7 @@ export default function ProductLaunchPanel({
     const updated = { ...launch, stages: updatedStages };
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
-  }, [launches, expandedId]);
+  }, [launches, expandedId, setLaunches]);
 
   // Change launch status
   const handleChangeStatus = useCallback(async (newStatus: LaunchStatus) => {
@@ -1162,7 +1162,7 @@ export default function ProductLaunchPanel({
     updated = addLogEntry(updated, `Estado cambiado: ${statusLabels[newStatus]}`);
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
-  }, [launches, expandedId]);
+  }, [launches, expandedId, setLaunches]);
 
   // Delete launch
   const handleDeleteLaunch = useCallback(async (id: number) => {
@@ -1170,7 +1170,7 @@ export default function ProductLaunchPanel({
     setLaunches(prev => prev.filter(l => l.id !== id));
     if (expandedId === id) setExpandedId(null);
     setShowDeleteConfirm(null);
-  }, [expandedId]);
+  }, [expandedId, launches, setLaunches]);
 
   // Update adAccount for a launch
   const handleUpdateAdAccount = useCallback(async (launchId: number, adAccount: string) => {
@@ -1179,7 +1179,7 @@ export default function ProductLaunchPanel({
     const updated = { ...launch, adAccount };
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === launchId ? updated : l));
-  }, [launches]);
+  }, [launches, setLaunches]);
 
   // Expanded launch
   const expandedLaunch = useMemo(() => launches.find(l => l.id === expandedId), [launches, expandedId]);
@@ -1227,7 +1227,7 @@ export default function ProductLaunchPanel({
       setGeneratingLaunchId(null);
       setAiProgress(null);
     }
-  }, [aiService, getAnalysisForLaunch, onShowToast]);
+  }, [aiService, getAnalysisForLaunch, launches, onShowToast, setLaunches]);
 
   // Generate a single AI stage
   const handleGenerateStageAi = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage) => {
@@ -1266,7 +1266,7 @@ export default function ProductLaunchPanel({
       setGeneratingLaunchId(null);
       setAiProgress(null);
     }
-  }, [aiService, getAnalysisForLaunch, onShowToast]);
+  }, [aiService, getAnalysisForLaunch, launches, onShowToast, setLaunches]);
 
   // Open results modal
   const handleOpenAiResults = useCallback((launch: ProductLaunch, initialStage: LaunchAiStage = 'mercado') => {
@@ -1318,7 +1318,7 @@ export default function ProductLaunchPanel({
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
     setImageGenModal(null);
     onShowToast?.(`${count} imagen(es) generada(s) correctamente`);
-  }, [imageGenModal, launches, onShowToast]);
+  }, [imageGenModal, launches, onShowToast, setLaunches]);
 
   // Save edited AI content from modal
   const handleSaveAiContent = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage, content: string) => {
@@ -1335,7 +1335,7 @@ export default function ProductLaunchPanel({
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
     setAiModal(prev => (prev && prev.launch.id === launch.id ? { ...prev, launch: updated } : prev));
     onShowToast?.('Cambios guardados');
-  }, [onShowToast]);
+  }, [launches, onShowToast, setLaunches]);
 
   // Regenerate single stage from modal
   const handleRegenerateAiContent = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage): Promise<string> => {

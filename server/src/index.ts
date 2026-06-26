@@ -227,6 +227,13 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
   }
 
   try {
+    console.log('[Gemini Text] Request:', {
+      model,
+      userPromptLength: userPrompt?.length ?? 0,
+      systemPromptLength: systemPrompt?.length ?? 0,
+      imageCount: images?.length ?? 0,
+    });
+
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
@@ -239,14 +246,18 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
       }
     );
 
-    const data = (await response.json()) as {
+    const rawText = await response.text();
+    console.log('[Gemini Text] Response status:', response.status, 'body preview:', rawText.slice(0, 500));
+
+    const data = JSON.parse(rawText) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
-      error?: { message?: string };
+      error?: { message?: string; code?: number | string; status?: string };
     };
 
     if (!response.ok) {
       return res.status(response.status).json({
-        error: data.error?.message || 'Error del proveedor Gemini',
+        error: data.error?.message || `Error del proveedor Gemini (${response.status})`,
+        geminiError: data.error,
       });
     }
 
@@ -257,7 +268,7 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
       usage: { totalTokens: 0 },
     });
   } catch (err) {
-    console.error('Gemini text proxy error:', err instanceof Error ? err.message : err);
+    console.error('[Gemini Text] Proxy error:', err instanceof Error ? err.message : err);
     return res.status(502).json({ error: 'Error de conexión con Gemini' });
   }
 });
