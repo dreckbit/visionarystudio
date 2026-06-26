@@ -446,6 +446,10 @@ export async function getLaunches(): Promise<ProductLaunch[]> {
         covers: aiResults.covers,
         landing: aiResults.landing
       };
+      // Ensure log array exists (legacy data may lack it)
+      if (!Array.isArray(data.log)) {
+        data.log = [];
+      }
       // Migrate legacy field names in items (escena→scene, guion→script, musica→music)
       if (data.stages && Array.isArray(data.stages)) {
         data.stages = data.stages.map((stage: any) => {

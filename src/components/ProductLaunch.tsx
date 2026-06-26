@@ -147,6 +147,12 @@ function upsertAiItems(
   return stages.map(stage => {
     if (stage.type !== stageType) return stage;
 
+    // For mercado (single-item stage), replace items entirely
+    // so AI content updates the existing item instead of creating a duplicate
+    if (stageType === 'mercado') {
+      return { ...stage, items };
+    }
+
     const withoutOldAi = stage.items.filter(item => item.source !== 'ai');
     return { ...stage, items: [...withoutOldAi, ...items] };
   });
@@ -179,7 +185,7 @@ function addLogEntry(launch: ProductLaunch, action: string, detail?: string): Pr
   return {
     ...launch,
     log: [
-      ...launch.log,
+      ...(launch.log || []),
       { date: nowISO(), action, detail }
     ]
   };
@@ -283,6 +289,7 @@ const StageItemRow: React.FC<{
   );
   const [editValue, setEditValue] = useState(autoEdit ? '' : '');
   const [viewingImage, setViewingImage] = useState(false);
+  const [viewingAiContent, setViewingAiContent] = useState<string | null>(null);
   const [showProduction, setShowProduction] = useState(false);
 
   const startEdit = (field: 'desc' | 'cost' | 'notes') => {
@@ -395,6 +402,16 @@ const StageItemRow: React.FC<{
             <Sparkles className="w-3 h-3" />
             Generar
           </button>
+          {item.aiContent && (
+            <button
+              onClick={() => setViewingAiContent(item.aiContent || null)}
+              className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition cursor-pointer select-none"
+              title="Ver resultado de IA para este item"
+            >
+              <Eye className="w-3 h-3" />
+              Ver resultado
+            </button>
+          )}
         </div>
       )}
 
@@ -533,6 +550,43 @@ const StageItemRow: React.FC<{
                 alt={item.description}
                 className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"
               />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* AI result viewer modal */}
+      <AnimatePresence>
+        {viewingAiContent && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setViewingAiContent(null)}
+            className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 md:p-8"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+              onClick={e => e.stopPropagation()}
+              className="relative max-w-5xl max-h-[92vh] w-11/12 bg-white dark:bg-zinc-900 rounded-xl shadow-2xl border border-zinc-200 dark:border-zinc-700 overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-200 dark:border-zinc-700">
+                <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Resultado IA</span>
+                <button
+                  onClick={() => setViewingAiContent(null)}
+                  className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 overflow-y-auto max-h-[calc(92vh-48px)]">
+                <pre className="text-[11px] leading-relaxed text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap font-sans">
+                  {viewingAiContent}
+                </pre>
+              </div>
             </motion.div>
           </motion.div>
         )}

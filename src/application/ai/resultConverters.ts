@@ -46,12 +46,14 @@ export function marketResultToItems(content: string): LaunchStageItem[] {
 }
 
 export function assetsResultToItems(content: string): LaunchStageItem[] {
-  // Extract stage-level music section before splitting by angle
-  const musicMatch = content.match(/^### \uD83C\uDFB5\s*M[úu]sica\s*\n([\s\S]*?)$/m);
+  // Extract and strip stage-level music section before angle splitting
+  // so it doesn't leak into the last angle's parsing
+  const musicMatch = content.match(/^### \uD83C\uDFB5\s*M[úu]sica\s*\n([\s\S]*)$/m);
   const musicContent = musicMatch?.[1]?.trim() || '';
+  const cleanContent = musicMatch ? content.slice(0, musicMatch.index).trim() : content;
 
   // Split by angle headers (### 🎬) — each angle is one asset item
-  const angles = content.split(/(?=^### \uD83C\uDFAC\s+.+$)/m)
+  const angles = cleanContent.split(/(?=^### \uD83C\uDFAC\s+.+$)/m)
     .map(s => s.trim())
     .filter(Boolean);
   const valid = angles.filter(a => /^### \uD83C\uDFAC/m.test(a));
@@ -69,7 +71,7 @@ export function assetsResultToItems(content: string): LaunchStageItem[] {
     return items;
   }
   // Fallback: whole content as one item (with music if found)
-  const fallback = createSingleItem(content);
+  const fallback = createSingleItem(cleanContent || content);
   if (musicContent && fallback[0]) {
     fallback[0] = { ...fallback[0], music: musicContent };
   }
