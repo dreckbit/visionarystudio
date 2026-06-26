@@ -25,6 +25,7 @@ describe('ProductLaunchPanel useCallback dependencies', () => {
     'handleUpdateAdAccount',
     'handleGenerateAllAi',
     'handleGenerateStageAi',
+    'handleGenerateStageItem',
     'handleImageConfirm',
     'handleSaveAiContent'
   ];

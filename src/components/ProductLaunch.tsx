@@ -57,7 +57,8 @@ import {
   marketResultToItems,
   assetsResultToItems,
   coversResultToItems,
-  landingResultToItems
+  landingResultToItems,
+  mergeAiItems
 } from '@/application/ai/resultConverters';
 import ImageGenerationModal from '@/presentation/ai-image/components/ImageGenerationModal';
 import { ImageGenerationService } from '@/application/ai-image/ImageGenerationService';
@@ -139,23 +140,41 @@ function resultToItems(stage: LaunchAiStage, content: string): LaunchStageItem[]
   }
 }
 
-function upsertAiItems(
-  stages: LaunchStage[],
-  stageType: LaunchAiStage,
-  items: LaunchStageItem[]
-): LaunchStage[] {
-  return stages.map(stage => {
-    if (stage.type !== stageType) return stage;
+function applyAiResultToStage(
+  launch: ProductLaunch,
+  stage: LaunchAiStage,
+  content: string
+): ProductLaunch {
+  const generated = resultToItems(stage, content);
+  const newStages = launch.stages.map(s =>
+    s.type !== stage
+      ? s
+      : { ...s, items: mergeAiItems(s.items, generated, { stage }) }
+  );
+  return {
+    ...launch,
+    stages: newStages,
+    totalCost: calcTotalCost(newStages)
+  };
+}
 
-    // For mercado (single-item stage), replace items entirely
-    // so AI content updates the existing item instead of creating a duplicate
-    if (stageType === 'mercado') {
-      return { ...stage, items };
-    }
-
-    const withoutOldAi = stage.items.filter(item => item.source !== 'ai');
-    return { ...stage, items: [...withoutOldAi, ...items] };
-  });
+function applySingleAiResultToStage(
+  launch: ProductLaunch,
+  stage: LaunchAiStage,
+  content: string,
+  itemId: string
+): ProductLaunch {
+  const generated = resultToItems(stage, content);
+  const newStages = launch.stages.map(s =>
+    s.type !== stage
+      ? s
+      : { ...s, items: mergeAiItems(s.items, generated, { stage, targetItemId: itemId }) }
+  );
+  return {
+    ...launch,
+    stages: newStages,
+    totalCost: calcTotalCost(newStages)
+  };
 }
 
 function calcStageProgress(stage: LaunchStage): number {
@@ -271,6 +290,7 @@ const StageItemRow: React.FC<{
   autoEdit?: boolean;
   onGenerateImage?: (item: LaunchStageItem) => void;
   onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
+  onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
 }> = ({
   item,
   stageId,
@@ -282,7 +302,8 @@ const StageItemRow: React.FC<{
   blocked,
   autoEdit,
   onGenerateImage,
-  onGenerateAi
+  onGenerateAi,
+  onGenerateAiItem
 }) => {
   const [editing, setEditing] = useState<'desc' | 'cost' | 'notes' | null>(
     autoEdit ? 'desc' : null
@@ -392,10 +413,10 @@ const StageItemRow: React.FC<{
       )}
 
       {/* Individual Generar button for AI text stages */}
-      {!blocked && isAiStage(stageType) && !isImageStage(stageType) && onGenerateAi && item.description && (
+      {!blocked && isAiStage(stageType) && !isImageStage(stageType) && onGenerateAiItem && item.description && (
         <div className="flex items-center gap-1 shrink-0">
           <button
-            onClick={() => onGenerateAi(launch, stageType as LaunchAiStage)}
+            onClick={() => onGenerateAiItem(launch, stageType as LaunchAiStage, item)}
             className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition cursor-pointer select-none"
             title="Generar contenido con IA para este item"
           >
@@ -603,6 +624,7 @@ const StageSection: React.FC<{
   onDeleteItem: (stageId: string, itemId: string) => void;
   onUpdateStage: (stageId: string, updates: Partial<LaunchStage>) => void;
   onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
+  onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
   onOpenAiResults?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateImage?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateImageItem?: (item: LaunchStageItem) => void;
@@ -615,6 +637,7 @@ const StageSection: React.FC<{
   onDeleteItem,
   onUpdateStage,
   onGenerateAi,
+  onGenerateAiItem,
   onOpenAiResults,
   onGenerateImage,
   onGenerateImageItem,
@@ -807,6 +830,7 @@ const StageSection: React.FC<{
                     autoEdit={item.id === lastCreatedItemId}
                     onGenerateImage={onGenerateImageItem}
                     onGenerateAi={onGenerateAi}
+                    onGenerateAiItem={onGenerateAiItem}
                   />
                 ))}
               </div>
@@ -1215,7 +1239,12 @@ export default function ProductLaunchPanel({
       });
 
       let updated: ProductLaunch = { ...launch, aiResults: results };
-      updated = applyAiResultsToStages(updated, results);
+      AI_STAGE_TYPES.forEach(stage => {
+        const content = results[stage];
+        if (content && content.trim().length > 0) {
+          updated = applyAiResultToStage(updated, stage, content);
+        }
+      });
       updated = addLogEntry(updated, 'Generación con IA completada', 'Todas las etapas generadas en cascada');
 
       await saveLaunch(updated);
@@ -1260,6 +1289,40 @@ export default function ProductLaunchPanel({
       await saveLaunch(updated);
       setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
       onShowToast?.(`${STAGE_LABELS[stage]} generado correctamente`);
+    } catch (err: any) {
+      onShowToast?.(err.message || 'Error al generar con IA', 'error');
+    } finally {
+      setGeneratingLaunchId(null);
+      setAiProgress(null);
+    }
+  }, [aiService, getAnalysisForLaunch, launches, onShowToast, setLaunches]);
+
+  // Generate a single AI item inside a stage
+  const handleGenerateStageItem = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => {
+    if (!aiService) {
+      onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    const analysis = getAnalysisForLaunch(launch);
+    if (!analysis) {
+      onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
+      return;
+    }
+
+    setGeneratingLaunchId(launch.id);
+    setAiProgress({ stage, message: `Generando ${item.description}...`, progress: 0 });
+
+    try {
+      const content = await aiService.generateStageItem(stage, item, launch, analysis, (subProgress, message) => {
+        setAiProgress({ stage, message, progress: subProgress });
+      });
+
+      let updated = applySingleAiResultToStage(launch, stage, content, item.id);
+      updated = addLogEntry(updated, `IA generada: ${STAGE_LABELS[stage]} — ${item.description}`, stage);
+
+      await saveLaunch(updated);
+      setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+      onShowToast?.(`${item.description} generado correctamente`);
     } catch (err: any) {
       onShowToast?.(err.message || 'Error al generar con IA', 'error');
     } finally {
@@ -1346,28 +1409,6 @@ export default function ProductLaunchPanel({
     const content = await aiService.generateStage(stage, launch, analysis);
     return content;
   }, [aiService, getAnalysisForLaunch]);
-
-  // Helpers
-  function applyAiResultsToStages(launch: ProductLaunch, results: AiGeneratedContent): ProductLaunch {
-    let updated: ProductLaunch = launch;
-    AI_STAGE_TYPES.forEach(stage => {
-      const content = results[stage];
-      if (content && content.trim().length > 0) {
-        updated = applyAiResultToStage(updated, stage, content);
-      }
-    });
-    return updated;
-  }
-
-  function applyAiResultToStage(launch: ProductLaunch, stage: LaunchAiStage, content: string): ProductLaunch {
-    const items = resultToItems(stage, content);
-    const newStages = upsertAiItems(launch.stages, stage, items);
-    return {
-      ...launch,
-      stages: newStages,
-      totalCost: calcTotalCost(newStages)
-    };
-  }
 
   return (
     <div className="space-y-6">
@@ -1641,6 +1682,7 @@ export default function ProductLaunchPanel({
                               onDeleteItem={handleDeleteItem}
                               onUpdateStage={handleUpdateStage}
                               onGenerateAi={handleGenerateStageAi}
+                              onGenerateAiItem={handleGenerateStageItem}
                               onOpenAiResults={handleOpenAiResults}
                               onGenerateImage={handleGenerateImage}
                               onGenerateImageItem={(item) => handleGenerateImageItem(expandedLaunch, stage.type as LaunchAiStage, item)}

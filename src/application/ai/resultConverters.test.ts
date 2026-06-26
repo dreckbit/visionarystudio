@@ -3,7 +3,9 @@ import {
   marketResultToItems,
   assetsResultToItems,
   coversResultToItems,
-  landingResultToItems
+  landingResultToItems,
+  normalizeTitle,
+  mergeAiItems
 } from './resultConverters';
 
 describe('marketResultToItems', () => {
@@ -109,5 +111,199 @@ describe('landingResultToItems', () => {
     const content = 'Solo texto plano.';
     const items = landingResultToItems(content);
     expect(items).toHaveLength(1);
+  });
+});
+
+describe('normalizeTitle', () => {
+  it('removes accents, case and non-alphanumeric noise', () => {
+    expect(normalizeTitle('Ángulo de Beneficio Específico')).toBe('angulodebeneficioespecifico');
+    expect(normalizeTitle('### 🎬 Ángulo de Beneficio Específico')).toBe('angulodebeneficioespecifico');
+    expect(normalizeTitle('  PROMESA   PREMIUM  ')).toBe('promesapremium');
+  });
+});
+
+function makeExisting(id: string, description: string, overrides: Partial<import('@/types').LaunchStageItem> = {}) {
+  return {
+    id,
+    description,
+    completed: false,
+    source: 'manual' as const,
+    ...overrides
+  };
+}
+
+describe('mergeAiItems', () => {
+  it('matches generated items by normalized title and preserves existing description', () => {
+    const existing = [
+      makeExisting('a1', 'Ángulo de Beneficio Específico'),
+      makeExisting('a2', 'Ángulo Emocional')
+    ];
+    const generated = assetsResultToItems(`### 🎬 Ángulo de Beneficio Específico
+## Scene
+Producto en mano.
+
+## Sample Context
+Tono premium.
+
+## Guión
+[intrigue] ¿Cansado?
+
+### 🎬 Ángulo Emocional
+## Scene
+Cliente feliz.
+
+## Sample Context
+Tono cálido.
+
+## Guión
+[emotion] Funcionó.`);
+
+    const merged = mergeAiItems(existing, generated, { stage: 'assets' });
+
+    expect(merged).toHaveLength(2);
+    expect(merged[0].id).toBe('a1');
+    expect(merged[0].description).toBe('Ángulo de Beneficio Específico');
+    expect(merged[0].aiContent).toContain('Producto en mano');
+    expect(merged[0].scene).toContain('Producto en mano');
+    expect(merged[1].id).toBe('a2');
+    expect(merged[1].description).toBe('Ángulo Emocional');
+  });
+
+  it('updates matched items on repeated generation without adding new items', () => {
+    const existing = [
+      makeExisting('a1', 'Ángulo de Beneficio Específico', { aiContent: 'old', scene: 'old scene' })
+    ];
+    const generated = assetsResultToItems(`### 🎬 Ángulo de Beneficio Específico
+## Scene
+Nueva escena.
+
+## Sample Context
+Nuevo tono.
+
+## Guión
+[confident] Comprá hoy.`);
+
+    const first = mergeAiItems(existing, generated, { stage: 'assets' });
+    const second = mergeAiItems(first, generated, { stage: 'assets' });
+
+    expect(second).toHaveLength(1);
+    expect(second[0].id).toBe('a1');
+    expect(second[0].scene).toContain('Nueva escena');
+  });
+
+  it('preserves a manually renamed title when targetItemId fallback is used', () => {
+    const existing = [
+      makeExisting('a1', 'Promesa premium', { cost: 1200, notes: 'nota' }),
+      makeExisting('a2', 'Ángulo Emocional')
+    ];
+    const generated = assetsResultToItems(`### 🎬 Ángulo de Beneficio Específico
+## Scene
+Escena de promesa.
+
+## Sample Context
+Tono exclusivo.
+
+## Guión
+[desire] Imaginate.`);
+
+    const merged = mergeAiItems(existing, generated, { stage: 'assets', targetItemId: 'a1' });
+
+    expect(merged).toHaveLength(2);
+    const updated = merged.find(i => i.id === 'a1')!;
+    expect(updated.description).toBe('Promesa premium');
+    expect(updated.cost).toBe(1200);
+    expect(updated.notes).toBe('nota');
+    expect(updated.scene).toContain('Escena de promesa');
+  });
+
+  it('updates the single mercado item by position without changing description', () => {
+    const existing = [makeExisting('m1', 'Estudio de Mercado')];
+    const generated = marketResultToItems('### Reporte de mercado\n\nLa demanda es alta.');
+
+    const merged = mergeAiItems(existing, generated, { stage: 'mercado' });
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0].id).toBe('m1');
+    expect(merged[0].description).toBe('Estudio de Mercado');
+    expect(merged[0].aiContent).toContain('Reporte de mercado');
+  });
+
+  it('appends unmatched generated items as source: ai', () => {
+    const existing = [makeExisting('a1', 'Ángulo de Beneficio Específico')];
+    const generated = assetsResultToItems(`### 🎬 Ángulo de Beneficio Específico
+## Scene
+Escena.
+
+## Sample Context
+Tono.
+
+## Guión
+[confident] CTA.
+
+### 🎬 Ángulo Extra
+## Scene
+Otra escena.
+
+## Sample Context
+Otro tono.
+
+## Guión
+[information] Info.`);
+
+    const merged = mergeAiItems(existing, generated, { stage: 'assets' });
+
+    expect(merged).toHaveLength(2);
+    expect(merged[0].id).toBe('a1');
+    const extra = merged.find(i => i.description.includes('Ángulo Extra'));
+    expect(extra).toBeDefined();
+    expect(extra!.source).toBe('ai');
+  });
+
+  it('preserves completed, cost, notes and imageUrl on matched items', () => {
+    const existing = [
+      makeExisting('a1', 'Ángulo de Beneficio Específico', {
+        completed: true,
+        cost: 50000,
+        notes: 'revisar',
+        imageUrl: 'http://example.com/img.png'
+      })
+    ];
+    const generated = assetsResultToItems(`### 🎬 Ángulo de Beneficio Específico
+## Scene
+Escena.
+
+## Sample Context
+Tono.
+
+## Guión
+[confident] CTA.`);
+
+    const merged = mergeAiItems(existing, generated, { stage: 'assets' });
+
+    expect(merged[0].completed).toBe(true);
+    expect(merged[0].cost).toBe(50000);
+    expect(merged[0].notes).toBe('revisar');
+    expect(merged[0].imageUrl).toBe('http://example.com/img.png');
+  });
+});
+
+describe('assetsResultToItems single angle', () => {
+  it('parses a one-angle response into scene, sampleContext and script', () => {
+    const content = `### 🎬 Ángulo de Beneficio Específico
+## Scene
+Producto en mano, fondo blanco.
+
+## Sample Context
+Premium comercial.
+
+## Guión
+[intrigue] ¿Cansado?`;
+
+    const items = assetsResultToItems(content);
+    expect(items).toHaveLength(1);
+    expect(items[0].description).toContain('Ángulo de Beneficio Específico');
+    expect(items[0].scene).toContain('Producto en mano');
+    expect(items[0].sampleContext).toContain('Premium comercial');
+    expect(items[0].script).toContain('[intrigue]');
   });
 });
