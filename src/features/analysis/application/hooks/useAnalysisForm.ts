@@ -157,6 +157,9 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
   const [internalCalcParams, setInternalCalcParams] = useState<CalcParams>(() => getInitialCalcParams(config, externalCalcParams));
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Track previous editingId to detect transitions (null → number, number → null)
+  const prevEditingIdRef = useRef<number | null>(editingId);
+
   const calcParams = isControlled ? externalCalcParams : internalCalcParams;
 
   const setCalcParams = useCallback((updater: (prev: CalcParams) => CalcParams) => {
@@ -178,8 +181,16 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
     setCalcParamsRef.current(() => getInitialCalcParams(config, externalCalcParamsRef.current));
   }, [config]);
 
+  // Only load saved analysis or reset when editingId transitions,
+  // NEVER on config changes (stores, platforms, etc.)
   useEffect(() => {
-    if (editingId) {
+    const prevId = prevEditingIdRef.current;
+    prevEditingIdRef.current = editingId;
+
+    const enteredEditMode = editingId && editingId !== prevId;
+    const exitedEditMode = !editingId && prevId !== null && prevId !== undefined;
+
+    if (enteredEditMode) {
       let cancelled = false;
       repository.getById(editingId).then(data => {
         if (cancelled || !data) return;
@@ -194,12 +205,15 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
         toastNotifier.error('Error al cargar el análisis');
       });
       return () => { cancelled = true; };
-    } else {
+    } else if (exitedEditMode) {
+      // Only reset when coming FROM editing TO new mode, not on every mount or config change
       setFormState(getInitialFormState(config));
       setSuppliersInput('');
     }
+  // We intentionally exclude config/repository from deps — we only want
+  // editingId transitions, not side-effects from config changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingId, repository, toastNotifier, config]);
+  }, [editingId]);
 
   const setField = useCallback(<K extends keyof Analysis>(field: K, value: Analysis[K]) => {
     setFormState(prev => ({ ...prev, [field]: value }));

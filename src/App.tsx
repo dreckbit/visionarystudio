@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   TrendingUp,
@@ -228,10 +228,10 @@ export default function App() {
     }
   };
 
-  const showToastMsg = (message: string, type: 'success' | 'error' = 'success') => {
+  const showToastMsg = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
-  };
+  }, []);
 
   const toastNotifier = useMemo(() => new ToastNotifierAdapter(showToastMsg), [showToastMsg]);
   const repository = useMemo(() => new IndexedDbAnalysisRepository(), []);
