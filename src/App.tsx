@@ -609,6 +609,7 @@ export default function App() {
         {/* TAB 1: PRODUCT ANALYSIS */}
         {activeTab === 'analysis' && (
           <AnalysisFormContainer
+            key={editingId ?? 'new'}
             editingId={editingId}
             repository={repository}
             priceCalculator={priceCalculator}
