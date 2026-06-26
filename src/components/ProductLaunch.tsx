@@ -279,6 +279,7 @@ const StageItemRow: React.FC<{
     autoEdit ? 'desc' : null
   );
   const [editValue, setEditValue] = useState(autoEdit ? '' : '');
+  const [viewingImage, setViewingImage] = useState(false);
 
   const startEdit = (field: 'desc' | 'cost' | 'notes') => {
     setEditing(field);
@@ -300,6 +301,7 @@ const StageItemRow: React.FC<{
   };
 
   return (
+    <>
     <div className={`flex items-start gap-2 py-1.5 px-2 rounded-lg transition-colors ${item.completed ? 'bg-zinc-50/50 dark:bg-zinc-800/20' : ''} ${blocked ? 'opacity-60' : ''}`}>
       {/* Checkbox */}
       <button
@@ -347,20 +349,35 @@ const StageItemRow: React.FC<{
         </div>
       </div>
 
-      {/* Generar Imagen button — inline entre contenido y acciones */}
+      {/* Image buttons — inline entre contenido y acciones */}
       {!blocked && isImageStage(stageType) && onGenerateImage && item.description && (
-        <button
-          onClick={() => onGenerateImage(item)}
-          className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded-lg transition shrink-0 cursor-pointer select-none ${
-            item.imageUrl
-              ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
-              : 'text-zinc-500 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-300 dark:hover:border-emerald-700'
-          }`}
-          title={item.imageUrl ? 'Imagen generada - Regenerar' : 'Generar imagen para este item'}
-        >
-          <Image className="w-3 h-3" />
-          {item.imageUrl ? 'Regenerar' : 'Generar Imagen'}
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            onClick={() => onGenerateImage(item)}
+            className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded-lg transition cursor-pointer select-none ${
+              item.imageUrl
+                ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
+                : 'text-zinc-500 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-300 dark:hover:border-emerald-700'
+            }`}
+            title={item.imageUrl ? 'Imagen generada - Regenerar' : 'Generar imagen para este item'}
+          >
+            <Image className="w-3 h-3" />
+            {item.imageUrl ? 'Regenerar' : 'Generar Imagen'}
+          </button>
+          <button
+            onClick={() => item.imageUrl && setViewingImage(true)}
+            disabled={!item.imageUrl}
+            className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded-lg transition shrink-0 select-none ${
+              item.imageUrl
+                ? 'text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 cursor-pointer'
+                : 'text-zinc-300 dark:text-zinc-600 bg-transparent border border-dashed border-zinc-200 dark:border-zinc-700 cursor-default'
+            }`}
+            title={item.imageUrl ? 'Ver imagen generada' : 'Primero generá una imagen'}
+          >
+            <Eye className="w-3 h-3" />
+            Ver imagen
+          </button>
+        </div>
       )}
 
       {/* Actions (only when not blocked) */}
@@ -417,6 +434,41 @@ const StageItemRow: React.FC<{
         </div>
       )}
     </div>
+
+      {/* Full-size image viewer modal */}
+      <AnimatePresence>
+        {viewingImage && item.imageUrl && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setViewingImage(false)}
+            className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 md:p-8"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+              onClick={e => e.stopPropagation()}
+              className="relative max-w-4xl max-h-[90vh] w-full h-full flex items-center justify-center"
+            >
+              <button
+                onClick={() => setViewingImage(false)}
+                className="absolute -top-3 -right-3 z-10 p-1.5 bg-white dark:bg-zinc-800 rounded-full shadow-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition cursor-pointer"
+              >
+                <X className="w-4 h-4 text-zinc-600 dark:text-zinc-300" />
+              </button>
+              <img
+                src={item.imageUrl}
+                alt={item.description}
+                className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }
 
