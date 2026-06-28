@@ -430,18 +430,15 @@ const ChecklistItemRow: React.FC<{
       {/* Name */}
       <div className="flex-1 min-w-0">
         {editing ? (
-          <div className="flex gap-1">
-            <input
-              type="text"
-              value={value}
-              onChange={e => setValue(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }}
-              className="flex-1 text-xs px-1.5 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 focus:outline-none focus:border-indigo-400"
-              autoFocus
-              placeholder="Nombre de la tarea"
-            />
-            <button onClick={save} className="p-0.5 text-emerald-500 hover:text-emerald-600"><Check className="w-4 h-4 stroke-[2.5]" /></button>
-          </div>
+          <input
+            type="text"
+            value={value}
+            onChange={e => setValue(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }}
+            className="w-full text-xs px-1.5 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 focus:outline-none focus:border-indigo-400"
+            autoFocus
+            placeholder="Nombre de la tarea"
+          />
         ) : (
           <span className={`text-xs font-medium truncate ${item.completed ? 'text-zinc-400 dark:text-zinc-500 line-through' : 'text-zinc-700 dark:text-zinc-300'}`}>
             {item.description}
@@ -452,13 +449,23 @@ const ChecklistItemRow: React.FC<{
       {/* Actions */}
       {!blocked && (
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            onClick={() => setEditing(true)}
-            className="p-0.5 text-zinc-400 hover:text-indigo-500 transition cursor-pointer"
-            title="Editar nombre"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </button>
+          {editing ? (
+            <button
+              onClick={save}
+              className="p-0.5 text-emerald-500 hover:text-emerald-600 transition cursor-pointer"
+              title="Guardar nombre"
+            >
+              <Check className="w-4 h-4 stroke-[2.5]" />
+            </button>
+          ) : (
+            <button
+              onClick={() => setEditing(true)}
+              className="p-0.5 text-zinc-400 hover:text-indigo-500 transition cursor-pointer"
+              title="Editar nombre"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             onClick={() => onDeleteItem(stageId, item.id)}
             className="p-0.5 text-zinc-400 hover:text-rose-500 transition cursor-pointer"
@@ -1100,6 +1107,7 @@ const AssetsAddItemDropdown: React.FC<{
   const [open, setOpen] = useState(false);
   const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
@@ -1114,7 +1122,10 @@ const AssetsAddItemDropdown: React.FC<{
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (triggerRef.current && !triggerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const clickedTrigger = triggerRef.current && triggerRef.current.contains(target);
+      const clickedMenu = menuRef.current && menuRef.current.contains(target);
+      if (!clickedTrigger && !clickedMenu) {
         setOpen(false);
       }
     }
@@ -1167,19 +1178,20 @@ const AssetsAddItemDropdown: React.FC<{
       </button>
       {open && createPortal(
         <div
+          ref={menuRef}
           className="z-[100] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl shadow-xl overflow-hidden"
           style={menuStyle}
         >
           <button
             onClick={() => handleSelect('angle')}
-            className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors"
+            className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer"
           >
             <span>✨</span>
             <span>Nuevo Ángulo de Venta (IA)</span>
           </button>
           <button
             onClick={() => handleSelect('checklist')}
-            className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors border-t border-zinc-100 dark:border-zinc-800"
+            className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors border-t border-zinc-100 dark:border-zinc-800 cursor-pointer"
           >
             <span>✅</span>
             <span>Nueva Tarea de Control (Checklist)</span>
@@ -1614,6 +1626,7 @@ export default function ProductLaunchPanel({
   const [showAdAccountConfig, setShowAdAccountConfig] = useState(false);
   const [newAdAccountName, setNewAdAccountName] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
+  const [deleteItemConfirm, setDeleteItemConfirm] = useState<{ stageId: string; itemId: string } | null>(null);
 
   // AI generation state
   const [generatingLaunchId, setGeneratingLaunchId] = useState<number | null>(null);
@@ -1766,6 +1779,16 @@ export default function ProductLaunchPanel({
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
   }, [launches, expandedId, setLaunches]);
+
+  const handleRequestDeleteItem = useCallback((stageId: string, itemId: string) => {
+    setDeleteItemConfirm({ stageId, itemId });
+  }, []);
+
+  const handleConfirmDeleteItem = useCallback(() => {
+    if (!deleteItemConfirm) return;
+    handleDeleteItem(deleteItemConfirm.stageId, deleteItemConfirm.itemId);
+    setDeleteItemConfirm(null);
+  }, [deleteItemConfirm, handleDeleteItem]);
 
   // Update stage (deadline, assignee)
   const handleUpdateStage = useCallback(async (stageId: string, updates: Partial<LaunchStage>) => {
@@ -2296,7 +2319,7 @@ export default function ProductLaunchPanel({
                               launch={expandedLaunch}
                               onToggleItem={handleToggleItem}
                               onUpdateItem={handleUpdateItem}
-                              onDeleteItem={handleDeleteItem}
+                              onDeleteItem={handleRequestDeleteItem}
                               onUpdateStage={handleUpdateStage}
                               onGenerateAi={handleGenerateStageAi}
                               onGenerateAiItem={handleGenerateStageItem}
@@ -2413,6 +2436,43 @@ export default function ProductLaunchPanel({
                   Cancelar
                 </button>
                 <button onClick={() => handleDeleteLaunch(showDeleteConfirm)} className="px-4 py-2 text-xs font-bold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition cursor-pointer">
+                  Eliminar
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Delete item confirmation */}
+      <AnimatePresence>
+        {deleteItemConfirm && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.4 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setDeleteItemConfirm(null)}
+              className="fixed inset-0 z-50 bg-black backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="fixed inset-x-4 top-1/4 md:top-1/3 md:max-w-md mx-auto z-50 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-2xl space-y-4"
+            >
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 text-rose-500" />
+                <h4 className="font-extrabold text-sm uppercase tracking-wider text-zinc-700 dark:text-zinc-300">Eliminar Substage</h4>
+              </div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                ¿Estás seguro de eliminar este substage? Esta acción no se puede deshacer.
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button onClick={() => setDeleteItemConfirm(null)} className="px-4 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 transition cursor-pointer">
+                  Cancelar
+                </button>
+                <button onClick={handleConfirmDeleteItem} className="px-4 py-2 text-xs font-bold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition cursor-pointer">
                   Eliminar
                 </button>
               </div>
