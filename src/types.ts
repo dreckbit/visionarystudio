@@ -186,12 +186,6 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
 
 export type AssetCostType = 'cop' | 'token' | 'barter';
 
-export interface AssetDeliverables {
-  rawVideoRecorded: boolean;
-  thumbnailDesigned: boolean;
-  horizontalFormat: boolean;
-}
-
 export interface LaunchStageItem {
   id: string;
   description: string;
@@ -214,8 +208,6 @@ export interface LaunchStageItem {
   script?: string;
   /** Assets Creativos: selected music track/style (stage-level, stored on 1st item) */
   music?: string;
-  /** Assets Creativos: checklist de entregables post-generación */
-  deliverables?: AssetDeliverables;
 }
 
 export interface LaunchStage {

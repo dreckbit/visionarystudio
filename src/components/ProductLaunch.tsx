@@ -32,9 +32,7 @@ import {
   Image,
   ClipboardEdit,
   Coins,
-  Package,
-  MonitorPlay,
-  Smartphone
+  Package
 } from 'lucide-react';
 import {
   ProductLaunch,
@@ -48,8 +46,7 @@ import {
   Analysis,
   LaunchAiStage,
   AiGeneratedContent,
-  AssetCostType,
-  AssetDeliverables
+  AssetCostType
 } from '../types';
 import { getLaunches, saveLaunch, deleteLaunch, getNextLaunchId } from '../db';
 import CustomSelect from './CustomSelect';
@@ -438,17 +435,6 @@ const AssetItemRow: React.FC<{
     setShowCostPopover(false);
   };
 
-  const toggleDeliverable = (key: keyof AssetDeliverables) => {
-    const current = item.deliverables || {
-      rawVideoRecorded: false,
-      thumbnailDesigned: false,
-      horizontalFormat: false
-    };
-    onUpdateItem(stageId, item.id, {
-      deliverables: { ...current, [key]: !current[key] }
-    });
-  };
-
   const hasProductionContent = !!(item.scene || item.sampleContext || item.script);
 
   return (
@@ -644,46 +630,6 @@ const AssetItemRow: React.FC<{
                       className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none font-mono"
                       placeholder='[intrigue] Texto con intriga...&#10;[desire] Texto que genera deseo...&#10;[confident] CTA final...'
                     />
-                  </div>
-                </div>
-
-                {/* Deliverables checklist */}
-                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl p-2">
-                  <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-1.5 block">Entregables de Ángulo</span>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={() => toggleDeliverable('rawVideoRecorded')}
-                      className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-bold transition ${
-                        item.deliverables?.rawVideoRecorded
-                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
-                          : 'bg-zinc-50 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100'
-                      }`}
-                    >
-                      {item.deliverables?.rawVideoRecorded ? <Check className="w-3 h-3" /> : <MonitorPlay className="w-3 h-3" />}
-                      Video Crudo UGC Grabado
-                    </button>
-                    <button
-                      onClick={() => toggleDeliverable('thumbnailDesigned')}
-                      className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-bold transition ${
-                        item.deliverables?.thumbnailDesigned
-                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
-                          : 'bg-zinc-50 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100'
-                      }`}
-                    >
-                      {item.deliverables?.thumbnailDesigned ? <Check className="w-3 h-3" /> : <Image className="w-3 h-3" />}
-                      Miniatura / Portada Diseñada
-                    </button>
-                    <button
-                      onClick={() => toggleDeliverable('horizontalFormat')}
-                      className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-bold transition ${
-                        item.deliverables?.horizontalFormat
-                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
-                          : 'bg-zinc-50 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100'
-                      }`}
-                    >
-                      {item.deliverables?.horizontalFormat ? <Check className="w-3 h-3" /> : <Smartphone className="w-3 h-3" />}
-                      Adaptado Formato Horizontal (16:9)
-                    </button>
                   </div>
                 </div>
               </div>

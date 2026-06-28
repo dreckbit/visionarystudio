@@ -468,13 +468,6 @@ export async function getLaunches(): Promise<ProductLaunch[]> {
                 item.costType = item.costType ?? 'cop';
                 item.costLabel = item.costLabel ?? `${item.cost.toLocaleString('es-CO')} COP`;
               }
-              if (!item.deliverables) {
-                item.deliverables = {
-                  rawVideoRecorded: false,
-                  thumbnailDesigned: false,
-                  horizontalFormat: false
-                };
-              }
               return item;
             });
           }
