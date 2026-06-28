@@ -1899,6 +1899,10 @@ export default function ProductLaunchPanel({
       onShowToast?.('Servicio de IA no disponible', 'error');
       return;
     }
+    if (aiConfig && !isTextProviderConfigured(aiConfig, aiConfig.selectedTextProvider)) {
+      onShowToast?.('El proveedor de IA de texto seleccionado no está configurado', 'error');
+      return;
+    }
     const analysis = getAnalysisForLaunch(launch);
     if (!analysis) {
       onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
@@ -1943,6 +1947,10 @@ export default function ProductLaunchPanel({
       onShowToast?.('Servicio de IA no disponible', 'error');
       return;
     }
+    if (aiConfig && !isTextProviderConfigured(aiConfig, aiConfig.selectedTextProvider)) {
+      onShowToast?.('El proveedor de IA de texto seleccionado no está configurado', 'error');
+      return;
+    }
     const analysis = getAnalysisForLaunch(launch);
     if (!analysis) {
       onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
@@ -1980,6 +1988,10 @@ export default function ProductLaunchPanel({
   const handleGenerateStageItem = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => {
     if (!aiService) {
       onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    if (aiConfig && !isTextProviderConfigured(aiConfig, aiConfig.selectedTextProvider)) {
+      onShowToast?.('El proveedor de IA de texto seleccionado no está configurado', 'error');
       return;
     }
     const analysis = getAnalysisForLaunch(launch);
