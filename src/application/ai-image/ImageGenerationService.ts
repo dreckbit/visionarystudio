@@ -49,6 +49,9 @@ export class ImageGenerationService {
     const validImages = (request.sourceImages ?? [])
       .filter(img => typeof img === 'string' && img.startsWith('data:image/'));
 
+    // Reference images are forwarded unchanged to the selected provider.
+    // Payload-size limits depend on the provider implementation; review them
+    // when enabling additional image providers in follow-up slices.
     onProgress?.({ message: 'Enviando a generación...', progress: 30 });
 
     const response = await this.provider.generateImage({

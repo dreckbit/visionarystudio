@@ -10,13 +10,13 @@ const EFFORT_TO_SIZE: Record<ImageEffort, string> = {
 };
 
 const EFFORT_TO_MODEL: Record<ImageEffort, string> = {
-  low: 'gemini-2.5-flash-image',
+  low: 'gemini-3.1-flash-image',
   medium: 'gemini-3.1-flash-image',
   high: 'gemini-3.1-flash-image',
 };
 
 export class GeminiImageProvider implements AiImageProvider {
-  readonly id = 'gemini';
+  readonly id = 'gemini-image';
   readonly name = 'Gemini';
 
   constructor(private readonly baseUrl: string = '') {}
