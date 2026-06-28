@@ -23,6 +23,11 @@ describe('GeminiImageProvider', () => {
     vi.restoreAllMocks();
   });
 
+  it('exposes the gemini-image provider id', () => {
+    const provider = new GeminiImageProvider();
+    expect(provider.id).toBe('gemini-image');
+  });
+
   it('uses gemini-3.1-flash-image as the default model for low effort', async () => {
     const provider = new GeminiImageProvider('http://localhost');
 

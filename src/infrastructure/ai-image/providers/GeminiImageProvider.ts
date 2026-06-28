@@ -16,7 +16,7 @@ const EFFORT_TO_MODEL: Record<ImageEffort, string> = {
 };
 
 export class GeminiImageProvider implements AiImageProvider {
-  readonly id = 'gemini';
+  readonly id = 'gemini-image';
   readonly name = 'Gemini';
 
   constructor(private readonly baseUrl: string = '') {}
