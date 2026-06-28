@@ -50,6 +50,7 @@ import CustomSelect from './CustomSelect';
 
 import { AppContainer } from '@/infrastructure/container';
 import { AiProvider } from '@/domain/ai/ports/AiProvider';
+import { AiConfig, AiImageProviderId, AiProviderId } from '@/domain/ai/models/AiConfig';
 import { LaunchAiService } from '@/application/ai/LaunchAiService';
 import { LaunchAiModal } from '@/presentation/ai/LaunchAiModal';
 import { LaunchAiProgress } from '@/presentation/ai/LaunchAiProgress';
@@ -61,7 +62,7 @@ import {
 } from '@/application/ai/resultConverters';
 import ImageGenerationModal from '@/presentation/ai-image/components/ImageGenerationModal';
 import { ImageGenerationService } from '@/application/ai-image/ImageGenerationService';
-import { GeminiImageProvider } from '@/infrastructure/ai-image/providers/GeminiImageProvider';
+import { buildTextProviderOptions, buildImageProviderOptions } from './ProductLaunch.selectors';
 
 /* ═══════════════════════════════════════════════════════
    HELPERS
@@ -986,17 +987,49 @@ export default function ProductLaunchPanel({
     items: LaunchStageItem[];
   } | null>(null);
   const [imageGenService, setImageGenService] = useState<ImageGenerationService | null>(null);
+  const [aiConfig, setAiConfig] = useState<AiConfig | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    aiContainer.createProvider().then(provider => {
-      if (mounted) {
-        setAiService(new LaunchAiService(provider));
-        setImageGenService(new ImageGenerationService(new GeminiImageProvider()));
-      }
+    aiContainer.configRepository.load().then(config => {
+      if (!mounted) return;
+      setAiConfig(config);
+      Promise.all([
+        aiContainer.createProvider(),
+        aiContainer.createImageProvider()
+      ]).then(([provider, imageProvider]) => {
+        if (mounted) {
+          setAiService(new LaunchAiService(provider));
+          setImageGenService(new ImageGenerationService(imageProvider));
+        }
+      });
     });
     return () => { mounted = false; };
   }, [aiContainer]);
+
+  const textProviderOptions = useMemo(() =>
+    aiConfig ? buildTextProviderOptions(aiConfig) : [],
+    [aiConfig]
+  );
+
+  const imageProviderOptions = useMemo(() =>
+    aiConfig ? buildImageProviderOptions(aiConfig) : [],
+    [aiConfig]
+  );
+
+  const handleTextProviderChange = useCallback(async (value: string) => {
+    if (!aiConfig) return;
+    const next = { ...aiConfig, selectedTextProvider: value as AiProviderId };
+    await aiContainer.configRepository.save(next);
+    setAiConfig(next);
+  }, [aiConfig, aiContainer]);
+
+  const handleImageProviderChange = useCallback(async (value: string) => {
+    if (!aiConfig) return;
+    const next = { ...aiConfig, selectedImageProvider: value as AiImageProviderId };
+    await aiContainer.configRepository.save(next);
+    setAiConfig(next);
+  }, [aiConfig, aiContainer]);
 
   // Load launches (only in uncontrolled mode)
   const loadLaunches = useCallback(async () => {
@@ -1421,6 +1454,33 @@ export default function ProductLaunchPanel({
               <Settings className="w-3.5 h-3.5" />
             </button>
           </div>
+          {aiConfig && (
+            <>
+              {/* Provider selection is global and persisted in LocalStorage.
+                  Disabled providers are visible but not selectable. */}
+              <div className="hidden md:block w-px h-6 bg-zinc-200 dark:bg-zinc-800 mx-1" />
+              <div className="flex items-center gap-1">
+                <label className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 hidden lg:block">IA Texto</label>
+                <CustomSelect
+                  value={aiConfig.selectedTextProvider}
+                  onChange={handleTextProviderChange}
+                  options={textProviderOptions}
+                  placeholder="IA Texto"
+                  className="flex-1 md:flex-none md:min-w-[130px]"
+                />
+              </div>
+              <div className="flex items-center gap-1">
+                <label className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 hidden lg:block">IA Imágenes</label>
+                <CustomSelect
+                  value={aiConfig.selectedImageProvider}
+                  onChange={handleImageProviderChange}
+                  options={imageProviderOptions}
+                  placeholder="IA Imágenes"
+                  className="flex-1 md:flex-none md:min-w-[130px]"
+                />
+              </div>
+            </>
+          )}
         </div>
       </div>
 
