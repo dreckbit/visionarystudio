@@ -67,6 +67,7 @@ import {
 import ImageGenerationModal from '@/presentation/ai-image/components/ImageGenerationModal';
 import { ImageGenerationService } from '@/application/ai-image/ImageGenerationService';
 import { buildTextProviderOptions, buildImageProviderOptions } from './ProductLaunch.selectors';
+import { isTextProviderConfigured } from '@/domain/ai/models/AiProviderRegistry';
 
 /* ═══════════════════════════════════════════════════════
    HELPERS
