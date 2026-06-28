@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Rocket,
@@ -30,7 +30,11 @@ import {
   Eye,
   RotateCcw,
   Image,
-  ClipboardEdit
+  ClipboardEdit,
+  Coins,
+  Package,
+  MonitorPlay,
+  Smartphone
 } from 'lucide-react';
 import {
   ProductLaunch,
@@ -43,7 +47,9 @@ import {
   Country,
   Analysis,
   LaunchAiStage,
-  AiGeneratedContent
+  AiGeneratedContent,
+  AssetCostType,
+  AssetDeliverables
 } from '../types';
 import { getLaunches, saveLaunch, deleteLaunch, getNextLaunchId } from '../db';
 import CustomSelect from './CustomSelect';
@@ -275,6 +281,421 @@ const ProgressBar: React.FC<{ progress: number }> = ({ progress }) => {
     <div className="w-full h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-full overflow-hidden">
       <div className={`h-full rounded-full transition-all duration-500 ${color}`} style={{ width: `${Math.min(100, progress)}%` }} />
     </div>
+  );
+};
+
+const COST_TYPE_CONFIG: Record<AssetCostType, { icon: React.ReactNode; label: string; placeholder: string }> = {
+  cop: { icon: <DollarSign className="w-3 h-3" />, label: 'COP', placeholder: '15,000' },
+  token: { icon: <Coins className="w-3 h-3" />, label: 'Tokens', placeholder: '3 tokens' },
+  barter: { icon: <Package className="w-3 h-3" />, label: 'Trueque', placeholder: '2 Licuadoras' }
+};
+
+function formatAssetCost(item: LaunchStageItem): string {
+  if (!item.costLabel) {
+    if (item.costType === 'cop' && item.cost) return `$ ${item.cost.toLocaleString('es-CO')} COP`;
+    return '';
+  }
+  return item.costLabel;
+}
+
+function parseCopValue(label: string): number {
+  const cleaned = label.replace(/[^\d]/g, '');
+  return Number(cleaned) || 0;
+}
+
+const AssetAiResultModal: React.FC<{
+  item: LaunchStageItem;
+  onClose: () => void;
+}> = ({ item, onClose }) => {
+  const [tab, setTab] = useState<'scene' | 'context' | 'script'>('scene');
+  const tabs = [
+    { id: 'scene' as const, label: 'Scene' },
+    { id: 'context' as const, label: 'Context' },
+    { id: 'script' as const, label: 'Guión' }
+  ];
+
+  return (
+    <AnimatePresence>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+        className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 md:p-8"
+      >
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.9 }}
+          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+          onClick={e => e.stopPropagation()}
+          className="relative max-w-4xl max-h-[92vh] w-11/12 bg-white dark:bg-zinc-900 rounded-xl shadow-2xl border border-zinc-200 dark:border-zinc-700 overflow-hidden flex flex-col"
+        >
+          <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-700 shrink-0">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Resultado IA: {item.description}</span>
+            </div>
+            <button
+              onClick={onClose}
+              className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex border-b border-zinc-200 dark:border-zinc-700 shrink-0 overflow-x-auto">
+            {tabs.map(t => (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`flex-1 px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition whitespace-nowrap ${
+                  tab === t.id
+                    ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                    : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex-1 p-4 overflow-y-auto min-h-[300px]">
+            <pre className="text-[12px] leading-relaxed text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap font-sans">
+              {tab === 'scene' && (item.scene || 'Sin Scene generado.')}
+              {tab === 'context' && (item.sampleContext || 'Sin Sample Context generado.')}
+              {tab === 'script' && (item.script || 'Sin Guión generado.')}
+            </pre>
+          </div>
+        </motion.div>
+      </motion.div>
+    </AnimatePresence>
+  );
+};
+
+const AssetItemRow: React.FC<{
+  item: LaunchStageItem;
+  stageId: string;
+  launch: ProductLaunch;
+  onToggle: (stageId: string, itemId: string) => void;
+  onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
+  onDeleteItem: (stageId: string, itemId: string) => void;
+  blocked: boolean;
+  autoEdit?: boolean;
+  onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
+}> = ({
+  item,
+  stageId,
+  launch,
+  onToggle,
+  onUpdateItem,
+  onDeleteItem,
+  blocked,
+  autoEdit,
+  onGenerateAiItem
+}) => {
+  const [expanded, setExpanded] = useState(false);
+  const [editingDesc, setEditingDesc] = useState(autoEdit || !item.description);
+  const [descValue, setDescValue] = useState(item.description);
+  const [showCostPopover, setShowCostPopover] = useState(false);
+  const [costType, setCostType] = useState<AssetCostType>(item.costType || 'cop');
+  const [costValue, setCostValue] = useState(item.costLabel || '');
+  const [viewingResult, setViewingResult] = useState(false);
+  const costPopoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (costPopoverRef.current && !costPopoverRef.current.contains(e.target as Node)) {
+        setShowCostPopover(false);
+      }
+    }
+    if (showCostPopover) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showCostPopover]);
+
+  const saveDesc = () => {
+    const trimmed = descValue.trim();
+    if (trimmed) {
+      onUpdateItem(stageId, item.id, { description: trimmed });
+    }
+    setEditingDesc(false);
+  };
+
+  const saveCost = () => {
+    const trimmed = costValue.trim();
+    if (!trimmed) {
+      onUpdateItem(stageId, item.id, { cost: 0, costType: 'cop', costLabel: '' });
+    } else {
+      const numericCost = costType === 'cop' ? parseCopValue(trimmed) : 0;
+      onUpdateItem(stageId, item.id, {
+        cost: numericCost,
+        costType,
+        costLabel: trimmed
+      });
+    }
+    setShowCostPopover(false);
+  };
+
+  const toggleDeliverable = (key: keyof AssetDeliverables) => {
+    const current = item.deliverables || {
+      rawVideoRecorded: false,
+      thumbnailDesigned: false,
+      horizontalFormat: false
+    };
+    onUpdateItem(stageId, item.id, {
+      deliverables: { ...current, [key]: !current[key] }
+    });
+  };
+
+  const hasProductionContent = !!(item.scene || item.sampleContext || item.script);
+
+  return (
+    <>
+      <div className={`border rounded-xl transition-all ${expanded ? 'bg-zinc-50/80 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700' : 'border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/20'}`}>
+        {/* Main row */}
+        <div
+          className={`flex items-center gap-2 py-2 px-2 rounded-xl cursor-pointer ${blocked ? 'opacity-60' : ''}`}
+          onClick={() => !editingDesc && setExpanded(!expanded)}
+        >
+          {/* Checkbox */}
+          <button
+            onClick={e => {
+              e.stopPropagation();
+              !blocked && item.description && onToggle(stageId, item.id);
+            }}
+            disabled={blocked || !item.description}
+            className="shrink-0 cursor-pointer disabled:cursor-not-allowed"
+            title={!item.description ? 'Guarda un name primero' : (blocked ? 'Completa la etapa anterior primero' : (item.completed ? 'Marcar como pendiente' : 'Marcar como completado'))}
+          >
+            {item.completed ? (
+              <div className="w-5 h-5 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#00c896' }}>
+                <Check className="w-3 h-3 text-white stroke-[3]" />
+              </div>
+            ) : (
+              <Circle className="w-5 h-5 text-zinc-300 dark:text-zinc-600" />
+            )}
+          </button>
+
+          {/* Title + cost chip */}
+          <div className="flex-1 min-w-0 flex items-center gap-2">
+            {editingDesc ? (
+              <div className="flex gap-1 flex-1" onClick={e => e.stopPropagation()}>
+                <input
+                  type="text"
+                  value={descValue}
+                  onChange={e => setDescValue(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') saveDesc(); if (e.key === 'Escape') setEditingDesc(false); }}
+                  className="flex-1 text-xs px-1.5 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 focus:outline-none focus:border-indigo-400"
+                  autoFocus
+                />
+                <button onClick={saveDesc} className="p-0.5 text-emerald-500 hover:text-emerald-600"><Check className="w-4 h-4 stroke-[2.5]" /></button>
+              </div>
+            ) : (
+              <span className={`text-xs font-medium truncate ${item.completed ? 'text-zinc-400 dark:text-zinc-500 line-through' : 'text-zinc-700 dark:text-zinc-300'}`}>
+                {item.description}
+              </span>
+            )}
+
+            {/* Cost chip */}
+            {!editingDesc && (
+              <div className="relative" ref={costPopoverRef} onClick={e => e.stopPropagation()}>
+                {formatAssetCost(item) ? (
+                  <button
+                    onClick={() => setShowCostPopover(!showCostPopover)}
+                    className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/40 transition"
+                  >
+                    {COST_TYPE_CONFIG[item.costType || 'cop'].icon}
+                    {formatAssetCost(item)}
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => setShowCostPopover(true)}
+                    className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-zinc-400 hover:text-amber-600 dark:hover:text-amber-400 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg transition"
+                  >
+                    <DollarSign className="w-3 h-3" />
+                    Costo
+                  </button>
+                )}
+
+                {showCostPopover && (
+                  <div className="absolute top-full left-0 mt-1 z-20 w-56 p-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl shadow-lg">
+                    <div className="flex gap-1 mb-2">
+                      {(Object.keys(COST_TYPE_CONFIG) as AssetCostType[]).map(type => (
+                        <button
+                          key={type}
+                          onClick={() => setCostType(type)}
+                          className={`flex-1 flex items-center justify-center gap-1 px-2 py-1 text-[10px] font-bold rounded-lg transition ${
+                            costType === type
+                              ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/30 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800'
+                              : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          {COST_TYPE_CONFIG[type].icon}
+                          {COST_TYPE_CONFIG[type].label}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      value={costValue}
+                      onChange={e => setCostValue(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter') saveCost(); if (e.key === 'Escape') setShowCostPopover(false); }}
+                      placeholder={COST_TYPE_CONFIG[costType].placeholder}
+                      className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 mb-2"
+                      autoFocus
+                    />
+                    <div className="flex justify-end gap-1">
+                      <button onClick={() => setShowCostPopover(false)} className="px-2 py-1 text-[10px] text-zinc-500 hover:text-zinc-700">Cancelar</button>
+                      <button onClick={saveCost} className="px-2 py-1 text-[10px] font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">Guardar</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+            {!blocked && onGenerateAiItem && item.description && (
+              <button
+                onClick={() => onGenerateAiItem(launch, 'assets', item)}
+                className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition cursor-pointer"
+                title="Generar contenido con IA para este ángulo"
+              >
+                <Sparkles className="w-3 h-3" />
+                Generar
+              </button>
+            )}
+            {hasProductionContent && (
+              <button
+                onClick={() => setViewingResult(true)}
+                className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition cursor-pointer"
+              >
+                <Eye className="w-3 h-3" />
+                Ver resultado
+              </button>
+            )}
+            {!blocked && (
+              <>
+                <button
+                  onClick={() => setEditingDesc(true)}
+                  className="p-0.5 text-zinc-400 hover:text-indigo-500 transition cursor-pointer"
+                  title="Editar descripción"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => onDeleteItem(stageId, item.id)}
+                  className="p-0.5 text-zinc-400 hover:text-rose-500 transition cursor-pointer"
+                  title="Eliminar ángulo"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+            {expanded ? (
+              <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+            )}
+          </div>
+        </div>
+
+        {/* Expanded content */}
+        <AnimatePresence>
+          {expanded && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="overflow-hidden"
+            >
+              <div className="px-2 pb-3 pt-1 space-y-3" onClick={e => e.stopPropagation()}>
+                {/* Production fields */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  <div className="md:col-span-2">
+                    <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-0.5">Scene</label>
+                    <textarea
+                      value={item.scene || ''}
+                      onChange={e => onUpdateItem(stageId, item.id, { scene: e.target.value })}
+                      rows={2}
+                      className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none"
+                      placeholder="Descripción visual: fondo, producto, cámara, duración..."
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-0.5">Sample Context</label>
+                    <textarea
+                      value={item.sampleContext || ''}
+                      onChange={e => onUpdateItem(stageId, item.id, { sampleContext: e.target.value })}
+                      rows={2}
+                      className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none"
+                      placeholder="Contexto premium para el locutor: tono, emoción, estilo..."
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-0.5">Guión (voz en off)</label>
+                    <textarea
+                      value={item.script || ''}
+                      onChange={e => onUpdateItem(stageId, item.id, { script: e.target.value })}
+                      rows={4}
+                      className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none font-mono"
+                      placeholder='[intrigue] Texto con intriga...&#10;[desire] Texto que genera deseo...&#10;[confident] CTA final...'
+                    />
+                  </div>
+                </div>
+
+                {/* Deliverables checklist */}
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl p-2">
+                  <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-1.5 block">Entregables de Ángulo</span>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => toggleDeliverable('rawVideoRecorded')}
+                      className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-bold transition ${
+                        item.deliverables?.rawVideoRecorded
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
+                          : 'bg-zinc-50 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100'
+                      }`}
+                    >
+                      {item.deliverables?.rawVideoRecorded ? <Check className="w-3 h-3" /> : <MonitorPlay className="w-3 h-3" />}
+                      Video Crudo UGC Grabado
+                    </button>
+                    <button
+                      onClick={() => toggleDeliverable('thumbnailDesigned')}
+                      className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-bold transition ${
+                        item.deliverables?.thumbnailDesigned
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
+                          : 'bg-zinc-50 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100'
+                      }`}
+                    >
+                      {item.deliverables?.thumbnailDesigned ? <Check className="w-3 h-3" /> : <Image className="w-3 h-3" />}
+                      Miniatura / Portada Diseñada
+                    </button>
+                    <button
+                      onClick={() => toggleDeliverable('horizontalFormat')}
+                      className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-bold transition ${
+                        item.deliverables?.horizontalFormat
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
+                          : 'bg-zinc-50 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100'
+                      }`}
+                    >
+                      {item.deliverables?.horizontalFormat ? <Check className="w-3 h-3" /> : <Smartphone className="w-3 h-3" />}
+                      Adaptado Formato Horizontal (16:9)
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {viewingResult && (
+        <AssetAiResultModal item={item} onClose={() => setViewingResult(false)} />
+      )}
+    </>
   );
 };
 
@@ -816,23 +1237,38 @@ const StageSection: React.FC<{
 
               {/* Items */}
               <div className="space-y-0.5">
-                {stage.items.map(item => (
-                  <StageItemRow
-                    key={item.id}
-                    item={item}
-                    stageId={stage.id}
-                    launch={launch}
-                    stageType={stage.type}
-                    onToggle={onToggleItem}
-                    onUpdateItem={onUpdateItem}
-                    onDeleteItem={onDeleteItem}
-                    blocked={blocked}
-                    autoEdit={item.id === lastCreatedItemId}
-                    onGenerateImage={onGenerateImageItem}
-                    onGenerateAi={onGenerateAi}
-                    onGenerateAiItem={onGenerateAiItem}
-                  />
-                ))}
+                {stage.items.map(item =>
+                  stage.type === 'assets' ? (
+                    <AssetItemRow
+                      key={item.id}
+                      item={item}
+                      stageId={stage.id}
+                      launch={launch}
+                      onToggle={onToggleItem}
+                      onUpdateItem={onUpdateItem}
+                      onDeleteItem={onDeleteItem}
+                      blocked={blocked}
+                      autoEdit={item.id === lastCreatedItemId}
+                      onGenerateAiItem={onGenerateAiItem}
+                    />
+                  ) : (
+                    <StageItemRow
+                      key={item.id}
+                      item={item}
+                      stageId={stage.id}
+                      launch={launch}
+                      stageType={stage.type}
+                      onToggle={onToggleItem}
+                      onUpdateItem={onUpdateItem}
+                      onDeleteItem={onDeleteItem}
+                      blocked={blocked}
+                      autoEdit={item.id === lastCreatedItemId}
+                      onGenerateImage={onGenerateImageItem}
+                      onGenerateAi={onGenerateAi}
+                      onGenerateAiItem={onGenerateAiItem}
+                    />
+                  )
+                )}
               </div>
 
               {/* Add item button — shows toast if there's a pending item without description */}
@@ -864,6 +1300,41 @@ const StageSection: React.FC<{
                   )}
                 </>
 
+              )}
+
+              {/* Investment summary for assets stage */}
+              {stage.type === 'assets' && stage.items.length > 0 && (
+                <div className="mt-2 px-2 py-2 bg-amber-50/50 dark:bg-amber-950/10 border border-amber-100 dark:border-amber-900/30 rounded-xl">
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-800 dark:text-amber-400 mb-1">
+                    <DollarSign className="w-3 h-3" />
+                    Inversión total estimada
+                  </div>
+                  {(() => {
+                    const copItems = stage.items.filter(i => i.costType === 'cop' && i.cost);
+                    const otherItems = stage.items.filter(i => i.costType && i.costType !== 'cop' && i.costLabel);
+                    const copTotal = copItems.reduce((sum, i) => sum + (i.cost || 0), 0);
+                    if (copTotal === 0 && otherItems.length === 0) {
+                      return <span className="text-[10px] text-zinc-500 dark:text-zinc-400">Sin costos registrados aún.</span>;
+                    }
+                    return (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {copTotal > 0 && (
+                          <span className="text-[10px] font-bold text-zinc-700 dark:text-zinc-300">
+                            {formatCurrency(copTotal, launch.country)} COP
+                          </span>
+                        )}
+                        {otherItems.map((i, idx) => (
+                          <span
+                            key={i.id}
+                            className="text-[10px] font-medium text-zinc-600 dark:text-zinc-400 bg-white dark:bg-zinc-900 px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-700"
+                          >
+                            {i.costLabel}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
               )}
 
               {/* Música seleccionada substage (only for assets stage) */}

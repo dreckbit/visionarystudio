@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion } from 'motion/react';
 import { X, Sparkles, Save, RotateCcw } from 'lucide-react';
 import { ProductLaunch, AiGeneratedContent, LaunchAiStage } from '@/types';
+import { parseAssetSections } from '@/application/ai/resultConverters';
 
 const STAGE_TABS: { id: LaunchAiStage; label: string }[] = [
   { id: 'mercado', label: 'Mercado' },
@@ -9,6 +10,58 @@ const STAGE_TABS: { id: LaunchAiStage; label: string }[] = [
   { id: 'covers', label: 'Covers' },
   { id: 'landing', label: 'Landing' }
 ];
+
+const AssetResultView: React.FC<{
+  content: string;
+  onChange: (value: string) => void;
+}> = ({ content, onChange }) => {
+  const [tab, setTab] = useState<'scene' | 'context' | 'script' | 'raw'>('scene');
+  const parsed = useMemo(() => parseAssetSections(content), [content]);
+
+  const tabs = [
+    { id: 'scene' as const, label: 'Scene' },
+    { id: 'context' as const, label: 'Context' },
+    { id: 'script' as const, label: 'Guión' },
+    { id: 'raw' as const, label: 'Raw' }
+  ];
+
+  return (
+    <div className="h-full flex flex-col">
+      <div className="flex border-b border-zinc-200 dark:border-zinc-800 mb-3 shrink-0 overflow-x-auto">
+        {tabs.map(t => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`flex-1 px-3 py-2 text-[10px] font-bold uppercase tracking-wider transition whitespace-nowrap ${
+              tab === t.id
+                ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex-1 overflow-hidden">
+        {tab === 'raw' ? (
+          <textarea
+            value={content}
+            onChange={e => onChange(e.target.value)}
+            className="w-full h-full p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs text-zinc-800 dark:text-zinc-200 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
+          />
+        ) : (
+          <div className="w-full h-full p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 overflow-y-auto">
+            <pre className="text-xs leading-relaxed text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap font-sans">
+              {tab === 'scene' && (parsed.scene || 'Sin Scene en el resultado.')}
+              {tab === 'context' && (parsed.sampleContext || 'Sin Sample Context en el resultado.')}
+              {tab === 'script' && (parsed.script || 'Sin Guión en el resultado.')}
+            </pre>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
 
 interface LaunchAiModalProps {
   launch: ProductLaunch;
@@ -105,13 +158,22 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
 
         <div className="flex-1 p-4 overflow-hidden min-h-[300px]">
           {hasContent(activeStage) ? (
-            <textarea
-              value={contents[activeStage]}
-              onChange={e =>
-                setContents(prev => ({ ...prev, [activeStage]: e.target.value }))
-              }
-              className="w-full h-full p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs text-zinc-800 dark:text-zinc-200 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
-            />
+            activeStage === 'assets' ? (
+              <AssetResultView
+                content={contents[activeStage]}
+                onChange={value =>
+                  setContents(prev => ({ ...prev, [activeStage]: value }))
+                }
+              />
+            ) : (
+              <textarea
+                value={contents[activeStage]}
+                onChange={e =>
+                  setContents(prev => ({ ...prev, [activeStage]: e.target.value }))
+                }
+                className="w-full h-full p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs text-zinc-800 dark:text-zinc-200 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
+              />
+            )
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-500 space-y-2">
               <Sparkles className="w-8 h-8 opacity-30" />

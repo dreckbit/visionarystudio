@@ -463,6 +463,18 @@ export async function getLaunches(): Promise<ProductLaunch[]> {
                 delete item.guion;
                 delete item.musica;
               }
+              // Initialize new asset fields if missing
+              if (item.cost !== undefined && item.cost > 0) {
+                item.costType = item.costType ?? 'cop';
+                item.costLabel = item.costLabel ?? `${item.cost.toLocaleString('es-CO')} COP`;
+              }
+              if (!item.deliverables) {
+                item.deliverables = {
+                  rawVideoRecorded: false,
+                  thumbnailDesigned: false,
+                  horizontalFormat: false
+                };
+              }
               return item;
             });
           }

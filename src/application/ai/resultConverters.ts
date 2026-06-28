@@ -25,8 +25,11 @@ function mergeItem(
     description: existing.description,
     completed: existing.completed,
     cost: existing.cost,
+    costType: existing.costType,
+    costLabel: existing.costLabel,
     notes: existing.notes,
-    imageUrl: existing.imageUrl
+    imageUrl: existing.imageUrl,
+    deliverables: existing.deliverables
   };
 }
 
@@ -112,7 +115,7 @@ function splitByHeaders(content: string): string[] {
 }
 
 /** Parse a single asset section to extract scene, sampleContext, script */
-function parseAssetSections(text: string): { scene: string; sampleContext: string; script: string } {
+export function parseAssetSections(text: string): { scene: string; sampleContext: string; script: string } {
   const sceneMatch = text.match(/^##\s*Scene\s*\n([\s\S]*?)(?=\n##\s|$)/m);
   const contextMatch = text.match(/^##\s*Sample Context\s*\n([\s\S]*?)(?=\n##\s|$)/m);
   const scriptMatch = text.match(/^##\s*Gui[óo]n\s*\n([\s\S]*?)(?=\n##\s|$)/m);
