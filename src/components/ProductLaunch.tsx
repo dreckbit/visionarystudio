@@ -73,6 +73,12 @@ import { isTextProviderConfigured } from '@/domain/ai/models/AiProviderRegistry'
    HELPERS
    ═══════════════════════════════════════════════════════ */
 
+function calculateRows(text: string, min: number, max: number): number {
+  const lines = text.split('\n').length;
+  const wrapped = Math.ceil(text.length / 100);
+  return Math.max(min, Math.min(max, Math.max(lines, wrapped)));
+}
+
 function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -715,8 +721,8 @@ const AssetItemRow: React.FC<{
                     <textarea
                       value={item.scene || ''}
                       onChange={e => onUpdateItem(stageId, item.id, { scene: e.target.value })}
-                      rows={2}
-                      className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none"
+                      rows={calculateRows(item.scene || '', 2, 10)}
+                      className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y"
                       placeholder="Descripción visual: fondo, producto, cámara, duración..."
                     />
                   </div>
@@ -725,8 +731,8 @@ const AssetItemRow: React.FC<{
                     <textarea
                       value={item.sampleContext || ''}
                       onChange={e => onUpdateItem(stageId, item.id, { sampleContext: e.target.value })}
-                      rows={2}
-                      className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none"
+                      rows={calculateRows(item.sampleContext || '', 2, 8)}
+                      className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y"
                       placeholder="Contexto premium para el locutor: tono, emoción, estilo..."
                     />
                   </div>
@@ -735,8 +741,8 @@ const AssetItemRow: React.FC<{
                     <textarea
                       value={item.script || ''}
                       onChange={e => onUpdateItem(stageId, item.id, { script: e.target.value })}
-                      rows={4}
-                      className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none font-mono"
+                      rows={calculateRows(item.script || '', 4, 16)}
+                      className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y font-mono"
                       placeholder='[intrigue] Texto con intriga...&#10;[desire] Texto que genera deseo...&#10;[confident] CTA final...'
                     />
                   </div>
@@ -976,8 +982,8 @@ const StageItemRow: React.FC<{
                 <textarea
                   value={item.scene || ''}
                   onChange={e => onUpdateItem(stageId, item.id, { scene: e.target.value })}
-                  rows={2}
-                  className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none"
+                  rows={calculateRows(item.scene || '', 2, 10)}
+                  className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y"
                   placeholder="Descripción visual: fondo, producto, cámara, duración..."
                 />
               </div>
@@ -986,8 +992,8 @@ const StageItemRow: React.FC<{
                 <textarea
                   value={item.sampleContext || ''}
                   onChange={e => onUpdateItem(stageId, item.id, { sampleContext: e.target.value })}
-                  rows={2}
-                  className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none"
+                  rows={calculateRows(item.sampleContext || '', 2, 8)}
+                  className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y"
                   placeholder="Contexto premium para el locutor: tono, emoción, estilo..."
                 />
               </div>
@@ -996,8 +1002,8 @@ const StageItemRow: React.FC<{
                 <textarea
                   value={item.script || ''}
                   onChange={e => onUpdateItem(stageId, item.id, { script: e.target.value })}
-                  rows={4}
-                  className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 resize-none font-mono"
+                  rows={calculateRows(item.script || '', 4, 16)}
+                  className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y font-mono"
                   placeholder='[intrigue] Texto con intriga...
 [desire] Texto que genera deseo...
 [confident] CTA final...'
