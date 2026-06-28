@@ -89,11 +89,6 @@ export default function CustomSelect({
                   }`}
                 >
                   {opt.label}
-                  {isDisabled && (
-                    <span className="ml-auto text-[9px] uppercase tracking-wider text-zinc-400">
-                      Locked
-                    </span>
-                  )}
                 </button>
               );
             })}

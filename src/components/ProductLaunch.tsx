@@ -2147,7 +2147,7 @@ export default function ProductLaunchPanel({
                   onChange={handleTextProviderChange}
                   options={textProviderOptions}
                   placeholder="IA Texto"
-                  className="flex-1 md:flex-none md:min-w-[130px]"
+                  className="flex-1 md:flex-none md:min-w-[100px]"
                 />
               </div>
               <div className="flex items-center gap-1">
@@ -2157,7 +2157,7 @@ export default function ProductLaunchPanel({
                   onChange={handleImageProviderChange}
                   options={imageProviderOptions}
                   placeholder="IA Imágenes"
-                  className="flex-1 md:flex-none md:min-w-[130px]"
+                  className="flex-1 md:flex-none md:min-w-[100px]"
                 />
               </div>
             </>
