@@ -150,7 +150,8 @@ app.post('/api/ai/gemini-image/generate', async (req: Request, res: Response) =>
     );
 
     const data = (await response.json()) as {
-      steps?: { type: string; content?: { type: string; text?: string; data?: string }[] }[];
+      steps?: { type: string; content?: { type: string; text?: string; data?: string; mime_type?: string }[] }[];
+      output_image?: { data?: string; mime_type?: string };
       error?: { message?: string };
     };
 
@@ -160,16 +161,39 @@ app.post('/api/ai/gemini-image/generate', async (req: Request, res: Response) =>
       });
     }
 
-    const modelOutput = data.steps?.find((s) => s.type === 'model_output');
-    const content = modelOutput?.content ?? [];
+    let imageData: string | undefined;
+    let stepText: string | undefined;
 
-    const imageBlock = content.find((c) => c.type === 'image');
-    const textBlock = content.find((c) => c.type === 'text');
+    if (Array.isArray(data.steps)) {
+      for (const step of data.steps) {
+        if (step.type === 'model_output' && Array.isArray(step.content)) {
+          const imageBlock = step.content.find((c) => c.type === 'image');
+          const textBlock = step.content.find((c) => c.type === 'text');
+          if (imageBlock?.data) {
+            imageData = imageBlock.data;
+          }
+          if (textBlock?.text) {
+            stepText = textBlock.text;
+          }
+          if (imageData) break;
+        }
+      }
+    }
+
+    if (!imageData && data.output_image?.data) {
+      imageData = data.output_image.data;
+    }
+
+    console.log('[Gemini Image] Response status:', response.status, 'has image?', !!imageData);
+
+    if (!imageData) {
+      return res.status(500).json({ error: 'No image data in provider response' });
+    }
 
     return res.json({
-      imageData: imageBlock?.data ?? null,
-      mimeType: 'image/png',
-      stepText: textBlock?.text ?? null,
+      imageData,
+      mimeType: data.output_image?.mime_type ?? 'image/png',
+      stepText: stepText ?? null,
     });
   } catch (err) {
     console.error('Gemini image proxy error:', err instanceof Error ? err.message : err);
