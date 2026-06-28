@@ -32,13 +32,24 @@ describe('LaunchAiService', () => {
     vi.clearAllMocks();
     globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
       console.log('fetch url', url, typeof url);
-      const isCovers = url.includes('covers-generic');
+      if (url.includes('covers-generic')) {
+        return {
+          ok: true,
+          text: async () =>
+            '{{productName}}\n{{productDescription}}\n{{adScript}}\n{{referenceImages}}'
+        };
+      }
+      if (url.includes('naming-promise')) {
+        return {
+          ok: true,
+          text: async () =>
+            '{{productName}}\n{{devDescription}}\n{{sellingAngle}}\n{{offerType}}\n{{keywords}}\n{{needFulfilled}}\n{{country}}'
+        };
+      }
       return {
         ok: true,
         text: async () =>
-          isCovers
-            ? '{{productName}}\n{{productDescription}}\n{{adScript}}\n{{referenceImages}}'
-            : '{{productName}} - {{devDescription}} - {{sellingAngle}} - {{offerType}}'
+          '{{productName}} - {{devDescription}} - {{sellingAngle}} - {{offerType}}'
       };
     });
   });
@@ -133,6 +144,45 @@ describe('LaunchAiService', () => {
         mimeType: 'image/png',
         data: 'abc123'
       });
+    });
+
+    it('rellena el prompt de naming con variables de brief', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: '1. LaserTrack™ - Cose recto sin esfuerzo'
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const result = await service.generateStage('naming', launch, analysis);
+
+      expect(result).toBe('1. LaserTrack™ - Cose recto sin esfuerzo');
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.userPrompt).toContain('LáserTrack');
+      expect(request.userPrompt).toContain('Guía láser para costura');
+      expect(request.userPrompt).toContain('láser, costura');
+      expect(request.userPrompt).toContain('Coser derecho');
+      expect(request.userPrompt).toContain('Colombia');
+    });
+  });
+
+  describe('generateAll', () => {
+    it('genera naming primero y luego las demás etapas', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce({ content: 'naming result' })
+        .mockResolvedValueOnce({ content: 'mercado result' })
+        .mockResolvedValueOnce({ content: 'assets result' })
+        .mockResolvedValueOnce({ content: 'covers result' })
+        .mockResolvedValueOnce({ content: 'landing result' });
+
+      const service = new LaunchAiService(mockProvider);
+      const results = await service.generateAll(launch, analysis);
+
+      expect(results.naming).toBe('naming result');
+      expect(results.mercado).toBe('mercado result');
+      expect(results.assets).toBe('assets result');
+      expect(results.covers).toBe('covers result');
+      expect(results.landing).toBe('landing result');
+      expect(mockProvider.generate).toHaveBeenCalledTimes(5);
     });
   });
 

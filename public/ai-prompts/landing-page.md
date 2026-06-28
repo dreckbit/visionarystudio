@@ -14,7 +14,9 @@ Rol: Experto en e-commerce y copywriter de respuesta directa, +10 años en merca
 
 ## Brief del producto
 
-- **Nombre tentativo:** {{productName}}
+- **Nombre elegido:** {{chosenName}}
+- **Promesa elegida:** {{chosenPromise}}
+- **Nombre descriptivo:** {{productName}}
 - **Descripción base y características:** {{devDescription}}
 - **Opiniones y reviews clave:** {{devReviews}}
 - **Tipo de Oferta:** {{offerType}}

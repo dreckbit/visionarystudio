@@ -11,9 +11,10 @@ export interface LaunchAiProgress {
   progress: number;
 }
 
-const STAGES: LaunchAiStage[] = ['mercado', 'assets', 'covers', 'landing'];
+const STAGES: LaunchAiStage[] = ['naming', 'mercado', 'assets', 'covers', 'landing'];
 
 const STAGE_LABELS: Record<LaunchAiStage, string> = {
+  naming: 'Naming & Promesa',
   mercado: 'Estudio de Mercado',
   assets: 'Assets Creativos',
   covers: 'Covers',
@@ -21,6 +22,7 @@ const STAGE_LABELS: Record<LaunchAiStage, string> = {
 };
 
 const STAGE_PROGRESS_LABELS: Record<LaunchAiStage, string> = {
+  naming: 'Naming',
   mercado: 'Mercado',
   assets: 'Assets',
   covers: 'Covers',
@@ -48,10 +50,10 @@ export class LaunchAiService {
       const stage = STAGES[i];
 
       const report = (subProgress: number, message: string) => {
-        const totalProgress = Math.round(i * 25 + subProgress * 0.25);
+        const totalProgress = Math.round(i * 20 + subProgress * 0.2);
         onProgress?.({
           stage,
-          message: `Etapa ${i + 1}/4: ${STAGE_PROGRESS_LABELS[stage]} — ${message}`,
+          message: `Etapa ${i + 1}/5: ${STAGE_PROGRESS_LABELS[stage]} — ${message}`,
           progress: totalProgress
         });
       };
@@ -152,6 +154,8 @@ export class LaunchAiService {
   ): string {
     const replacements: Record<string, string> = {
       productName: analysis.productName || launch.productName || '',
+      chosenName: launch.chosenName || analysis.productName || launch.productName || '',
+      chosenPromise: launch.chosenPromise || analysis.sellingAngle || '',
       devReferenceName: analysis.devReferenceName || '',
       devDescription: analysis.devDescription || '',
       devReviews: analysis.devReviews || '',

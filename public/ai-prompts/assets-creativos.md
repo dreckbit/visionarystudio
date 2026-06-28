@@ -13,7 +13,9 @@ Rol: Director Creativo y Productor Audiovisual Senior especializado en producci�
 
 ## Brief del producto
 
-- **Nombre tentativo:** {{productName}}
+- **Nombre elegido:** {{chosenName}}
+- **Promesa elegida:** {{chosenPromise}}
+- **Nombre descriptivo:** {{productName}}
 - **Descripción base y características:** {{devDescription}}
 - **Opiniones y reviews clave:** {{devReviews}}
 - **Tipo de Oferta:** {{offerType}}

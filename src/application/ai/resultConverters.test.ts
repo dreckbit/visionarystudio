@@ -4,6 +4,7 @@ import {
   assetsResultToItems,
   coversResultToItems,
   landingResultToItems,
+  namingResultToItems,
   normalizeTitle,
   mergeAiItems
 } from './resultConverters';
@@ -111,6 +112,45 @@ describe('landingResultToItems', () => {
     const content = 'Solo texto plano.';
     const items = landingResultToItems(content);
     expect(items).toHaveLength(1);
+  });
+});
+
+describe('namingResultToItems', () => {
+  it('extrae hasta 5 opciones numeradas con nombre y promesa', () => {
+    const content = `1. LaserTrack Pro™ - Cose recto sin esfuerzo en cualquier máquina
+2. SewGuide™ - Líneas perfectas desde la primera costura
+3. StitchLaser™ - Olvidate de las costuras torcidas para siempre
+4. ProAlign™ - Guía tu costura con precisión de experto
+6. Extra option that should be kept
+7. This one should be ignored`;
+
+    const items = namingResultToItems(content);
+
+    expect(items).toHaveLength(5);
+    expect(items[0].description).toBe('LaserTrack Pro™ - Cose recto sin esfuerzo en cualquier máquina');
+    expect(items[1].description).toBe('SewGuide™ - Líneas perfectas desde la primera costura');
+    expect(items[2].description).toBe('StitchLaser™ - Olvidate de las costuras torcidas para siempre');
+    expect(items[3].description).toBe('ProAlign™ - Guía tu costura con precisión de experto');
+    expect(items[4].description).toBe('Extra option that should be kept');
+    expect(items.every(i => i.source === 'ai')).toBe(true);
+  });
+
+  it('ignora líneas sin numeración y devuelve fallback con el contenido crudo', () => {
+    const content = 'Texto libre sin numerar.\nOtra línea.';
+    const items = namingResultToItems(content);
+
+    expect(items).toHaveLength(1);
+    expect(items[0].description).toBe('Texto libre sin numerar.');
+    expect(items[0].source).toBe('ai');
+  });
+
+  it('acepta espacios antes del número y líneas vacías', () => {
+    const content = '\n  1. NameOne™ - Promesa uno\n\n  2. NameTwo™ - Promesa dos\n';
+    const items = namingResultToItems(content);
+
+    expect(items).toHaveLength(2);
+    expect(items[0].description).toBe('NameOne™ - Promesa uno');
+    expect(items[1].description).toBe('NameTwo™ - Promesa dos');
   });
 });
 

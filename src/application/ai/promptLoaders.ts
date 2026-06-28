@@ -1,6 +1,7 @@
 import { LaunchAiStage } from '@/types';
 
 const STAGE_TO_FILE: Record<LaunchAiStage, string> = {
+  naming: '/ai-prompts/naming-promise.md',
   mercado: '/ai-prompts/market-study.md',
   assets: '/ai-prompts/assets-creativos.md',
   covers: '/ai-prompts/covers-generic.md',

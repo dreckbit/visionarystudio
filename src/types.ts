@@ -110,7 +110,7 @@ export interface KeywordTrackingEntry {
    ═══════════════════════════════════════════════════════ */
 
 export type LaunchStatus = 'en_desarrollo' | 'pausado' | 'lanzado' | 'cancelado';
-export type LaunchStageType = 'mercado' | 'assets' | 'covers' | 'landing' | 'checkout' | 'campaign';
+export type LaunchStageType = 'mercado' | 'naming' | 'assets' | 'covers' | 'landing' | 'checkout' | 'campaign';
 
 export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number; defaultItems: string[] }[] = [
   {
@@ -122,9 +122,15 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
     ]
   },
   {
+    type: 'naming',
+    name: 'Naming & Promesa',
+    order: 1,
+    defaultItems: []
+  },
+  {
     type: 'assets',
     name: 'Assets Creativos',
-    order: 1,
+    order: 2,
     defaultItems: [
       'Ángulo de Beneficio Específico',
       'Ángulo Emocional',
@@ -138,7 +144,7 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
   {
     type: 'covers',
     name: 'Covers',
-    order: 2,
+    order: 3,
     defaultItems: [
       'Cover - Beneficio Específico',
       'Cover - Emocional',
@@ -150,7 +156,7 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
   {
     type: 'landing',
     name: 'Landing Page',
-    order: 3,
+    order: 4,
     defaultItems: [
       'Above the fold con oferta clara',
       'GIF / imagen principal',
@@ -163,7 +169,7 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
   {
     type: 'checkout',
     name: 'Checkout / Releaf',
-    order: 4,
+    order: 5,
     defaultItems: [
       'Ofertas de cantidad configuradas',
       'Descuento al cerrar ventana',
@@ -174,7 +180,7 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
   {
     type: 'campaign',
     name: 'Campaña',
-    order: 5,
+    order: 6,
     defaultItems: [
       'Facebook Ads configurado',
       'TikTok Ads configurado',
@@ -230,13 +236,14 @@ export interface LaunchLogEntry {
 }
 
 export interface AiGeneratedContent {
+  naming: string;
   mercado: string;
   assets: string;
   covers: string;
   landing: string;
 }
 
-export type LaunchAiStage = 'mercado' | 'assets' | 'covers' | 'landing';
+export type LaunchAiStage = 'naming' | 'mercado' | 'assets' | 'covers' | 'landing';
 
 export interface ProductLaunch {
   id: number;
@@ -256,6 +263,8 @@ export interface ProductLaunch {
   supplierConfirmed: boolean;
   log: LaunchLogEntry[];
   aiResults?: AiGeneratedContent;
+  chosenName?: string;
+  chosenPromise?: string;
 }
 
 export interface StoreTrackingEntry {

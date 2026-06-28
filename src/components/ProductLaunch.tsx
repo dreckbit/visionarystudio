@@ -30,6 +30,7 @@ import {
   Sparkles,
   Eye,
   RotateCcw,
+  Loader2,
   Image,
   ClipboardEdit,
   Coins
@@ -62,6 +63,7 @@ import {
   assetsResultToItems,
   coversResultToItems,
   landingResultToItems,
+  namingResultToItems,
   mergeAiItems
 } from '@/application/ai/resultConverters';
 import ImageGenerationModal from '@/presentation/ai-image/components/ImageGenerationModal';
@@ -124,9 +126,10 @@ function createDefaultStages(assignee: string): LaunchStage[] {
   }));
 }
 
-const AI_STAGE_TYPES: LaunchAiStage[] = ['mercado', 'assets', 'covers', 'landing'];
+const AI_STAGE_TYPES: LaunchAiStage[] = ['naming', 'mercado', 'assets', 'covers', 'landing'];
 
 const STAGE_LABELS: Record<LaunchAiStage, string> = {
+  naming: 'Naming & Promesa',
   mercado: 'Estudio de Mercado',
   assets: 'Assets Creativos',
   covers: 'Covers',
@@ -143,6 +146,8 @@ function isImageStage(type: LaunchStageType): boolean {
 
 function resultToItems(stage: LaunchAiStage, content: string): LaunchStageItem[] {
   switch (stage) {
+    case 'naming':
+      return namingResultToItems(content);
     case 'mercado':
       return marketResultToItems(content);
     case 'assets':
@@ -162,11 +167,16 @@ function applyAiResultToStage(
   content: string
 ): ProductLaunch {
   const generated = resultToItems(stage, content);
-  const newStages = launch.stages.map(s =>
-    s.type !== stage
-      ? s
-      : { ...s, items: mergeAiItems(s.items, generated, { stage }) }
-  );
+  const newStages = launch.stages.map(s => {
+    if (s.type !== stage) return s;
+    // Naming is a special stage: every generation produces a fresh set of
+    // options that should replace the previous ones (including a previous
+    // accepted name/promise).
+    const items = stage === 'naming'
+      ? generated
+      : mergeAiItems(s.items, generated, { stage });
+    return { ...s, items };
+  });
   return {
     ...launch,
     stages: newStages,
@@ -1088,6 +1098,164 @@ const StageItemRow: React.FC<{
   );
 }
 
+const NamingEditor: React.FC<{
+  launch: ProductLaunch;
+  stage: LaunchStage;
+  isGenerating?: boolean;
+  onUpdateLaunch: (launchId: number, updates: Partial<ProductLaunch>) => void;
+  onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
+}> = ({ launch, stage, isGenerating, onUpdateLaunch, onGenerateAi }) => {
+  const [selectedId, setSelectedId] = useState<string | null>(stage.items[0]?.id ?? null);
+  const [editingText, setEditingText] = useState<string>(stage.items[0]?.description ?? '');
+
+  const isAccepted = useMemo(() => {
+    const hasChosen = !!launch.chosenName?.trim() && !!launch.chosenPromise?.trim();
+    const oneCompletedItem = stage.items.length === 1 && stage.items[0]?.completed;
+    return hasChosen && oneCompletedItem;
+  }, [launch.chosenName, launch.chosenPromise, stage.items]);
+
+  useEffect(() => {
+    if (isAccepted) return;
+    const selected = stage.items.find(item => item.id === selectedId);
+    if (selected) {
+      setEditingText(selected.description);
+    } else if (stage.items.length > 0) {
+      setSelectedId(stage.items[0].id);
+      setEditingText(stage.items[0].description);
+    } else {
+      setSelectedId(null);
+      setEditingText('');
+    }
+  }, [stage.items, selectedId, isAccepted]);
+
+  const handleAccept = () => {
+    const trimmed = editingText.trim();
+    if (!trimmed) return;
+
+    const separator = ' - ';
+    const idx = trimmed.indexOf(separator);
+    let chosenName = trimmed;
+    let chosenPromise = '';
+    if (idx >= 0) {
+      chosenName = trimmed.slice(0, idx).trim();
+      chosenPromise = trimmed.slice(idx + separator.length).trim();
+    }
+
+    onUpdateLaunch(launch.id, { chosenName, chosenPromise });
+  };
+
+  if (stage.items.length === 0) {
+    return (
+      <div className="px-2 pb-2">
+        <button
+          onClick={() => onGenerateAi?.(launch, 'naming')}
+          disabled={isGenerating}
+          className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer select-none"
+        >
+          {isGenerating ? (
+            <Loader2 className="w-3 h-3 animate-spin" />
+          ) : (
+            <Sparkles className="w-3 h-3" />
+          )}
+          ✨ Generar Naming con IA
+        </button>
+      </div>
+    );
+  }
+
+  if (isAccepted) {
+    return (
+      <div className="px-2 pb-2">
+        <div className="p-2 bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 rounded-lg flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 block">
+              Elegido
+            </span>
+            <span className="text-xs text-emerald-800 dark:text-emerald-300">
+              {launch.chosenName} — {launch.chosenPromise}
+            </span>
+          </div>
+          <button
+            onClick={() => onGenerateAi?.(launch, 'naming')}
+            disabled={isGenerating}
+            className="shrink-0 flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer select-none"
+          >
+            {isGenerating ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <RotateCcw className="w-3 h-3" />
+            )}
+            Cambiar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-2 pb-2 space-y-3">
+      <div className="space-y-1.5">
+        {stage.items.map(item => (
+          <label
+            key={item.id}
+            className={`flex items-start gap-2 p-2 rounded-lg border cursor-pointer transition ${
+              selectedId === item.id
+                ? 'bg-indigo-50/60 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800'
+                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
+            }`}
+          >
+            <input
+              type="radio"
+              name={`naming-option-${launch.id}`}
+              checked={selectedId === item.id}
+              onChange={() => setSelectedId(item.id)}
+              className="mt-0.5 shrink-0 accent-indigo-600"
+            />
+            <span className="text-xs text-zinc-700 dark:text-zinc-300 leading-snug">
+              {item.description}
+            </span>
+          </label>
+        ))}
+      </div>
+
+      <div>
+        <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-0.5">
+          Opción seleccionada (editable)
+        </label>
+        <textarea
+          value={editingText}
+          onChange={e => setEditingText(e.target.value)}
+          rows={calculateRows(editingText, 2, 4)}
+          className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y"
+          placeholder="Nombre™ - Promesa del producto"
+        />
+      </div>
+
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => onGenerateAi?.(launch, 'naming')}
+          disabled={isGenerating}
+          className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer select-none"
+        >
+          {isGenerating ? (
+            <Loader2 className="w-3 h-3 animate-spin" />
+          ) : (
+            <RotateCcw className="w-3 h-3" />
+          )}
+          Regenerar
+        </button>
+        <button
+          onClick={handleAccept}
+          className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition cursor-pointer select-none"
+        >
+          <Check className="w-3 h-3" />
+          Aceptar
+        </button>
+      </div>
+    </div>
+  );
+};
+
 const AssetsAddItemDropdown: React.FC<{
   stage: LaunchStage;
   blocked: boolean;
@@ -1200,6 +1368,7 @@ const StageSection: React.FC<{
   onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
   onDeleteItem: (stageId: string, itemId: string) => void;
   onUpdateStage: (stageId: string, updates: Partial<LaunchStage>) => void;
+  onUpdateLaunch?: (launchId: number, updates: Partial<ProductLaunch>) => void;
   onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
   onOpenAiResults?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
@@ -1213,6 +1382,7 @@ const StageSection: React.FC<{
   onUpdateItem,
   onDeleteItem,
   onUpdateStage,
+  onUpdateLaunch,
   onGenerateAi,
   onGenerateAiItem,
   onOpenAiResults,
@@ -1410,54 +1580,67 @@ const StageSection: React.FC<{
                 )}
               </div>
 
+              {/* Naming editor */}
+              {stage.type === 'naming' && onUpdateLaunch && (
+                <NamingEditor
+                  launch={launch}
+                  stage={stage}
+                  isGenerating={isGenerating}
+                  onUpdateLaunch={onUpdateLaunch}
+                  onGenerateAi={onGenerateAi}
+                />
+              )}
+
               {/* Items */}
-              <div className="space-y-0.5">
-                {stage.items.map(item =>
-                  stage.type === 'assets' ? (
-                    item.itemType === 'checklist' ? (
-                      <ChecklistItemRow
-                        key={item.id}
-                        item={item}
-                        stageId={stage.id}
-                        onToggle={onToggleItem}
-                        onUpdateItem={onUpdateItem}
-                        onDeleteItem={onDeleteItem}
-                        blocked={blocked}
-                        autoEdit={item.id === lastCreatedItemId}
-                      />
+              {stage.type !== 'naming' && (
+                <div className="space-y-0.5">
+                  {stage.items.map(item =>
+                    stage.type === 'assets' ? (
+                      item.itemType === 'checklist' ? (
+                        <ChecklistItemRow
+                          key={item.id}
+                          item={item}
+                          stageId={stage.id}
+                          onToggle={onToggleItem}
+                          onUpdateItem={onUpdateItem}
+                          onDeleteItem={onDeleteItem}
+                          blocked={blocked}
+                          autoEdit={item.id === lastCreatedItemId}
+                        />
+                      ) : (
+                        <AssetItemRow
+                          key={item.id}
+                          item={item}
+                          stageId={stage.id}
+                          launch={launch}
+                          onToggle={onToggleItem}
+                          onUpdateItem={onUpdateItem}
+                          onDeleteItem={onDeleteItem}
+                          blocked={blocked}
+                          autoEdit={item.id === lastCreatedItemId}
+                          onGenerateAiItem={onGenerateAiItem}
+                        />
+                      )
                     ) : (
-                      <AssetItemRow
+                      <StageItemRow
                         key={item.id}
                         item={item}
                         stageId={stage.id}
                         launch={launch}
+                        stageType={stage.type}
                         onToggle={onToggleItem}
                         onUpdateItem={onUpdateItem}
                         onDeleteItem={onDeleteItem}
                         blocked={blocked}
                         autoEdit={item.id === lastCreatedItemId}
+                        onGenerateImage={onGenerateImageItem}
+                        onGenerateAi={onGenerateAi}
                         onGenerateAiItem={onGenerateAiItem}
                       />
                     )
-                  ) : (
-                    <StageItemRow
-                      key={item.id}
-                      item={item}
-                      stageId={stage.id}
-                      launch={launch}
-                      stageType={stage.type}
-                      onToggle={onToggleItem}
-                      onUpdateItem={onUpdateItem}
-                      onDeleteItem={onDeleteItem}
-                      blocked={blocked}
-                      autoEdit={item.id === lastCreatedItemId}
-                      onGenerateImage={onGenerateImageItem}
-                      onGenerateAi={onGenerateAi}
-                      onGenerateAiItem={onGenerateAiItem}
-                    />
-                  )
-                )}
-              </div>
+                  )}
+                </div>
+              )}
 
               {/* Add item dropdown — shows toast if there's a pending item without description */}
               {!blocked && stage.type === 'assets' && (
@@ -1479,7 +1662,7 @@ const StageSection: React.FC<{
                 </>
               )}
 
-              {!blocked && stage.type !== 'assets' && (
+              {!blocked && stage.type !== 'assets' && stage.type !== 'naming' && (
                 <>
                   <button
                     onClick={() => {
@@ -1833,6 +2016,37 @@ export default function ProductLaunchPanel({
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
   }, [launches, expandedId, setLaunches]);
 
+  // Update launch-level fields from the naming stage editor
+  const handleUpdateLaunch = useCallback(async (launchId: number, updates: Partial<ProductLaunch>) => {
+    const launch = launches.find(l => l.id === launchId);
+    if (!launch) return;
+
+    const updatedLaunch = { ...launch, ...updates };
+    const chosenName = updatedLaunch.chosenName?.trim() ?? '';
+    const chosenPromise = updatedLaunch.chosenPromise?.trim() ?? '';
+    const namingCompleted = !!chosenName && !!chosenPromise;
+
+    const updatedStages = updatedLaunch.stages.map(stage => {
+      if (stage.type !== 'naming') return stage;
+
+      if (namingCompleted) {
+        const acceptedItem: LaunchStageItem = {
+          id: generateId(),
+          description: `${chosenName} - ${chosenPromise}`,
+          completed: true,
+          source: 'ai'
+        };
+        return { ...stage, items: [acceptedItem], completed: true };
+      }
+
+      return { ...stage, completed: namingCompleted };
+    });
+
+    const updated = { ...updatedLaunch, stages: updatedStages, totalCost: calcTotalCost(updatedStages) };
+    await saveLaunch(updated);
+    setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+  }, [launches, setLaunches]);
+
   // Change launch status
   const handleChangeStatus = useCallback(async (newStatus: LaunchStatus) => {
     const launch = launches.find(l => l.id === expandedId);
@@ -1899,7 +2113,7 @@ export default function ProductLaunchPanel({
     }
 
     setGeneratingLaunchId(launch.id);
-    setAiProgress({ stage: 'mercado', message: 'Generando Estudio de Mercado...', progress: 0 });
+    setAiProgress({ stage: 'naming', message: 'Generando Naming & Promesa...', progress: 0 });
 
     try {
       const results = await aiService.generateAll(launch, analysis, progress => {
@@ -1954,7 +2168,7 @@ export default function ProductLaunchPanel({
         setAiProgress({ stage, message, progress: subProgress });
       });
       const results: AiGeneratedContent = {
-        ...(launch.aiResults || { mercado: '', assets: '', covers: '', landing: '' }),
+        ...(launch.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
         [stage]: content
       };
 
@@ -2066,7 +2280,7 @@ export default function ProductLaunchPanel({
   // Save edited AI content from modal
   const handleSaveAiContent = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage, content: string) => {
     const results: AiGeneratedContent = {
-      ...(launch.aiResults || { mercado: '', assets: '', covers: '', landing: '' }),
+      ...(launch.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
       [stage]: content
     };
 
@@ -2388,6 +2602,7 @@ export default function ProductLaunchPanel({
                               onUpdateItem={handleUpdateItem}
                               onDeleteItem={handleRequestDeleteItem}
                               onUpdateStage={handleUpdateStage}
+                              onUpdateLaunch={handleUpdateLaunch}
                               onGenerateAi={handleGenerateStageAi}
                               onGenerateAiItem={handleGenerateStageItem}
                               onOpenAiResults={handleOpenAiResults}

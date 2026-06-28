@@ -1,5 +1,11 @@
 Crea una miniatura/capa para anuncio de Meta (Facebook/Instagram) en formato VERTICAL 4:5 (1080x1350px) optimizada para lograr un CTR superior al 2.5%.
 
+## Brief del producto
+
+- **Nombre elegido:** {{chosenName}}
+- **Promesa elegida:** {{chosenPromise}}
+- **Nombre descriptivo:** {{productName}}
+
 ═══════════════════════════════════════════════════════════════
 ZONAS SEGURAS (CRÍTICO - La UI de Meta oculta estas áreas):
 ═══════════════════════════════════════════════════════════════

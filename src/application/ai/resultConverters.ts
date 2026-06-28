@@ -180,3 +180,24 @@ export function landingResultToItems(content: string): LaunchStageItem[] {
   }
   return createSingleItem(content);
 }
+
+export function namingResultToItems(content: string): LaunchStageItem[] {
+  const lines = content.split('\n');
+  const options: LaunchStageItem[] = [];
+
+  for (const line of lines) {
+    const match = line.match(/^\s*\d+\.\s*(.+)$/);
+    if (match) {
+      options.push({
+        ...createAiItem(match[1]),
+        description: match[1].trim()
+      });
+    }
+  }
+
+  if (options.length > 0) {
+    return options.slice(0, 5);
+  }
+
+  return createSingleItem(content);
+}
