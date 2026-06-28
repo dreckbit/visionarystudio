@@ -204,6 +204,9 @@ app.post('/api/ai/gemini-image/generate', async (req: Request, res: Response) =>
 app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => {
   const apiKey = process.env.GEMINI_API_KEY;
 
+  console.log('[Gemini Text] API key present?', !!apiKey, 'key prefix:', apiKey ? apiKey.slice(0, 8) : 'none');
+  console.log('[Gemini Text] Received body:', JSON.stringify(req.body).slice(0, 500));
+
   if (!apiKey) {
     return res.status(500).json({ error: 'API key de Gemini no configurada en el servidor' });
   }
@@ -273,7 +276,7 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
     console.log('[Gemini Text] URL:', `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`);
 
     const rawText = await response.text();
-    console.log('[Gemini Text] Response status:', response.status, 'body preview:', rawText.slice(0, 500));
+    console.log('[Gemini Text] Response status:', response.status, 'body preview:', rawText.slice(0, 1000));
 
     const data = JSON.parse(rawText) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
@@ -299,7 +302,17 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
   }
 });
 
+// Global error handler: never swallow 500 errors silently.
+app.use((err: unknown, _req: Request, res: Response, _next: () => void) => {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error('[Server] Unhandled error:', message);
+  res.status(500).json({ error: 'Internal server error', details: message });
+});
+
 const PORT = process.env.PORT ?? 3001;
 app.listen(PORT, () => {
+  console.log('=================================');
   console.log(`AI Proxy listening on port ${PORT}`);
+  console.log(`GEMINI_API_KEY present: ${Boolean(process.env.GEMINI_API_KEY)}`);
+  console.log('=================================');
 });
