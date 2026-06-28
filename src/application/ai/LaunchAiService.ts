@@ -88,9 +88,12 @@ export class LaunchAiService {
       userPrompt += `\n\n${instructionSuffix}`;
     }
 
-    const images = (analysis.referenceImages ?? [])
-      .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
-      .map(img => ImageFormatAdapter.fromDataUrl(img));
+    const images = this.shouldIncludeImages(stage)
+      ? (analysis.referenceImages ?? [])
+          .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
+          .slice(0, 4)
+          .map(img => ImageFormatAdapter.fromDataUrl(img))
+      : [];
 
     onProgress?.(40, 'Esperando respuesta...');
 
@@ -133,6 +136,12 @@ export class LaunchAiService {
       default:
         return `Generá ÚNICAMENTE el item "${item.description}".`;
     }
+  }
+
+  private shouldIncludeImages(stage?: LaunchAiStage): boolean {
+    // Reference images are only useful for visual stages. Market study and
+    // similar text-only stages should not send image payloads.
+    return stage === 'covers' || stage === 'landing' || stage === 'assets';
   }
 
   private fillPrompt(
