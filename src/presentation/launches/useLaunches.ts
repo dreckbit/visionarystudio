@@ -17,6 +17,8 @@ export interface CreateLaunchOptions {
   supplierConfirmed: boolean;
 }
 
+const CHECKLIST_ITEM_DESCRIPTIONS = ['Voz en off grabada', 'Música seleccionada'];
+
 export function useLaunches(autoLoad = true) {
   const [launches, setLaunches] = useState<ProductLaunch[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -77,7 +79,10 @@ export function useLaunches(autoLoad = true) {
         items: stageDef.defaultItems.map((item, i) => ({
           id: `item-${stageDef.type}-${i}`,
           description: item,
-          completed: false
+          completed: false,
+          itemType: stageDef.type === 'assets' && CHECKLIST_ITEM_DESCRIPTIONS.includes(item)
+            ? 'checklist'
+            : undefined
         })),
         completed: false,
         assignee: stageDef.order === 0 ? (analysis.developer || '') : undefined

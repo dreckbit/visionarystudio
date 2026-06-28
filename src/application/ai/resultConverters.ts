@@ -28,7 +28,8 @@ function mergeItem(
     costType: existing.costType,
     costLabel: existing.costLabel,
     notes: existing.notes,
-    imageUrl: existing.imageUrl
+    imageUrl: existing.imageUrl,
+    itemType: existing.itemType
   };
 }
 
