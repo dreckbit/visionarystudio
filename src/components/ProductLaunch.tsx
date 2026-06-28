@@ -661,15 +661,7 @@ const AssetItemRow: React.FC<{
                 )}
               </div>
             )}
-            {hasProductionContent && (
-              <button
-                onClick={() => setViewingResult(true)}
-                className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition cursor-pointer"
-              >
-                <Eye className="w-3 h-3" />
-                Ver resultado
-              </button>
-            )}
+
             {!blocked && (
               <>
                 {editingDesc ? (
@@ -907,16 +899,6 @@ const StageItemRow: React.FC<{
             <Sparkles className="w-3 h-3" />
             Generar
           </button>
-          {item.aiContent && stageType !== 'assets' && (
-            <button
-              onClick={() => setViewingAiContent(item.aiContent || null)}
-              className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition cursor-pointer select-none"
-              title="Ver resultado de IA para este item"
-            >
-              <Eye className="w-3 h-3" />
-              Ver resultado
-            </button>
-          )}
         </div>
       )}
 
