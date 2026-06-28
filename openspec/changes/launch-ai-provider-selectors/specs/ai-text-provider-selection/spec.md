@@ -8,7 +8,7 @@ Define how users choose the text/planning AI provider from the launch top card a
 
 ### Requirement: Text provider selector in launch top card
 
-The launch top card MUST render a text/planning AI selector alongside the existing filter controls, reusing the application's standard dropdown component. The selector MUST list every text provider declared in the application configuration using the provider's stable ID as the option value and its display label as the option label. For the first slice, the selector MUST include the working providers `gemini-text` and `nano-banana-pro`. A second Gemini entry MAY be exposed as a distinct value that maps to the existing Gemini text adapter until the duplicate intent is clarified.
+The launch top card MUST render a text/planning AI selector alongside the existing filter controls, reusing the application's standard dropdown component. The selector MUST list every text provider declared in the application configuration using the provider's stable ID as the option value and its display label as the option label. For the first slice, the selector MUST include `gemini-text`, `kimi-2.7-code`, and `minimax`.
 
 ### Requirement: Extend `AiConfig` for text provider selection
 
@@ -24,27 +24,38 @@ When the user changes the text provider, the system MUST save `selectedTextProvi
 
 ### Requirement: Unconfigured text providers
 
-Providers that are not configured MUST be visually disabled in the selector OR, if visible and selectable, selecting one MUST show a "Provider not configured" toast and MUST NOT initiate generation with that provider.
+Providers that are not configured MUST be visually disabled in the selector. Disabled options MUST NOT be selectable, MUST NOT trigger a toast, and MUST NOT initiate generation with that provider.
+
+### Requirement: New products use current provider
+
+If a product has not yet generated text, the system MUST use whichever text provider is configured at the moment generation is triggered.
 
 ## Scenarios
 
 #### Scenario: User switches working text provider
 
-- GIVEN the launch top card is rendered
-- WHEN the user selects `nano-banana-pro` from the text-provider selector
+- GIVEN the launch top card is rendered and `gemini-text` is configured
+- WHEN the user selects `gemini-text` from the text-provider selector
 - THEN `AiConfig.selectedTextProvider` is persisted
-- AND subsequent text/planning generation uses the NanoBanana provider
+- AND subsequent text/planning generation uses the Gemini text provider
 
 #### Scenario: Legacy config migration
 
-- GIVEN a legacy `AiConfig` that only contains `selectedProvider: 'nano-banana-pro'`
+- GIVEN a legacy `AiConfig` that only contains `selectedProvider: 'gemini-text'`
 - WHEN the repository loads the config
-- THEN `selectedTextProvider` is set to `nano-banana-pro`
+- THEN `selectedTextProvider` is set to `gemini-text`
 - AND existing provider settings are preserved
 
-#### Scenario: Unconfigured provider selected
+#### Scenario: Unconfigured provider is disabled
 
-- GIVEN the selector shows an unconfigured provider
-- WHEN the user selects it
-- THEN a "Provider not configured" toast appears
-- AND the active generation provider remains unchanged
+- GIVEN the selector shows `kimi-2.7-code` and it is not configured
+- WHEN the dropdown renders
+- THEN `kimi-2.7-code` is visibly disabled
+- AND the user cannot select it
+- AND no toast appears
+
+#### Scenario: New product uses configured provider
+
+- GIVEN a product has not generated text
+- WHEN text generation is triggered
+- THEN the currently configured `selectedTextProvider` is used

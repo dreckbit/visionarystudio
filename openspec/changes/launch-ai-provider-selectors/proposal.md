@@ -12,7 +12,9 @@ Add two provider selectors to the top card of the launch section so users can ch
 - Safe migration in `LocalStorageConfigRepository` for legacy single-provider config.
 - `ImageProviderFactory` and wiring so `ImageGenerationService` uses the selected image provider.
 - Reference images forwarded as base64 inputs to the selected image provider (existing behavior preserved).
-- Enable currently working providers (`gemini-text`, `gemini-image`, `nano-banana-pro`) and surface unconfigured providers as disabled or toast-triggered.
+- Text providers in the first slice: `gemini-text` (enabled), `kimi-2.7-code` (disabled), `minimax` (disabled).
+- Image providers in the first slice: `gemini-image` (enabled), `chatgpt-image` (disabled until API key is configured in `.env`).
+- Remove the provider label from `ImageGenerationModal.tsx`; keep only reference images, effort, aspect ratio, and custom prompt.
 
 ### Out of Scope / Non-Goals
 - New AI stages, redesign of other launch UI, or changes to launch AI mapping logic.
@@ -27,27 +29,26 @@ Add two provider selectors to the top card of the launch section so users can ch
 - `ai-image-provider-selection`: Image provider selector in launch top card with persistence and reference-image pass-through.
 
 ### Modified Capabilities
-- `launches`: Top card now displays provider selectors and passes selected providers to generation services; existing stage/mapping behavior unchanged.
+- `launches`: Top card now displays provider selectors and passes selected providers to generation services; `ImageGenerationModal` no longer shows a provider label; existing stage/mapping behavior unchanged.
 
 ## Approach
 
-Follow Approach 2 from exploration: UI selectors + global config + factory wiring. Add selectors using `CustomSelect` in the existing top-card control row. Extend `AiConfig` with separate text/image keys and migrate legacy config. Create an `ImageProviderFactory` mirroring `ProviderFactory`, update `container.ts`, and instantiate services from config in `ProductLaunch.tsx`. Unconfigured providers remain visible but disabled or trigger a "Provider not configured" toast on selection.
+Follow Approach 2 from exploration: UI selectors + global config + factory wiring. Add selectors using `CustomSelect` in the existing top-card control row. Extend `AiConfig` with separate text/image keys and migrate legacy config. Create an `ImageProviderFactory` mirroring `ProviderFactory`, update `container.ts`, and instantiate services from config in `ProductLaunch.tsx`. Unconfigured providers are visible but disabled in the dropdown and cannot be selected.
 
 ## Assumptions
-- The duplicate "Gemini" entry in the text list represents a variant (e.g., "Gemini Flash"); both map to the existing Gemini text adapter until the stakeholder clarifies the difference.
+- Text provider labels are **Gemini**, **Kimi 2.7 Code**, and **MiniMax**; the previous duplicate "Gemini" entry was a typo.
+- Image generation in the first slice uses **Gemini 3.1 Flash Image**; Nano Banana Pro is not used for images.
+- ChatGPT Image appears in the image selector but remains disabled until its API key is configured in `.env`.
 - Provider selection is global and persisted in LocalStorage, matching the existing `AiConfig` pattern.
-- NanoBanana Pro image generation can reuse the existing text/chat-completions proxy route if an image endpoint is not available; if it cannot, it is treated as not-yet-configured.
 
 ## Open Product Decisions
-1. Is the second "Gemini" entry a duplicate label or a distinct model?
-2. Should unconfigured providers be hidden, disabled, or visible-but-toast on selection?
-3. What are the API endpoints, model names, and auth for Kimi 2.7 Code, MiniMax, and ChatGPT Image?
-4. Does NanoBanana Pro support image generation through the existing route or need a separate endpoint?
+
+None — all decisions resolved by stakeholders.
 
 ## Suggested Slices
-1. **First slice** (this change): selectors, config migration, factory wiring, and working providers only.
-2. **Follow-up**: implement NanoBanana Pro image generation if endpoint exists.
-3. **Follow-up**: add Kimi 2.7 Code, MiniMax, and ChatGPT Image backends once API details are provided.
+1. **First slice** (this change): selectors, config migration, factory wiring, Gemini text/image as working providers, ChatGPT Image mounted but disabled, remove modal provider label.
+2. **Follow-up**: implement ChatGPT Image backend once API key and route details are provided.
+3. **Follow-up**: add Kimi 2.7 Code and MiniMax backends once API details are provided.
 
 ## Affected Areas
 
@@ -55,16 +56,18 @@ Follow Approach 2 from exploration: UI selectors + global config + factory wirin
 |------|--------|-------------|
 | `src/components/ProductLaunch.tsx` | Modified | Adds selectors; wires selected providers into services. |
 | `src/domain/ai/models/AiConfig.ts` | Modified | Adds `selectedTextProvider` and `selectedImageProvider`. |
-| `src/infrastructure/ai-image/providers/` | New | Adds `ImageProviderFactory` and stubs for future providers. |
+| `src/domain/ai-image/models/AiImageProviderId.ts` | Create | Image provider ID type. |
+| `src/infrastructure/ai-image/providers/ImageProviderFactory.ts` | Create | Builds `AiImageProvider` from `selectedImageProvider`. |
 | `src/infrastructure/container.ts` | Modified | Exposes image provider creation from config. |
 | `src/infrastructure/ai/repositories/LocalStorageConfigRepository.ts` | Modified | Migrates legacy config shape safely. |
+| `src/components/CustomSelect.tsx` | Modified | Adds `disabled` option support. |
+| `src/presentation/ai-image/components/ImageGenerationModal.tsx` | Modified | Removes provider label; keeps reference images, effort, aspect ratio, and prompt. |
 
 ## Risks
 
 | Risk | Likelihood | Mitigation |
 |------|------------|------------|
-| Duplicate "Gemini" entry confuses users | Med | Treat second as "Gemini Flash" variant; confirm with stakeholder. |
-| Unconfigured providers selected by users | Med | Disable or show toast; default to working provider. |
+| Disabled-provider UX confuses users | Low | Show disabled options with a lock/gray style; selected provider always remains valid. |
 | Legacy config migration breaks | Low | Fallback to defaults when keys missing. |
 | Reference-image payload too large | Med | Reuse existing base64 forwarding; validate provider limits in follow-ups. |
 
@@ -74,8 +77,7 @@ Revert the commit/PR. Legacy LocalStorage config remains readable because migrat
 
 ## Dependencies
 
-- Stakeholder confirmation on duplicate Gemini intent and unconfigured-provider UX.
-- API details for Kimi, MiniMax, and ChatGPT Image in follow-up slices.
+None blocking.
 
 ## Success Criteria
 
@@ -83,5 +85,7 @@ Revert the commit/PR. Legacy LocalStorage config remains readable because migrat
 - [ ] Selected providers persist across reloads via LocalStorage.
 - [ ] Text generation uses selected text provider; image generation uses selected image provider.
 - [ ] Reference images are sent to the selected image provider, not just described.
+- [ ] Unconfigured providers are disabled in the dropdown and cannot be selected.
+- [ ] `ImageGenerationModal` no longer shows a provider selector or label.
 - [ ] Existing launch AI stage behavior remains unchanged.
 - [ ] `pnpm test` and `pnpm build` pass.
