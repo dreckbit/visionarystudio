@@ -1676,6 +1676,9 @@ export default function ProductLaunchPanel({
     const next = { ...aiConfig, selectedTextProvider: value as AiProviderId };
     await aiContainer.configRepository.save(next);
     setAiConfig(next);
+    // Recreate the text AI service so the new provider is used immediately.
+    const provider = await aiContainer.createProvider();
+    setAiService(new LaunchAiService(provider));
   }, [aiConfig, aiContainer]);
 
   const handleImageProviderChange = useCallback(async (value: string) => {
@@ -1683,6 +1686,9 @@ export default function ProductLaunchPanel({
     const next = { ...aiConfig, selectedImageProvider: value as AiImageProviderId };
     await aiContainer.configRepository.save(next);
     setAiConfig(next);
+    // Recreate the image AI service so the new provider is used immediately.
+    const imageProvider = await aiContainer.createImageProvider();
+    setImageGenService(new ImageGenerationService(imageProvider));
   }, [aiConfig, aiContainer]);
 
   // Load launches (only in uncontrolled mode)
