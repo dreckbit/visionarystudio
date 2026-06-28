@@ -116,9 +116,12 @@ function splitByHeaders(content: string): string[] {
 
 /** Parse a single asset section to extract scene, sampleContext, script */
 export function parseAssetSections(text: string): { scene: string; sampleContext: string; script: string } {
-  const sceneMatch = text.match(/^##\s*Scene\s*\n([\s\S]*?)(?=\n##\s|$)/m);
-  const contextMatch = text.match(/^##\s*Sample Context\s*\n([\s\S]*?)(?=\n##\s|$)/m);
-  const scriptMatch = text.match(/^##\s*Gui[óo]n\s*\n([\s\S]*?)(?=\n##\s|$)/m);
+  // Use `(?=\n##\s|\Z)` where \Z matches the true end of the string. In JS
+  // there is no \Z, so we use a negative lookahead that asserts no characters
+  // remain. This avoids the multiline `$` trap where `$` matches end-of-line.
+  const sceneMatch = text.match(/^##\s*Scene\s*\n([\s\S]*?)(?=\n##\s|(?![\s\S]))/m);
+  const contextMatch = text.match(/^##\s*Sample Context\s*\n([\s\S]*?)(?=\n##\s|(?![\s\S]))/m);
+  const scriptMatch = text.match(/^##\s*Gui[óo]n\s*\n([\s\S]*?)(?=\n##\s|(?![\s\S]))/m);
   return {
     scene: (sceneMatch?.[1] ?? '').trim(),
     sampleContext: (contextMatch?.[1] ?? '').trim(),
