@@ -221,7 +221,7 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
     return res.status(400).json({ error: 'El campo userPrompt es requerido' });
   }
 
-  const contents: { role: string; parts: { text?: string; inline_data?: { mime_type: string; data: string } }[] }[] = [
+  const contents: { role: string; parts: { text?: string; inlineData?: { mimeType: string; data: string } }[] }[] = [
     {
       role: 'user',
       parts: [{ text: userPrompt }],
@@ -232,7 +232,7 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
     for (const img of images) {
       if (img.type === 'base64' && img.mimeType && img.data) {
         contents[0].parts.push({
-          inline_data: { mime_type: img.mimeType, data: img.data },
+          inlineData: { mimeType: img.mimeType, data: img.data },
         });
       }
     }
@@ -247,7 +247,7 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
   };
 
   if (systemPrompt && typeof systemPrompt === 'string') {
-    body.system_instruction = { parts: [{ text: systemPrompt }] };
+    body.systemInstruction = { parts: [{ text: systemPrompt }] };
   }
 
   try {
@@ -269,6 +269,8 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
         body: JSON.stringify(body),
       }
     );
+
+    console.log('[Gemini Text] URL:', `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`);
 
     const rawText = await response.text();
     console.log('[Gemini Text] Response status:', response.status, 'body preview:', rawText.slice(0, 500));
