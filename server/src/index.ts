@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import cors from 'cors';
 import express, { Request, Response } from 'express';
+import logger from './logger.js';
 
 interface ProviderConfig {
   endpoint: string;
@@ -79,7 +80,7 @@ app.post('/api/ai/:providerId', async (req: Request, res: Response) => {
 
     return res.json(data);
   } catch (err) {
-    console.error('Proxy error:', err instanceof Error ? err.message : err);
+    logger.error('Proxy error:', err instanceof Error ? err.message : err);
     return res.status(502).json({ error: 'Error de conexión con el proveedor de IA' });
   }
 });
@@ -184,7 +185,7 @@ app.post('/api/ai/gemini-image/generate', async (req: Request, res: Response) =>
       imageData = data.output_image.data;
     }
 
-    console.log('[Gemini Image] Response status:', response.status, 'has image?', !!imageData);
+    logger.info('[Gemini Image] Response status:', response.status, 'has image?', !!imageData);
 
     if (!imageData) {
       return res.status(500).json({ error: 'No image data in provider response' });
@@ -196,7 +197,7 @@ app.post('/api/ai/gemini-image/generate', async (req: Request, res: Response) =>
       stepText: stepText ?? null,
     });
   } catch (err) {
-    console.error('Gemini image proxy error:', err instanceof Error ? err.message : err);
+    logger.error('Gemini image proxy error:', err instanceof Error ? err.message : err);
     return res.status(502).json({ error: 'Error de conexión con Gemini' });
   }
 });
@@ -204,8 +205,8 @@ app.post('/api/ai/gemini-image/generate', async (req: Request, res: Response) =>
 app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => {
   const apiKey = process.env.GEMINI_API_KEY;
 
-  console.log('[Gemini Text] API key present?', !!apiKey, 'key prefix:', apiKey ? apiKey.slice(0, 8) : 'none');
-  console.log('[Gemini Text] Received body:', JSON.stringify(req.body).slice(0, 500));
+  logger.info('[Gemini Text] API key present?', !!apiKey, 'key prefix:', apiKey ? apiKey.slice(0, 8) : 'none');
+  logger.info('[Gemini Text] Received body:', JSON.stringify(req.body).slice(0, 500));
 
   if (!apiKey) {
     return res.status(500).json({ error: 'API key de Gemini no configurada en el servidor' });
@@ -254,7 +255,7 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
   }
 
   try {
-    console.log('[Gemini Text] Request:', {
+    logger.info('[Gemini Text] Request:', {
       model,
       userPromptLength: userPrompt?.length ?? 0,
       systemPromptLength: systemPrompt?.length ?? 0,
@@ -273,10 +274,10 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
       }
     );
 
-    console.log('[Gemini Text] URL:', `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`);
+    logger.info('[Gemini Text] URL:', `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`);
 
     const rawText = await response.text();
-    console.log('[Gemini Text] Response status:', response.status, 'body preview:', rawText.slice(0, 1000));
+    logger.info('[Gemini Text] Response status:', response.status, 'body preview:', rawText.slice(0, 1000));
 
     const data = JSON.parse(rawText) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
@@ -297,7 +298,7 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
       usage: { totalTokens: 0 },
     });
   } catch (err) {
-    console.error('[Gemini Text] Proxy error:', err instanceof Error ? err.message : err);
+    logger.error('[Gemini Text] Proxy error:', err instanceof Error ? err.message : err);
     return res.status(502).json({ error: 'Error de conexión con Gemini' });
   }
 });
@@ -305,14 +306,14 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
 // Global error handler: never swallow 500 errors silently.
 app.use((err: unknown, _req: Request, res: Response, _next: () => void) => {
   const message = err instanceof Error ? err.message : String(err);
-  console.error('[Server] Unhandled error:', message);
+  logger.error('[Server] Unhandled error:', message);
   res.status(500).json({ error: 'Internal server error', details: message });
 });
 
 const PORT = process.env.PORT ?? 3001;
 app.listen(PORT, () => {
-  console.log('=================================');
-  console.log(`AI Proxy listening on port ${PORT}`);
-  console.log(`GEMINI_API_KEY present: ${Boolean(process.env.GEMINI_API_KEY)}`);
-  console.log('=================================');
+  logger.info('=================================');
+  logger.info(`AI Proxy listening on port ${PORT}`);
+  logger.info(`GEMINI_API_KEY present: ${Boolean(process.env.GEMINI_API_KEY)}`);
+  logger.info('=================================');
 });
