@@ -293,11 +293,6 @@ export default function ImageGenerationModal({
                 </div>
               </div>
 
-              {/* Provider info */}
-              <div className="text-[10px] text-zinc-400 bg-zinc-50 dark:bg-zinc-950 rounded-xl px-3 py-2 border border-zinc-100 dark:border-zinc-800">
-                Provider: <span className="font-bold text-zinc-600 dark:text-zinc-400">Gemini</span> (API key desde servidor)
-              </div>
-
               {/* Items / Prompts */}
               <div>
                 <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 block mb-2">
