@@ -1,7 +1,93 @@
-import { LaunchStageItem } from '@/types';
+import { LaunchAiStage, LaunchStageItem } from '@/types';
+
+export function normalizeTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\s/g, '');
+}
 
 function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function mergeItem(
+  existing: LaunchStageItem,
+  generated: LaunchStageItem
+): LaunchStageItem {
+  return {
+    ...generated,
+    id: existing.id,
+    description: existing.description,
+    completed: existing.completed,
+    cost: existing.cost,
+    costType: existing.costType,
+    costLabel: existing.costLabel,
+    notes: existing.notes,
+    imageUrl: existing.imageUrl,
+    itemType: existing.itemType
+  };
+}
+
+export function mergeAiItems(
+  existing: LaunchStageItem[],
+  generated: LaunchStageItem[],
+  options: { stage?: LaunchAiStage; targetItemId?: string } = {}
+): LaunchStageItem[] {
+  if (options.stage === 'mercado') {
+    if (existing.length === 0) return generated;
+    const firstGenerated = generated[0] ?? existing[0];
+    return [mergeItem(existing[0], firstGenerated)];
+  }
+
+  const usedIndices = new Set<number>();
+  const result: LaunchStageItem[] = [];
+
+  for (const generatedItem of generated) {
+    const generatedTitle = normalizeTitle(generatedItem.description);
+    let matchIndex = -1;
+
+    for (let i = 0; i < existing.length; i++) {
+      if (usedIndices.has(i)) continue;
+      const existingTitle = normalizeTitle(existing[i].description);
+      if (
+        generatedTitle &&
+        (existingTitle === generatedTitle ||
+          existingTitle.includes(generatedTitle) ||
+          generatedTitle.includes(existingTitle))
+      ) {
+        matchIndex = i;
+        break;
+      }
+    }
+
+    if (matchIndex === -1 && options.targetItemId) {
+      matchIndex = existing.findIndex(item => item.id === options.targetItemId);
+      if (matchIndex !== -1 && usedIndices.has(matchIndex)) {
+        matchIndex = -1;
+      }
+    }
+
+    if (matchIndex !== -1) {
+      usedIndices.add(matchIndex);
+      result.push(mergeItem(existing[matchIndex], generatedItem));
+    } else {
+      result.push(generatedItem);
+    }
+  }
+
+  // Keep any existing items that were not matched, preserving their original order.
+  for (let i = 0; i < existing.length; i++) {
+    if (!usedIndices.has(i)) {
+      result.push(existing[i]);
+    }
+  }
+
+  return result;
 }
 
 function createAiItem(content: string): LaunchStageItem {
@@ -29,7 +115,7 @@ function splitByHeaders(content: string): string[] {
 }
 
 /** Parse a single asset section to extract scene, sampleContext, script */
-function parseAssetSections(text: string): { scene: string; sampleContext: string; script: string } {
+export function parseAssetSections(text: string): { scene: string; sampleContext: string; script: string } {
   const sceneMatch = text.match(/^##\s*Scene\s*\n([\s\S]*?)(?=\n##\s|$)/m);
   const contextMatch = text.match(/^##\s*Sample Context\s*\n([\s\S]*?)(?=\n##\s|$)/m);
   const scriptMatch = text.match(/^##\s*Gui[óo]n\s*\n([\s\S]*?)(?=\n##\s|$)/m);
@@ -58,7 +144,7 @@ export function assetsResultToItems(content: string): LaunchStageItem[] {
     .filter(Boolean);
   const valid = angles.filter(a => /^### \uD83C\uDFAC/m.test(a));
 
-  if (valid.length >= 2) {
+  if (valid.length >= 1) {
     const items = valid.map(a => {
       const base = createAiItem(a);
       const parsed = parseAssetSections(a);

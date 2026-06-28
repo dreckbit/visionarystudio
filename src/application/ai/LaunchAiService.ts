@@ -1,4 +1,4 @@
-import { Analysis, ProductLaunch, AiGeneratedContent, LaunchAiStage } from '@/types';
+import { Analysis, ProductLaunch, AiGeneratedContent, LaunchAiStage, LaunchStageItem } from '@/types';
 import { AiProvider } from '@/domain/ai/ports/AiProvider';
 import { AiRequest } from '@/domain/ai/models/AiRequest';
 import { ImageFormatAdapter } from '@/infrastructure/ai/adapters/ImageFormatAdapter';
@@ -76,13 +76,17 @@ export class LaunchAiService {
     stage: LaunchAiStage,
     launch: ProductLaunch,
     analysis: Partial<Analysis>,
-    onProgress?: (subProgress: number, message: string) => void
+    onProgress?: (subProgress: number, message: string) => void,
+    instructionSuffix?: string
   ): Promise<string> {
     onProgress?.(5, 'Cargando prompt...');
     const promptTemplate = await loadPrompt(stage);
 
     onProgress?.(15, 'Enviando solicitud...');
-    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis, stage);
+    let userPrompt = this.fillPrompt(promptTemplate, launch, analysis, stage);
+    if (instructionSuffix) {
+      userPrompt += `\n\n${instructionSuffix}`;
+    }
 
     const images = (analysis.referenceImages ?? [])
       .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
@@ -103,6 +107,32 @@ export class LaunchAiService {
 
     onProgress?.(75, 'Procesando resultado...');
     return response.content;
+  }
+
+  async generateStageItem(
+    stage: LaunchAiStage,
+    item: LaunchStageItem,
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<string> {
+    const suffix = this.buildItemInstruction(stage, item);
+    return this.generateStage(stage, launch, analysis, onProgress, suffix);
+  }
+
+  private buildItemInstruction(stage: LaunchAiStage, item: LaunchStageItem): string {
+    switch (stage) {
+      case 'mercado':
+        return `Generá el reporte para el item: "${item.description}".`;
+      case 'assets':
+        return `Generá ÚNICAMENTE el ángulo "${item.description}". Incluí Scene, Sample Context y Guión. No generes otros ángulos ni la sección de música.`;
+      case 'landing':
+        return `Generá ÚNICAMENTE la sección "${item.description}". No generes otras secciones.`;
+      case 'covers':
+        return `Generá ÚNICAMENTE el cover "${item.description}". No generes otros covers.`;
+      default:
+        return `Generá ÚNICAMENTE el item "${item.description}".`;
+    }
   }
 
   private fillPrompt(

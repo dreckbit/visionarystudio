@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LaunchAiService } from './LaunchAiService';
-import { Analysis, ProductLaunch, LaunchAiStage } from '@/types';
+import { Analysis, ProductLaunch, LaunchAiStage, LaunchStageItem } from '@/types';
 import { AiProvider } from '@/domain/ai/ports/AiProvider';
 
 describe('LaunchAiService', () => {
@@ -133,6 +133,63 @@ describe('LaunchAiService', () => {
         mimeType: 'image/png',
         data: 'abc123'
       });
+    });
+  });
+
+  describe('generateStageItem', () => {
+    it('appends an item-scoping instruction for assets', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: 'Ángulo generado'
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const item: LaunchStageItem = {
+        id: 'item-1',
+        description: 'Ángulo de Beneficio Específico',
+        completed: false
+      };
+
+      const result = await service.generateStageItem(
+        'assets',
+        item,
+        launch,
+        analysis
+      );
+
+      expect(result).toBe('Ángulo generado');
+      expect(mockProvider.generate).toHaveBeenCalledTimes(1);
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.userPrompt).toContain('LáserTrack');
+      expect(request.userPrompt).toContain('Ángulo de Beneficio Específico');
+      expect(request.userPrompt).toContain('ÚNICAMENTE el ángulo');
+      expect(request.userPrompt).toContain('No generes otros ángulos');
+    });
+
+    it('appends an item-scoping instruction for mercado', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: 'Reporte generado'
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const item: LaunchStageItem = {
+        id: 'item-m',
+        description: 'Estudio de Mercado',
+        completed: false
+      };
+
+      const result = await service.generateStageItem(
+        'mercado',
+        item,
+        launch,
+        analysis
+      );
+
+      expect(result).toBe('Reporte generado');
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.userPrompt).toContain('Estudio de Mercado');
+      expect(request.userPrompt).toContain('Generá el reporte para el item');
     });
   });
 });

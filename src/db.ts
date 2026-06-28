@@ -5,6 +5,8 @@
 
 import { Analysis, StoreTrackingEntry, KeywordTrackingEntry, ProductLaunch, LAUNCH_STAGES } from './types';
 
+const CHECKLIST_ITEM_DESCRIPTIONS = ['Voz en off grabada', 'Música seleccionada'];
+
 const DB_NAME = 'AnalizadorProductos';
 const DB_VERSION = 3;
 const STORE_NAME = 'analysis';
@@ -462,6 +464,15 @@ export async function getLaunches(): Promise<ProductLaunch[]> {
                 delete item.escena;
                 delete item.guion;
                 delete item.musica;
+              }
+              // Initialize new asset fields if missing
+              if (item.cost !== undefined && item.cost > 0) {
+                item.costType = item.costType ?? 'cop';
+                item.costLabel = item.costLabel ?? `${item.cost.toLocaleString('es-CO')} COP`;
+              }
+              // Migrate legacy default asset items to checklist
+              if (stage.type === 'assets' && !item.itemType && CHECKLIST_ITEM_DESCRIPTIONS.includes(item.description)) {
+                item.itemType = 'checklist';
               }
               return item;
             });

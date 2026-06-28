@@ -184,6 +184,8 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
   }
 ];
 
+export type AssetCostType = 'cop' | 'token';
+
 export interface LaunchStageItem {
   id: string;
   description: string;
@@ -191,6 +193,10 @@ export interface LaunchStageItem {
   completedAt?: string;
   imageUrl?: string;
   cost?: number;
+  /** Assets Creativos: tipo de costo (COP, tokens o trueque físico) */
+  costType?: AssetCostType;
+  /** Assets Creativos: etiqueta legible del costo (ej: "15,000 COP", "2 Licuadoras") */
+  costLabel?: string;
   notes?: string;
   source?: 'manual' | 'ai';
   aiContent?: string;
@@ -202,6 +208,8 @@ export interface LaunchStageItem {
   script?: string;
   /** Assets Creativos: selected music track/style (stage-level, stored on 1st item) */
   music?: string;
+  /** Assets Creativos: discrimina ítems de ángulo de venta de tareas de control */
+  itemType?: 'angle' | 'checklist';
 }
 
 export interface LaunchStage {
