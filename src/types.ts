@@ -245,6 +245,19 @@ export interface AiGeneratedContent {
 
 export type LaunchAiStage = 'naming' | 'mercado' | 'assets' | 'covers' | 'landing';
 
+export interface MarketInsight {
+  painPoint?: string;
+  dreamOutcome?: string;
+  buyerAvatar?: string;
+  buyerStrata?: string;
+  localSlang?: string;
+  fears?: string;
+  objections?: string;
+  sellingAngle?: string;
+  verdict?: string;
+  offerAngle?: string;
+}
+
 export interface ProductLaunch {
   id: number;
   productName: string;
@@ -265,6 +278,7 @@ export interface ProductLaunch {
   aiResults?: AiGeneratedContent;
   chosenName?: string;
   chosenPromise?: string;
+  marketInsight?: MarketInsight;
 }
 
 export interface StoreTrackingEntry {

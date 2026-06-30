@@ -1,4 +1,4 @@
-import { LaunchAiStage, LaunchStageItem } from '@/types';
+import { LaunchAiStage, LaunchStageItem, MarketInsight } from '@/types';
 
 export function normalizeTitle(title: string): string {
   return title
@@ -127,6 +127,72 @@ export function parseAssetSections(text: string): { scene: string; sampleContext
     sampleContext: (contextMatch?.[1] ?? '').trim(),
     script: (scriptMatch?.[1] ?? '').trim(),
   };
+}
+
+function extractFieldBlock(content: string, label: string): string {
+  if (!content || !label) return '';
+
+  const lines = content.split('\n');
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const headerRegex = new RegExp(`^(\\s*)[-*]?\\s*\\*\\*${escaped}\\s*[:\\-]?\\s*\\*\\*\\s*(.*)$`, 'i');
+
+  const startIndex = lines.findIndex(line => headerRegex.test(line));
+  if (startIndex === -1) return '';
+
+  const match = lines[startIndex].match(headerRegex);
+  if (!match) return '';
+
+  const baseIndent = match[1].length;
+  const sameLineValue = match[2].trim();
+  const parts: string[] = sameLineValue ? [sameLineValue] : [];
+
+  for (let i = startIndex + 1; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      parts.push('');
+      continue;
+    }
+
+    if (/^---+/.test(trimmed)) break;
+    if (/^####/.test(trimmed)) break;
+
+    const otherFieldMatch = line.match(/^(\s*)[-*]?\s*\*\*[^*]+?\s*[:\-]?\s*\*\*\s*(.*)$/);
+    if (otherFieldMatch) {
+      const otherIndent = otherFieldMatch[1].length;
+      if (otherIndent <= baseIndent) break;
+    }
+
+    parts.push(trimmed);
+  }
+
+  return parts.join('\n').trim();
+}
+
+export function parseMarketInsight(content: string): MarketInsight {
+  if (!content || !content.trim()) return {};
+
+  const sellingAngle = extractFieldBlock(content, 'Ángulo');
+  const offerAngle = extractFieldBlock(content, 'Ángulo de oferta') || sellingAngle;
+
+  const insight: MarketInsight = {};
+  const setIfPresent = (key: keyof MarketInsight, value: string) => {
+    if (value) insight[key] = value;
+  };
+
+  setIfPresent('painPoint', extractFieldBlock(content, 'El Dolor'));
+  setIfPresent('dreamOutcome', extractFieldBlock(content, 'La Solución Real'));
+  setIfPresent('buyerAvatar', extractFieldBlock(content, 'Avatar'));
+  setIfPresent('buyerStrata', extractFieldBlock(content, 'Estrato'));
+  setIfPresent('localSlang', extractFieldBlock(content, 'Jerga'));
+  setIfPresent('fears', extractFieldBlock(content, 'Miedos'));
+  setIfPresent('objections', extractFieldBlock(content, 'Objeciones'));
+  setIfPresent('sellingAngle', sellingAngle);
+  setIfPresent('verdict', extractFieldBlock(content, 'Estado'));
+  setIfPresent('offerAngle', offerAngle);
+
+  return insight;
 }
 
 export function marketResultToItems(content: string): LaunchStageItem[] {

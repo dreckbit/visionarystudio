@@ -6,7 +6,8 @@ import {
   landingResultToItems,
   namingResultToItems,
   normalizeTitle,
-  mergeAiItems
+  mergeAiItems,
+  parseMarketInsight
 } from './resultConverters';
 
 describe('marketResultToItems', () => {
@@ -24,6 +25,77 @@ describe('marketResultToItems', () => {
   it('devuelve array vacío para contenido vacío', () => {
     expect(marketResultToItems('')).toEqual([]);
     expect(marketResultToItems('   \n  ')).toEqual([]);
+  });
+});
+
+describe('parseMarketInsight', () => {
+  it('extrae todos los campos del reporte de mercado', () => {
+    const content = `### 🕵️‍♂️ REPORTE DE INTELIGENCIA DE MERCADO
+
+#### 🧠 1. DETECCIÓN DE LA DEMANDA
+- **El Dolor:**
+  - **Vergüenza Social:** No poder recibir visitas por el mal olor.
+- **La Solución Real:**
+  - **Paz mental:** Dejar de preocuparse por el olor en casa.
+---
+#### 👤 2. BUYER PERSONA
+- **Avatar:** Madre toder de estrato 2-3
+- **Estrato:** 3
+- **Jerga:** "que quede melo", "está regalado"
+- **Miedos:** Desconfianza online, a que no llegue
+- **Objeciones:** ¿Es incómodo? ¿Se nota?
+---
+#### 🎯 3. VEREDICTO
+- **Estado:** Viable
+- **Ángulo:** No vendas una plancha, vende tiempo de calidad con tu familia
+`;
+
+    const insight = parseMarketInsight(content);
+
+    expect(insight.painPoint).toContain('Vergüenza Social');
+    expect(insight.painPoint).toContain('No poder recibir visitas');
+    expect(insight.dreamOutcome).toContain('Paz mental');
+    expect(insight.dreamOutcome).toContain('Dejar de preocuparse');
+    expect(insight.buyerAvatar).toBe('Madre toder de estrato 2-3');
+    expect(insight.buyerStrata).toBe('3');
+    expect(insight.localSlang).toContain('que quede melo');
+    expect(insight.fears).toContain('Desconfianza online');
+    expect(insight.objections).toContain('¿Es incómodo?');
+    expect(insight.sellingAngle).toBe('No vendas una plancha, vende tiempo de calidad con tu familia');
+    expect(insight.verdict).toBe('Viable');
+    expect(insight.offerAngle).toBe(insight.sellingAngle);
+  });
+
+  it('tolera campos faltantes y espacios extra', () => {
+    const content = `
+- **Avatar:**   Joven profesional   
+- **Estado:**   Saturado   
+`;
+
+    const insight = parseMarketInsight(content);
+
+    expect(insight.buyerAvatar).toBe('Joven profesional');
+    expect(insight.verdict).toBe('Saturado');
+    expect(insight.painPoint).toBeUndefined();
+    expect(insight.sellingAngle).toBeUndefined();
+    expect(insight.offerAngle).toBeUndefined();
+  });
+
+  it('prefiere ángulo de oferta cuando está presente', () => {
+    const content = `
+- **Ángulo de oferta:** Comprá 2 y llevate descuento
+- **Ángulo:** Vendé tiempo
+`;
+
+    const insight = parseMarketInsight(content);
+
+    expect(insight.sellingAngle).toBe('Vendé tiempo');
+    expect(insight.offerAngle).toBe('Comprá 2 y llevate descuento');
+  });
+
+  it('devuelve objeto vacío para contenido vacío', () => {
+    expect(parseMarketInsight('')).toEqual({});
+    expect(parseMarketInsight('   \n  ')).toEqual({});
   });
 });
 

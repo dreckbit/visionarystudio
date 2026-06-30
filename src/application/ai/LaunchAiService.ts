@@ -168,7 +168,16 @@ export class LaunchAiService {
       collection: analysis.collection || '',
       country: analysis.country || launch.country || 'Colombia',
       keywords: analysis.keywords || '',
-      needFulfilled: analysis.needFulfilled || ''
+      needFulfilled: analysis.needFulfilled || '',
+      painPoint: launch.marketInsight?.painPoint || '',
+      dreamOutcome: launch.marketInsight?.dreamOutcome || '',
+      buyerAvatar: launch.marketInsight?.buyerAvatar || '',
+      buyerStrata: launch.marketInsight?.buyerStrata || '',
+      localSlang: launch.marketInsight?.localSlang || '',
+      fears: launch.marketInsight?.fears || '',
+      objections: launch.marketInsight?.objections || '',
+      marketAngle: launch.marketInsight?.sellingAngle || '',
+      verdict: launch.marketInsight?.verdict || ''
     };
 
     // Variables específicas de covers se rellenan en fillCoversPrompt.
@@ -179,7 +188,7 @@ export class LaunchAiService {
     );
 
     if (stage === 'covers') {
-      result = fillCoversPrompt(result, analysis);
+      result = fillCoversPrompt(result, analysis, launch.marketInsight);
     }
 
     return result;

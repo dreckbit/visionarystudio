@@ -1,8 +1,9 @@
-import { Analysis } from '@/types';
+import { Analysis, MarketInsight } from '@/types';
 
 export function fillCoversPrompt(
   template: string,
-  analysis: Partial<Analysis>
+  analysis: Partial<Analysis>,
+  marketInsight?: MarketInsight
 ): string {
   return template
     .replace(/\{\{productName\}\}/g, analysis.productName || 'Producto')
@@ -24,5 +25,14 @@ export function fillCoversPrompt(
     .replace(
       /\{\{referenceImages\}\}/g,
       analysis.referenceImages?.length ? '[Imágenes de referencia adjuntas]' : ''
-    );
+    )
+    .replace(/\{\{painPoint\}\}/g, marketInsight?.painPoint || '')
+    .replace(/\{\{dreamOutcome\}\}/g, marketInsight?.dreamOutcome || '')
+    .replace(/\{\{buyerAvatar\}\}/g, marketInsight?.buyerAvatar || '')
+    .replace(/\{\{buyerStrata\}\}/g, marketInsight?.buyerStrata || '')
+    .replace(/\{\{localSlang\}\}/g, marketInsight?.localSlang || '')
+    .replace(/\{\{fears\}\}/g, marketInsight?.fears || '')
+    .replace(/\{\{objections\}\}/g, marketInsight?.objections || '')
+    .replace(/\{\{marketAngle\}\}/g, marketInsight?.sellingAngle || '')
+    .replace(/\{\{verdict\}\}/g, marketInsight?.verdict || '');
 }

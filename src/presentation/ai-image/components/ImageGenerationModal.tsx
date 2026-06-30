@@ -4,7 +4,7 @@ import { Sparkles, Download, Check, X, Image as ImageIcon, Loader2, ChevronDown,
 import CustomSelect from '../../../components/CustomSelect';
 import { ImageGenerationService, ImageGenerationProgress } from '../../../application/ai-image/ImageGenerationService';
 import { ImageEffort, AspectRatio } from '../../../domain/ai-image/models/AiImageRequest';
-import { LaunchStageItem, Analysis, LaunchAiStage } from '../../../types';
+import { LaunchStageItem, Analysis, LaunchAiStage, MarketInsight } from '../../../types';
 
 interface ImageGenResult {
   itemId: string;
@@ -19,6 +19,9 @@ interface ImageGenerationModalProps {
   items: LaunchStageItem[];
   stage: LaunchAiStage;
   analysis: Partial<Analysis> | null;
+  marketInsight?: MarketInsight;
+  chosenName?: string;
+  chosenPromise?: string;
   imageService: ImageGenerationService;
   onConfirm: (results: ImageGenResult[]) => Promise<void>;
 }
@@ -45,35 +48,54 @@ export const COMPOSITION_STYLE_OPTIONS = [
   { value: 'E', label: 'E - Antes/Después' },
 ];
 
-function extractImagePrompt(aiContent: string): string {
-  // The cover prompt now includes a "Prompt para generar la imagen:" block.
+function extractImagePrompt(aiContent: string): string | null {
+  // The cover prompt should include a "Prompt para generar la imagen:" block.
   // We extract only that block so Gemini/ChatGPT Image receives a clean,
   // visual-only prompt instead of the full strategic section.
   const match = aiContent.match(/\*\*Prompt para generar la imagen:\*\*\s*\n([\s\S]*?)(?=\n---|\n### |\n\n## |$)/i);
-  return match?.[1]?.trim() || aiContent;
+  return match?.[1]?.trim() || null;
 }
 
-function buildImagePrompt(item: LaunchStageItem, stage: LaunchAiStage): string {
-  // Prefer the AI-generated prompt content if available. For covers, the
-  // aiContent contains the full section; we extract only the image-generation
-  // prompt to keep the image request focused.
-  const aiContent = item.aiContent?.trim();
-  if (aiContent) {
-    return extractImagePrompt(aiContent);
+function extractVisualSuggestion(aiContent: string): string | null {
+  // Landing sections include "Visual sugerido:" lines. Extract the visual
+  // prompt so the image generator receives only image-related instructions.
+  const match = aiContent.match(/\*\*Visual sugerido:\*\*\s*\[?([^\]\n]+)\]?/i);
+  return match?.[1]?.trim() || null;
+}
+
+function buildProductContext(
+  analysis: Partial<Analysis>,
+  marketInsight?: MarketInsight,
+  chosenName?: string,
+  chosenPromise?: string
+): string {
+  const parts: string[] = [];
+  if (chosenName) parts.push(`Nombre elegido: ${chosenName}`);
+  if (chosenPromise) parts.push(`Promesa: ${chosenPromise}`);
+  if (analysis.productName) parts.push(`Producto: ${analysis.productName}`);
+  if (analysis.devDescription) parts.push(`Descripción: ${analysis.devDescription}`);
+  if (analysis.needFulfilled) parts.push(`Necesidad que resuelve: ${analysis.needFulfilled}`);
+  if (analysis.keywords) parts.push(`Palabras clave: ${analysis.keywords}`);
+  if (analysis.offerType) parts.push(`Oferta: ${analysis.offerType}`);
+  if (analysis.offerDetails) parts.push(`Detalles de oferta: ${analysis.offerDetails}`);
+  if (analysis.country) parts.push(`País: ${analysis.country}`);
+
+  if (marketInsight) {
+    if (marketInsight.painPoint) parts.push(`Dolor del cliente: ${marketInsight.painPoint}`);
+    if (marketInsight.dreamOutcome) parts.push(`Resultado soñado: ${marketInsight.dreamOutcome}`);
+    if (marketInsight.buyerAvatar) parts.push(`Avatar del comprador: ${marketInsight.buyerAvatar}`);
+    if (marketInsight.buyerStrata) parts.push(`Estrato: ${marketInsight.buyerStrata}`);
+    if (marketInsight.localSlang) parts.push(`Jerga local: ${marketInsight.localSlang}`);
+    if (marketInsight.fears) parts.push(`Miedos: ${marketInsight.fears}`);
+    if (marketInsight.objections) parts.push(`Objeciones: ${marketInsight.objections}`);
+    if (marketInsight.sellingAngle) parts.push(`Ángulo de venta: ${marketInsight.sellingAngle}`);
+    if (marketInsight.verdict) parts.push(`Veredicto de mercado: ${marketInsight.verdict}`);
   }
 
-  const fallbackByStage: Record<string, string> = {
-    covers: 'Genera una imagen profesional para un cover de producto de redes sociales. La imagen debe ser atractiva, con colores vibrantes y diseño moderno. Mostrar el producto de manera destacada con iluminación profesional.',
-    landing: 'Genera una imagen profesional para una landing page de producto. La imagen debe ser de alta calidad, con un diseño limpio y moderno. El producto debe ser el centro de atención con un fondo atractivo.',
-  };
-
-  const base = fallbackByStage[stage] || fallbackByStage.covers;
-  return `${item.description}. ${base}`;
+  return parts.join('. ');
 }
 
-function applyCompositionStyle(prompt: string, style: string): string {
-  if (!style) return prompt;
-
+function getCompositionStylePrefix(style: string): string {
   const styleLabels: Record<string, string> = {
     A: 'SPLIT SCREEN: mitad superior titular, mitad inferior producto con fondo contrastante.',
     B: 'PRODUCTO HÉROE: producto centrado gigante, titular flotando arriba con fondo degradado.',
@@ -82,8 +104,46 @@ function applyCompositionStyle(prompt: string, style: string): string {
     E: 'ANTES/DESPUÉS: división diagonal o vertical mostrando transformación impactante.',
   };
 
-  const styleText = styleLabels[style] || '';
-  return `${prompt}\n\n[ESTILO OBLIGATORIO]: ${styleText} Usá OBLIGATORIAMENTE este estilo de composición para esta imagen.`;
+  const styleText = styleLabels[style];
+  if (!styleText) return '';
+  return `[ESTILO DE COMPOSICIÓN OBLIGATORIO: ${styleText}]\n\n`;
+}
+
+function buildFinalPrompt(
+  item: LaunchStageItem,
+  stage: LaunchAiStage,
+  analysis: Partial<Analysis> | null,
+  marketInsight?: MarketInsight,
+  chosenName?: string,
+  chosenPromise?: string,
+  compositionStyle?: string
+): string {
+  const aiContent = item.aiContent?.trim();
+  const context = buildProductContext(analysis || {}, marketInsight, chosenName, chosenPromise);
+
+  if (stage === 'covers') {
+    const stylePrefix = getCompositionStylePrefix(compositionStyle ?? '');
+    const extracted = aiContent ? extractImagePrompt(aiContent) : null;
+    const visualPrompt = extracted || [
+      'Crea una miniatura vertical 4:5 (1080x1350px) para Meta Ads optimizada para alto CTR.',
+      `Ángulo del anuncio: ${item.description}.`,
+      'Usa colores vibrantes de alto contraste, tipografía sans-serif en negrita legible en móvil, máximo 5 palabras en el titular, y una composición clara con el producto o persona como elemento principal.',
+      'No incluyas precios ni logos grandes. El diseño debe detener el scroll y generar curiosidad inmediata.',
+    ].join(' ');
+    return `${stylePrefix}${context}\n\n${visualPrompt}`;
+  }
+
+  if (stage === 'landing') {
+    const extracted = aiContent ? extractVisualSuggestion(aiContent) : null;
+    const visualPrompt = extracted
+      ? `Instrucción visual: ${extracted}`
+      : 'Genera una imagen profesional, limpia y moderna para una landing page de e-commerce. El producto debe ser el centro de atención.';
+    return `${context}. Sección de landing: ${item.description}. ${visualPrompt}`;
+  }
+
+  // Generic fallback for any other stage.
+  const base = aiContent || item.description;
+  return `${context}\n\n${base}. Genera una imagen profesional y atractiva.`;
 }
 
 export default function ImageGenerationModal({
@@ -93,6 +153,9 @@ export default function ImageGenerationModal({
   items,
   stage,
   analysis,
+  marketInsight,
+  chosenName,
+  chosenPromise,
   imageService,
   onConfirm,
 }: ImageGenerationModalProps) {
@@ -102,7 +165,7 @@ export default function ImageGenerationModal({
     allReferenceImages.map((_, i) => i)
   ));
 
-  const [effort, setEffort] = useState<string>('low');
+  const [effort, setEffort] = useState<string>('medium');
   const [aspectRatio, setAspectRatio] = useState<string>('4:5');
   const [compositionStyle, setCompositionStyle] = useState<string>('');
 
@@ -120,8 +183,15 @@ export default function ImageGenerationModal({
     if (isOpen) {
       const prompts: Record<string, string> = {};
       items.forEach(item => {
-        const basePrompt = buildImagePrompt(item, stage);
-        prompts[item.id] = applyCompositionStyle(basePrompt, compositionStyle);
+        prompts[item.id] = buildFinalPrompt(
+          item,
+          stage,
+          analysis,
+          marketInsight,
+          chosenName,
+          chosenPromise,
+          compositionStyle
+        );
       });
       setItemPrompts(prompts);
       setGeneratedResults({});
@@ -134,7 +204,7 @@ export default function ImageGenerationModal({
       setEachProgress({});
       setSelectedRefs(new Set(allReferenceImages.map((_, i) => i)));
     }
-  }, [isOpen, items, stage, allReferenceImages.length, compositionStyle]);
+  }, [isOpen, items, stage, analysis, marketInsight, chosenName, chosenPromise, allReferenceImages.length, compositionStyle]);
 
   const togglePromptExpanded = useCallback((itemId: string) => {
     setExpandedPrompts(prev => {

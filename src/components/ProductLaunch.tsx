@@ -64,7 +64,8 @@ import {
   coversResultToItems,
   landingResultToItems,
   namingResultToItems,
-  mergeAiItems
+  mergeAiItems,
+  parseMarketInsight
 } from '@/application/ai/resultConverters';
 import ImageGenerationModal from '@/presentation/ai-image/components/ImageGenerationModal';
 import { COMPOSITION_STYLE_OPTIONS } from '@/presentation/ai-image/components/ImageGenerationModal';
@@ -178,11 +179,17 @@ function applyAiResultToStage(
       : mergeAiItems(s.items, generated, { stage });
     return { ...s, items };
   });
-  return {
-    ...launch,
+
+  const updates: Partial<ProductLaunch> = {
     stages: newStages,
     totalCost: calcTotalCost(newStages)
   };
+
+  if (stage === 'mercado') {
+    updates.marketInsight = parseMarketInsight(content);
+  }
+
+  return { ...launch, ...updates };
 }
 
 function applySingleAiResultToStage(
@@ -197,11 +204,17 @@ function applySingleAiResultToStage(
       ? s
       : { ...s, items: mergeAiItems(s.items, generated, { stage, targetItemId: itemId }) }
   );
-  return {
-    ...launch,
+
+  const updates: Partial<ProductLaunch> = {
     stages: newStages,
     totalCost: calcTotalCost(newStages)
   };
+
+  if (stage === 'mercado') {
+    updates.marketInsight = parseMarketInsight(content);
+  }
+
+  return { ...launch, ...updates };
 }
 
 function calcStageProgress(stage: LaunchStage): number {
@@ -2287,6 +2300,11 @@ export default function ProductLaunchPanel({
 
     let updated: ProductLaunch = { ...launch, aiResults: results };
     updated = applyAiResultToStage(updated, stage, content);
+
+    if (stage === 'mercado') {
+      updated = { ...updated, marketInsight: parseMarketInsight(content) };
+    }
+
     updated = addLogEntry(updated, `Resultado IA actualizado: ${STAGE_LABELS[stage]}`, stage);
 
     await saveLaunch(updated);
@@ -2684,6 +2702,9 @@ export default function ProductLaunchPanel({
             items={imageGenModal.items}
             stage={imageGenModal.stage}
             analysis={getAnalysisForLaunch(imageGenModal.launch)}
+            marketInsight={imageGenModal.launch.marketInsight}
+            chosenName={imageGenModal.launch.chosenName}
+            chosenPromise={imageGenModal.launch.chosenPromise}
             imageService={imageGenService!}
             onConfirm={handleImageConfirm}
           />
