@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sparkles, Download, Check, X, Image as ImageIcon, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Sparkles, Check, X, Image as ImageIcon, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
 import CustomSelect from '../../../components/CustomSelect';
 import { ImageGenerationService, ImageGenerationProgress } from '../../../application/ai-image/ImageGenerationService';
 import { ImageEffort, AspectRatio } from '../../../domain/ai-image/models/AiImageRequest';
@@ -49,50 +49,15 @@ export const COMPOSITION_STYLE_OPTIONS = [
 ];
 
 function extractImagePrompt(aiContent: string): string | null {
-  // The cover prompt should include a "Prompt para generar la imagen:" block.
-  // We extract only that block so Gemini/ChatGPT Image receives a clean,
-  // visual-only prompt instead of the full strategic section.
+  // Extraemos el bloque que la IA de texto ya escribió para generar la imagen.
+  // Ese prompt debe ser completo y autocontenido; lo enviamos tal cual.
   const match = aiContent.match(/\*\*Prompt para generar la imagen:\*\*\s*\n([\s\S]*?)(?=\n---|\n### |\n\n## |$)/i);
   return match?.[1]?.trim() || null;
 }
 
 function extractVisualSuggestion(aiContent: string): string | null {
-  // Landing sections include "Visual sugerido:" lines. Extract the visual
-  // prompt so the image generator receives only image-related instructions.
   const match = aiContent.match(/\*\*Visual sugerido:\*\*\s*\[?([^\]\n]+)\]?/i);
   return match?.[1]?.trim() || null;
-}
-
-function buildProductContext(
-  analysis: Partial<Analysis>,
-  marketInsight?: MarketInsight,
-  chosenName?: string,
-  chosenPromise?: string
-): string {
-  const parts: string[] = [];
-  if (chosenName) parts.push(`Nombre elegido: ${chosenName}`);
-  if (chosenPromise) parts.push(`Promesa: ${chosenPromise}`);
-  if (analysis.productName) parts.push(`Producto: ${analysis.productName}`);
-  if (analysis.devDescription) parts.push(`Descripción: ${analysis.devDescription}`);
-  if (analysis.needFulfilled) parts.push(`Necesidad que resuelve: ${analysis.needFulfilled}`);
-  if (analysis.keywords) parts.push(`Palabras clave: ${analysis.keywords}`);
-  if (analysis.offerType) parts.push(`Oferta: ${analysis.offerType}`);
-  if (analysis.offerDetails) parts.push(`Detalles de oferta: ${analysis.offerDetails}`);
-  if (analysis.country) parts.push(`País: ${analysis.country}`);
-
-  if (marketInsight) {
-    if (marketInsight.painPoint) parts.push(`Dolor del cliente: ${marketInsight.painPoint}`);
-    if (marketInsight.dreamOutcome) parts.push(`Resultado soñado: ${marketInsight.dreamOutcome}`);
-    if (marketInsight.buyerAvatar) parts.push(`Avatar del comprador: ${marketInsight.buyerAvatar}`);
-    if (marketInsight.buyerStrata) parts.push(`Estrato: ${marketInsight.buyerStrata}`);
-    if (marketInsight.localSlang) parts.push(`Jerga local: ${marketInsight.localSlang}`);
-    if (marketInsight.fears) parts.push(`Miedos: ${marketInsight.fears}`);
-    if (marketInsight.objections) parts.push(`Objeciones: ${marketInsight.objections}`);
-    if (marketInsight.sellingAngle) parts.push(`Ángulo de venta: ${marketInsight.sellingAngle}`);
-    if (marketInsight.verdict) parts.push(`Veredicto de mercado: ${marketInsight.verdict}`);
-  }
-
-  return parts.join('. ');
 }
 
 function getCompositionStylePrefix(style: string): string {
@@ -112,38 +77,23 @@ function getCompositionStylePrefix(style: string): string {
 function buildFinalPrompt(
   item: LaunchStageItem,
   stage: LaunchAiStage,
-  analysis: Partial<Analysis> | null,
-  marketInsight?: MarketInsight,
-  chosenName?: string,
-  chosenPromise?: string,
   compositionStyle?: string
 ): string {
   const aiContent = item.aiContent?.trim();
-  const context = buildProductContext(analysis || {}, marketInsight, chosenName, chosenPromise);
 
   if (stage === 'covers') {
-    const stylePrefix = getCompositionStylePrefix(compositionStyle ?? '');
     const extracted = aiContent ? extractImagePrompt(aiContent) : null;
-    const visualPrompt = extracted || [
-      'Crea una miniatura vertical 4:5 (1080x1350px) para Meta Ads optimizada para alto CTR.',
-      `Ángulo del anuncio: ${item.description}.`,
-      'Usa colores vibrantes de alto contraste, tipografía sans-serif en negrita legible en móvil, máximo 5 palabras en el titular, y una composición clara con el producto o persona como elemento principal.',
-      'No incluyas precios ni logos grandes. El diseño debe detener el scroll y generar curiosidad inmediata.',
-    ].join(' ');
-    return `${stylePrefix}${context}\n\n${visualPrompt}`;
+    const visualPrompt = extracted || `Genera una miniatura vertical 4:5 para Meta Ads del ángulo: ${item.description}.`;
+    const stylePrefix = getCompositionStylePrefix(compositionStyle ?? '');
+    return `${stylePrefix}${visualPrompt}`;
   }
 
   if (stage === 'landing') {
     const extracted = aiContent ? extractVisualSuggestion(aiContent) : null;
-    const visualPrompt = extracted
-      ? `Instrucción visual: ${extracted}`
-      : 'Genera una imagen profesional, limpia y moderna para una landing page de e-commerce. El producto debe ser el centro de atención.';
-    return `${context}. Sección de landing: ${item.description}. ${visualPrompt}`;
+    return extracted || `Genera una imagen profesional para la sección de landing: ${item.description}.`;
   }
 
-  // Generic fallback for any other stage.
-  const base = aiContent || item.description;
-  return `${context}\n\n${base}. Genera una imagen profesional y atractiva.`;
+  return aiContent || item.description || 'Genera una imagen profesional y atractiva.';
 }
 
 export default function ImageGenerationModal({
@@ -153,9 +103,6 @@ export default function ImageGenerationModal({
   items,
   stage,
   analysis,
-  marketInsight,
-  chosenName,
-  chosenPromise,
   imageService,
   onConfirm,
 }: ImageGenerationModalProps) {
@@ -183,15 +130,7 @@ export default function ImageGenerationModal({
     if (isOpen) {
       const prompts: Record<string, string> = {};
       items.forEach(item => {
-        prompts[item.id] = buildFinalPrompt(
-          item,
-          stage,
-          analysis,
-          marketInsight,
-          chosenName,
-          chosenPromise,
-          compositionStyle
-        );
+        prompts[item.id] = buildFinalPrompt(item, stage, compositionStyle);
       });
       setItemPrompts(prompts);
       setGeneratedResults({});
@@ -204,7 +143,7 @@ export default function ImageGenerationModal({
       setEachProgress({});
       setSelectedRefs(new Set(allReferenceImages.map((_, i) => i)));
     }
-  }, [isOpen, items, stage, analysis, marketInsight, chosenName, chosenPromise, allReferenceImages.length, compositionStyle]);
+  }, [isOpen, items, stage, allReferenceImages.length, compositionStyle]);
 
   const togglePromptExpanded = useCallback((itemId: string) => {
     setExpandedPrompts(prev => {
@@ -222,10 +161,6 @@ export default function ImageGenerationModal({
       else next.add(idx);
       return next;
     });
-  }, []);
-
-  const updatePrompt = useCallback((itemId: string, prompt: string) => {
-    setItemPrompts(prev => ({ ...prev, [itemId]: prompt }));
   }, []);
 
   const generateForItem = useCallback(async (item: LaunchStageItem): Promise<string | null> => {
@@ -316,15 +251,6 @@ export default function ImageGenerationModal({
       setConfirmed(false);
     }
   }, [generatedResults, items, itemPrompts, onConfirm, onClose]);
-
-  const handleDownload = useCallback((dataUrl: string, filename: string) => {
-    const link = document.createElement('a');
-    link.href = dataUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  }, []);
 
   const totalCount = items.filter(i => i.description).length;
   const generatedCount = Object.keys(generatedResults).length;
@@ -429,14 +355,14 @@ export default function ImageGenerationModal({
                   options={COMPOSITION_STYLE_OPTIONS}
                 />
                 <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-1">
-                  Este estilo se aplica a todos los covers al generar.
+                  Este estilo se antepone al prompt de cada cover al generar.
                 </p>
               </div>
 
-              {/* Items / Prompts */}
+              {/* Items / Prompts (solo lectura) */}
               <div>
                 <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 block mb-2">
-                  {mode === 'batch' ? 'Prompts por item:' : 'Prompt:'}
+                  {mode === 'batch' ? 'Prompts que se enviarán:' : 'Prompt que se enviará:'}
                 </label>
                 <div className="space-y-3">
                   {items.filter(item => item.description).map((item, idx) => (
@@ -458,7 +384,7 @@ export default function ImageGenerationModal({
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           {generatedResults[item.id] && (
-                            <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">✅ Generada</span>
+                            <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">Generada</span>
                           )}
                           {eachProgress[item.id] && !generatedResults[item.id] && (
                             <span className="text-[10px] text-indigo-500 animate-pulse">{eachProgress[item.id]}</span>
@@ -466,7 +392,7 @@ export default function ImageGenerationModal({
                           <span className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
                             {expandedPrompts.has(item.id) ? (
                               <>
-                                <ChevronUp className="w-3 h-3" /> Ocultar prompt
+                                <ChevronUp className="w-3 h-3" /> Ocultar
                               </>
                             ) : (
                               <>
@@ -487,12 +413,9 @@ export default function ImageGenerationModal({
                             className="overflow-hidden"
                           >
                             <div className="px-3 pb-3">
-                              <textarea
-                                value={itemPrompts[item.id] || ''}
-                                onChange={e => updatePrompt(item.id, e.target.value)}
-                                className="w-full text-[10px] px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-indigo-400 resize-none"
-                                rows={5}
-                              />
+                              <div className="w-full text-[10px] px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap">
+                                {itemPrompts[item.id] || ''}
+                              </div>
                             </div>
                           </motion.div>
                         )}

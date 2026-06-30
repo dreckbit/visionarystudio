@@ -15,18 +15,6 @@ Generá **5 miniaturas verticales 4:5 (1080x1350px)**, una por cada ángulo de v
 - **País destino:** {{country}}
 - **Recursos visuales disponibles:** {{referenceImages}}
 
-## 🧠 Contexto del estudio de mercado
-
-- **Dolor del cliente:** {{painPoint}}
-- **Resultado soñado:** {{dreamOutcome}}
-- **Avatar del comprador:** {{buyerAvatar}}
-- **Estrato:** {{buyerStrata}}
-- **Jerga local:** {{localSlang}}
-- **Miedos:** {{fears}}
-- **Objeciones:** {{objections}}
-- **Ángulo de mercado:** {{marketAngle}}
-- **Veredicto:** {{verdict}}
-
 **Regla de oro:** cada cover comunica **UN SOLO ÁNGULO** con **UN SOLO GATILLO PSICOLÓGICO**. No intentes meter todo en una sola imagen.
 
 ---
@@ -103,7 +91,7 @@ Para cada cover usá este formato exacto:
 **Titular sugerido:** [máximo 5 palabras]
 
 **Prompt para generar la imagen:**
-[Generá un prompt completo y autocontenido en ESPAÑOL, listo para enviar a Gemini/ChatGPT Image. El prompt DEBE incluir TODO el contexto del producto y del estudio de mercado proporcionado arriba (nombre, promesa, descripción, necesidad, oferta, país, dolor del cliente, resultado soñado, avatar, estrato, jerga, miedos, objeciones, ángulo de mercado y veredicto), seguido de la descripción visual detallada para este cover específico: formato vertical 4:5, paleta de colores, encuadre, elemento principal, expresión o acción de la persona, fondo, texto en imagen si aplica, zonas seguras de Meta y estilo de iluminación. No reduzcas el prompt a una simple descripción visual corta.]
+[Descripción visual completa en ESPAÑOL, lista para enviar a Gemini/ChatGPT Image. Incluir: formato vertical 4:5, paleta de colores, encuadre, elemento principal, expresión o acción de la persona, fondo, texto en imagen si aplica, zonas seguras de Meta, estilo de iluminación.]
 
 ---
 ```
