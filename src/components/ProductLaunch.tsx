@@ -67,6 +67,7 @@ import {
   mergeAiItems
 } from '@/application/ai/resultConverters';
 import ImageGenerationModal from '@/presentation/ai-image/components/ImageGenerationModal';
+import { COMPOSITION_STYLE_OPTIONS } from '@/presentation/ai-image/components/ImageGenerationModal';
 import { ImageGenerationService } from '@/application/ai-image/ImageGenerationService';
 import { buildTextProviderOptions, buildImageProviderOptions } from './ProductLaunch.selectors';
 import { isTextProviderConfigured } from '@/domain/ai/models/AiProviderRegistry';
@@ -2606,9 +2607,9 @@ export default function ProductLaunchPanel({
                               onGenerateAi={handleGenerateStageAi}
                               onGenerateAiItem={handleGenerateStageItem}
                               onOpenAiResults={handleOpenAiResults}
-                              onGenerateImage={handleGenerateImage}
-                              onGenerateImageItem={(item) => handleGenerateImageItem(expandedLaunch, stage.type as LaunchAiStage, item)}
-                              isGenerating={generatingLaunchId === expandedLaunch.id}
+                               onGenerateImage={handleGenerateImage}
+                               onGenerateImageItem={(item) => handleGenerateImageItem(expandedLaunch, stage.type as LaunchAiStage, item)}
+                               isGenerating={generatingLaunchId === expandedLaunch.id}
                             />
                           ))
                         }

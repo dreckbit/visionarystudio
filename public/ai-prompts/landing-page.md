@@ -19,6 +19,8 @@ Rol: Experto en e-commerce y copywriter de respuesta directa, +10 años en merca
 - **Nombre descriptivo:** {{productName}}
 - **Descripción base y características:** {{devDescription}}
 - **Opiniones y reviews clave:** {{devReviews}}
+- **Palabras clave del nicho:** {{keywords}}
+- **Necesidad que suple:** {{needFulfilled}}
 - **Tipo de Oferta:** {{offerType}}
 - **Detalles de la Oferta:** {{offerDetails}}
 - **Ángulo principal de venta:** {{sellingAngle}}

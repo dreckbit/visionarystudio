@@ -171,6 +171,8 @@ export class LaunchAiService {
       needFulfilled: analysis.needFulfilled || ''
     };
 
+    // Variables específicas de covers se rellenan en fillCoversPrompt.
+
     let result = Object.entries(replacements).reduce(
       (acc, [key, value]) => acc.replace(new RegExp(`{{${key}}}`, 'g'), value),
       template

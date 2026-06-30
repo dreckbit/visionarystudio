@@ -168,7 +168,24 @@ export function assetsResultToItems(content: string): LaunchStageItem[] {
 }
 
 export function coversResultToItems(content: string): LaunchStageItem[] {
-  // Covers text describes the visual design for image generation — don't split
+  // Covers are now generated per angle (5 covers). Split by the cover header
+  // so each one becomes an editable item in the launch stage.
+  const sections = content.split(/(?=^### \uD83D\uDDBC\uFE0F\s+Cover\s+-\s+.+$)/m)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  const valid = sections.filter(s => /^### \uD83D\uDDBC\uFE0F\s+Cover\s+-/m.test(s));
+
+  if (valid.length >= 1) {
+    return valid.map(s => {
+      const base = createAiItem(s);
+      // Derive a clean description from the header for the UI list.
+      const headerMatch = s.match(/^### \uD83D\uDDBC\uFE0F\s+Cover\s+-\s+(.+)$/m);
+      const description = headerMatch?.[1]?.trim() ?? base.description;
+      return { ...base, description };
+    });
+  }
+
   return createSingleItem(content);
 }
 
