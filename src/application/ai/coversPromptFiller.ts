@@ -7,10 +7,10 @@ export function fillCoversPrompt(
 ): string {
   return template
     .replace(/\{\{productName\}\}/g, analysis.productName || 'Producto')
-    .replace(/\{\{chosenName\}\}/g, analysis.productName || 'Producto')
+    .replace(/\{\{chosenName\}\}/g, '')
     .replace(
       /\{\{chosenPromise\}\}/g,
-      analysis.sellingAngle || ''
+      ''
     )
     .replace(
       /\{\{productDescription\}\}/g,

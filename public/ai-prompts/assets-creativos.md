@@ -33,6 +33,15 @@ Rol: Director Creativo y Productor Audiovisual Senior especializado en producci�
 - **Tienda destino:** {{store}}
 - **País destino:** {{country}}
 - **Necesidad que suple:** {{needFulfilled}}
+- **Dolor del cliente:** {{painPoint}}
+- **Resultado soñado:** {{dreamOutcome}}
+- **Avatar del comprador:** {{buyerAvatar}}
+- **Estrato del comprador:** {{buyerStrata}}
+- **Jerga local:** {{localSlang}}
+- **Miedos del comprador:** {{fears}}
+- **Objeciones del comprador:** {{objections}}
+- **Ángulo de mercado:** {{marketAngle}}
+- **Veredicto de mercado:** {{verdict}}
 
 ## 🎬 Estructura temporal de 20 segundos
 

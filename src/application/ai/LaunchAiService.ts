@@ -141,9 +141,9 @@ export class LaunchAiService {
   }
 
   private shouldIncludeImages(stage?: LaunchAiStage): boolean {
-    // Reference images are only useful for visual stages. Market study and
-    // similar text-only stages should not send image payloads.
-    return stage === 'covers' || stage === 'landing' || stage === 'assets';
+    // Reference images help the model understand the product visually.
+    // Include them in all stages except naming, which is text-only.
+    return stage === 'mercado' || stage === 'covers' || stage === 'landing' || stage === 'assets';
   }
 
   private fillPrompt(
