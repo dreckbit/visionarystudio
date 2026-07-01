@@ -46,6 +46,13 @@ describe('LaunchAiService', () => {
             '{{productName}}\n{{devDescription}}\n{{sellingAngle}}\n{{offerType}}\n{{keywords}}\n{{needFulfilled}}\n{{country}}'
         };
       }
+      if (url.includes('studio-completo')) {
+        return {
+          ok: true,
+          text: async () =>
+            'Producto: {{productName}}\nDesc: {{devDescription}}\nPaís: {{country}}\nNombre: {{chosenName}}'
+        };
+      }
       return {
         ok: true,
         text: async () =>
@@ -240,6 +247,546 @@ describe('LaunchAiService', () => {
         .calls[0][0];
       expect(request.userPrompt).toContain('Estudio de Mercado');
       expect(request.userPrompt).toContain('Generá el reporte para el item');
+    });
+  });
+
+  describe('generateMarketStudy', () => {
+    const marketReport = `### 🕵️‍♂️ REPORTE DE INTELIGENCIA DE MERCADO
+
+#### 🧠 1. DETECCIÓN DE LA DEMANDA
+- **El Dolor:**
+  - **Frustración:** Coser torcido arruina la prenda.
+- **La Solución Real:**
+  - **Paz mental:** Acabado profesional en cada costura.
+---
+#### 👤 2. BUYER PERSONA
+- **Avatar:** Madre costurera amateur, 35-50
+- **Estrato:** 3
+- **Jerga:** "pilas", "chévere"
+- **Miedos:** Que no sirva, que sea caro
+- **Objeciones:** Es caro, no sé usarlo
+---
+#### 🎯 3. VEREDICTO
+- **Estado:** Viable
+- **Ángulo:** No vendas una plancha, vende tiempo de calidad con tu familia
+`;
+
+    it('loads the mercado prompt and calls the provider with gemini-3.1-thinking at 0.7', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: marketReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateMarketStudy(launch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.systemPrompt).toContain('Arquitecto de Ventas');
+      expect(request.model).toBe('gemini-3.1-thinking');
+      expect(request.temperature).toBe(0.7);
+      expect(request.userPrompt).toContain('LáserTrack');
+      expect(request.userPrompt).toContain('Guía láser para costura');
+    });
+
+    it('parses and returns MarketInsight with marketAngle', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: marketReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const insight = await service.generateMarketStudy(launch, analysis);
+
+      expect(insight.marketAngle).toBe(
+        'No vendas una plancha, vende tiempo de calidad con tu familia'
+      );
+      expect(insight.sellingAngle).toBe(insight.marketAngle);
+      expect(insight.painPoint).toContain('Frustración');
+      expect(insight.dreamOutcome).toContain('Paz mental');
+      expect(insight.buyerAvatar).toBe('Madre costurera amateur, 35-50');
+      expect(insight.verdict).toBe('Viable');
+    });
+
+    it('throws AiValidationError when marketAngle is missing', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: `### Reporte
+**Estado:** Viable
+No hay ángulo aquí.`
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateMarketStudy(launch, analysis)).rejects.toThrow(
+        /El resultado de mercado no es válido: marketAngle/
+      );
+    });
+
+    it('throws AiValidationError when the report is empty', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: ''
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateMarketStudy(launch, analysis)).rejects.toThrow(
+        /El resultado de mercado no es válido/
+      );
+    });
+
+    it('emits progress events during the call', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: marketReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const onProgress = vi.fn();
+      await service.generateMarketStudy(launch, analysis, onProgress);
+
+      const messages = onProgress.mock.calls.map((c) => c[1]);
+      expect(messages).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/Cargando prompt/),
+          expect.stringMatching(/Enviando solicitud/),
+          expect.stringMatching(/Esperando respuesta/),
+          expect.stringMatching(/Procesando resultado/)
+        ])
+      );
+      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
+      expect(lastCall[0]).toBe(100);
+    });
+
+    it('propagates provider errors without modification', async () => {
+      const providerError = new Error('network down');
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockRejectedValue(providerError);
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateMarketStudy(launch, analysis)).rejects.toBe(
+        providerError
+      );
+    });
+  });
+
+  describe('generateStudio', () => {
+    /** Build a fully valid studio JSON for the provider to return. */
+    function buildStudioJson(): string {
+      return JSON.stringify({
+        schemaVersion: 1,
+        product: {
+          name: 'LáserTrack',
+          chosenName: 'LáserTrack Pro',
+          chosenPromise: 'Cose recto sin esfuerzo'
+        },
+        market: {
+          painPoint: 'Coser torcido arruina la prenda',
+          dreamOutcome: 'Acabado profesional en cada costura',
+          buyerAvatar: 'Madre costurera amateur, 35-50',
+          strata: 'Estratos 3 y 4',
+          localSlang: ['pilas', 'chévere'],
+          fears: ['Que no sirva', 'Que sea caro'],
+          objections: ['Es caro', 'No sé usarlo'],
+          marketAngle: 'Ahorra tiempo y frustration',
+          verdict: 'Viable'
+        },
+        assets: [
+          { angle: 'Beneficio Específico', scene: 'a', sampleContext: 'b', script: 'c' },
+          { angle: 'Emocional', scene: 'a', sampleContext: 'b', script: 'c' },
+          { angle: 'Comparación', scene: 'a', sampleContext: 'b', script: 'c' },
+          { angle: 'Validación', scene: 'a', sampleContext: 'b', script: 'c' },
+          { angle: 'Testimonio', scene: 'a', sampleContext: 'b', script: 'c' }
+        ],
+        covers: [
+          { angle: 'Beneficio Específico', trigger: 't', composition: 'A', headline: 'uno dos', imagePrompt: 'p' },
+          { angle: 'Emocional', trigger: 't', composition: 'B', headline: 'uno dos', imagePrompt: 'p' },
+          { angle: 'Comparación', trigger: 't', composition: 'C', headline: 'uno dos', imagePrompt: 'p' },
+          { angle: 'Validación', trigger: 't', composition: 'D', headline: 'uno dos', imagePrompt: 'p' },
+          { angle: 'Testimonio', trigger: 't', composition: 'E', headline: 'uno dos', imagePrompt: 'p' }
+        ],
+        landing: [
+          { section: 'Above the Fold', copy: 'c', visualSuggestion: 'v' },
+          { section: 'Agitación del Dolor', copy: 'c', visualSuggestion: 'v' },
+          { section: 'Solución + Demostración', copy: 'c', visualSuggestion: 'v' },
+          { section: 'Autoridad Técnica', copy: 'c', visualSuggestion: 'v' },
+          { section: 'Tabla Comparativa', copy: 'c', visualSuggestion: 'v' },
+          { section: 'Prueba Social', copy: 'c', visualSuggestion: 'v' },
+          { section: 'Cierre + FAQ + CTA', copy: 'c', visualSuggestion: 'v' }
+        ]
+      });
+    }
+
+    /** Build a launch that already has a studio (so regeneratePiece has a baseline). */
+    function buildLaunchWithStudio() {
+      return {
+        ...launch,
+        studio: JSON.parse(buildStudioJson()),
+      };
+    }
+
+    it('calls the provider with JSON mode, thinking and the right temperature', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: buildStudioJson()
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateStudio(launch, analysis);
+
+      expect(mockProvider.generate).toHaveBeenCalledTimes(1);
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+
+      expect(request.responseFormat).toBe('json');
+      expect(request.thinking).toEqual({
+        budgetTokens: 4096,
+        includeThoughts: true
+      });
+      expect(request.temperature).toBe(0.4);
+      expect(request.maxTokens).toBe(16000);
+      expect(request.systemPrompt).toContain('JSON válido');
+      expect(request.systemPrompt).toContain('Arquitecto de Ventas');
+    });
+
+    it('fills the master prompt with the product context', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: buildStudioJson()
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateStudio(launch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.userPrompt).toContain('Producto: LáserTrack');
+      expect(request.userPrompt).toContain('Desc: Guía láser para costura');
+      expect(request.userPrompt).toContain('País: Colombia');
+    });
+
+    it('forwards up to 4 reference images as base64 parts', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: buildStudioJson()
+      });
+
+      const analysisWithImages: Partial<Analysis> = {
+        ...analysis,
+        referenceImages: [
+          'data:image/png;base64,aaa',
+          'data:image/jpeg;base64,bbb',
+          'not-a-data-url',
+          'data:image/webp;base64,ccc',
+          'data:image/png;base64,ddd'
+        ]
+      };
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateStudio(launch, analysisWithImages);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.images).toHaveLength(4);
+      expect(request.images[0]).toMatchObject({
+        type: 'base64',
+        mimeType: 'image/png',
+        data: 'aaa'
+      });
+    });
+
+    it('returns a parsed UnifiedStudio when the model returns valid JSON', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: buildStudioJson()
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const studio = await service.generateStudio(launch, analysis);
+
+      expect(studio.schemaVersion).toBe(1);
+      expect(studio.product.chosenName).toBe('LáserTrack Pro');
+      expect(studio.covers).toHaveLength(5);
+      expect(studio.landing).toHaveLength(7);
+    });
+
+    it('throws AiValidationError when the model returns invalid JSON', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: '{ not valid json'
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateStudio(launch, analysis)).rejects.toThrow(
+        /El modelo no devolvi[oó] un estudio v[aá]lido/
+      );
+    });
+
+    it('throws AiValidationError when the JSON does not match the schema', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        // schemaVersion wrong, covers array has only 2 items
+        content: JSON.stringify({
+          schemaVersion: 99,
+          product: { name: 'x', chosenName: 'y', chosenPromise: 'z' },
+          market: {
+            painPoint: 'a', dreamOutcome: 'a', buyerAvatar: 'a', strata: 'a',
+            localSlang: ['a'], fears: ['a'], objections: ['a'],
+            marketAngle: 'a', verdict: 'a'
+          },
+          assets: [],
+          covers: [],
+          landing: []
+        })
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateStudio(launch, analysis)).rejects.toThrow(
+        /schemaVersion 99/
+      );
+    });
+
+    it('emits progress events at every stage of the call', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: buildStudioJson()
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const onProgress = vi.fn();
+      await service.generateStudio(launch, analysis, onProgress);
+
+      const messages = onProgress.mock.calls.map((c) => c[1]);
+      expect(messages).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/Cargando prompt maestro/),
+          expect.stringMatching(/Inyectando contexto/),
+          expect.stringMatching(/piense/),
+          expect.stringMatching(/Validando estructura/),
+          expect.stringMatching(/Estudio completo generado/)
+        ])
+      );
+      // 100% at the end
+      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
+      expect(lastCall[0]).toBe(100);
+    });
+
+    it('propagates provider errors without modification', async () => {
+      const providerError = new Error('network down');
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockRejectedValue(
+        providerError
+      );
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateStudio(launch, analysis)).rejects.toBe(
+        providerError
+      );
+    });
+  });
+
+  describe('regeneratePiece', () => {
+    /** Build a fully valid studio JSON. */
+    function buildStudioJson() {
+      return JSON.stringify({
+        schemaVersion: 1,
+        product: {
+          name: 'LáserTrack',
+          chosenName: 'LáserTrack Pro',
+          chosenPromise: 'Cose recto sin esfuerzo'
+        },
+        market: {
+          painPoint: 'Coser torcido arruina la prenda',
+          dreamOutcome: 'Acabado profesional en cada costura',
+          buyerAvatar: 'Madre costurera amateur, 35-50',
+          strata: 'Estratos 3 y 4',
+          localSlang: ['pilas', 'chévere'],
+          fears: ['Que no sirva', 'Que sea caro'],
+          objections: ['Es caro', 'No sé usarlo'],
+          marketAngle: 'Ahorra tiempo y frustration',
+          verdict: 'Viable'
+        },
+        assets: [
+          { angle: 'Beneficio Específico', scene: 'a', sampleContext: 'b', script: 'c' },
+          { angle: 'Emocional', scene: 'a', sampleContext: 'b', script: 'c' },
+          { angle: 'Comparación', scene: 'a', sampleContext: 'b', script: 'c' },
+          { angle: 'Validación', scene: 'a', sampleContext: 'b', script: 'c' },
+          { angle: 'Testimonio', scene: 'a', sampleContext: 'b', script: 'c' }
+        ],
+        covers: [
+          { angle: 'Beneficio Específico', trigger: 't', composition: 'A', headline: 'uno dos', imagePrompt: 'p' },
+          { angle: 'Emocional', trigger: 't', composition: 'B', headline: 'uno dos', imagePrompt: 'p' },
+          { angle: 'Comparación', trigger: 't', composition: 'C', headline: 'uno dos', imagePrompt: 'p' },
+          { angle: 'Validación', trigger: 't', composition: 'D', headline: 'uno dos', imagePrompt: 'p' },
+          { angle: 'Testimonio', trigger: 't', composition: 'E', headline: 'uno dos', imagePrompt: 'p' }
+        ],
+        landing: [
+          { section: 'Above the Fold', copy: 'c', visualSuggestion: 'v' },
+          { section: 'Agitación del Dolor', copy: 'c', visualSuggestion: 'v' },
+          { section: 'Solución + Demostración', copy: 'c', visualSuggestion: 'v' },
+          { section: 'Autoridad Técnica', copy: 'c', visualSuggestion: 'v' },
+          { section: 'Tabla Comparativa', copy: 'c', visualSuggestion: 'v' },
+          { section: 'Prueba Social', copy: 'c', visualSuggestion: 'v' },
+          { section: 'Cierre + FAQ + CTA', copy: 'c', visualSuggestion: 'v' }
+        ]
+      });
+    }
+
+    it('throws when launch.studio is undefined', async () => {
+      const service = new LaunchAiService(mockProvider);
+      await expect(
+        service.regeneratePiece(launch, analysis, { type: 'cover', index: 0 })
+      ).rejects.toThrow(/No hay estudio generado/);
+    });
+
+    it('throws when the index is out of range', async () => {
+      const launchWithStudio = { ...launch, studio: JSON.parse(buildStudioJson()) };
+      const service = new LaunchAiService(mockProvider);
+      await expect(
+        service.regeneratePiece(launchWithStudio, analysis, { type: 'cover', index: 99 })
+      ).rejects.toThrow(/no existe/);
+    });
+
+    it('calls the provider with JSON mode, gemini-3.1-thinking and temperature 0.7', async () => {
+      const launchWithStudio = { ...launch, studio: JSON.parse(buildStudioJson()) };
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify({
+          angle: 'Beneficio Específico',
+          trigger: 't',
+          composition: 'A',
+          headline: 'uno dos',
+          imagePrompt: 'nueva imagen'
+        })
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.regeneratePiece(launchWithStudio, analysis, { type: 'cover', index: 0 });
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.responseFormat).toBe('json');
+      expect(request.model).toBe('gemini-3.1-thinking');
+      expect(request.temperature).toBe(0.7);
+      expect(request.thinking).toBeUndefined();
+      expect(request.maxTokens).toBe(1024);
+    });
+
+    it('includes the chosen name and promise in the user prompt', async () => {
+      const launchWithStudio = {
+        ...launch,
+        chosenName: 'LáserTrack Pro',
+        chosenPromise: 'Cose recto',
+        studio: JSON.parse(buildStudioJson())
+      };
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify({
+          angle: 'Beneficio Específico',
+          trigger: 't',
+          composition: 'A',
+          headline: 'uno dos',
+          imagePrompt: 'nueva imagen'
+        })
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.regeneratePiece(launchWithStudio, analysis, { type: 'cover', index: 0 });
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.userPrompt).toContain('LáserTrack Pro');
+      expect(request.userPrompt).toContain('Cose recto');
+      expect(request.userPrompt).toContain('Beneficio Específico');
+    });
+
+    it('returns a validated cover patch', async () => {
+      const launchWithStudio = { ...launch, studio: JSON.parse(buildStudioJson()) };
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify({
+          angle: 'Emocional',
+          trigger: 'Familia renovada',
+          composition: 'B',
+          headline: 'Momentos juntos',
+          imagePrompt: 'Familia sonriendo'
+        })
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const patch = await service.regeneratePiece(launchWithStudio, analysis, { type: 'cover', index: 1 });
+
+      expect(patch.type).toBe('cover');
+      if (patch.type === 'cover') {
+        expect(patch.index).toBe(1);
+        expect(patch.patch.headline).toBe('Momentos juntos');
+        expect(patch.patch.composition).toBe('B');
+      }
+    });
+
+    it('returns a validated asset patch', async () => {
+      const launchWithStudio = { ...launch, studio: JSON.parse(buildStudioJson()) };
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify({
+          angle: 'Testimonio',
+          scene: 'Cliente real contando su historia',
+          sampleContext: 'Tono emotivo',
+          script: '[corte] me cambió la vida [fin]'
+        })
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const patch = await service.regeneratePiece(launchWithStudio, analysis, { type: 'asset', index: 4 });
+
+      expect(patch.type).toBe('asset');
+      if (patch.type === 'asset') {
+        expect(patch.index).toBe(4);
+        expect(patch.patch.angle).toBe('Testimonio');
+        expect(patch.patch.script).toContain('me cambió la vida');
+      }
+    });
+
+    it('returns a validated landing patch', async () => {
+      const launchWithStudio = { ...launch, studio: JSON.parse(buildStudioJson()) };
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify({
+          section: 'Cierre + FAQ + CTA',
+          copy: 'CTA renovado con urgencia',
+          visualSuggestion: 'Botón rojo de compra'
+        })
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const patch = await service.regeneratePiece(launchWithStudio, analysis, { type: 'landing', index: 6 });
+
+      expect(patch.type).toBe('landing');
+      if (patch.type === 'landing') {
+        expect(patch.index).toBe(6);
+        expect(patch.patch.copy).toBe('CTA renovado con urgencia');
+      }
+    });
+
+    it('throws AiValidationError when the JSON does not match the piece shape', async () => {
+      const launchWithStudio = { ...launch, studio: JSON.parse(buildStudioJson()) };
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify({
+          // missing imagePrompt, wrong composition
+          angle: 'Emocional',
+          trigger: 't',
+          composition: 'Z',
+          headline: 'uno dos tres cuatro cinco seis'
+        })
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(
+        service.regeneratePiece(launchWithStudio, analysis, { type: 'cover', index: 0 })
+      ).rejects.toThrow(/patch válido/);
+    });
+
+    it('throws AiValidationError on malformed JSON', async () => {
+      const launchWithStudio = { ...launch, studio: JSON.parse(buildStudioJson()) };
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: '{ broken'
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(
+        service.regeneratePiece(launchWithStudio, analysis, { type: 'cover', index: 0 })
+      ).rejects.toThrow(/patch válido/);
+    });
+
+    it('propagates provider errors', async () => {
+      const launchWithStudio = { ...launch, studio: JSON.parse(buildStudioJson()) };
+      const providerError = new Error('network down');
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockRejectedValue(providerError);
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(
+        service.regeneratePiece(launchWithStudio, analysis, { type: 'cover', index: 0 })
+      ).rejects.toBe(providerError);
     });
   });
 });

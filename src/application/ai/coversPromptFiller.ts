@@ -1,16 +1,17 @@
-import { Analysis, MarketInsight } from '@/types';
+import { Analysis, MarketInsight, ProductLaunch } from '@/types';
 
 export function fillCoversPrompt(
   template: string,
   analysis: Partial<Analysis>,
-  marketInsight?: MarketInsight
+  marketInsight?: MarketInsight,
+  launch?: ProductLaunch
 ): string {
   return template
     .replace(/\{\{productName\}\}/g, analysis.productName || 'Producto')
-    .replace(/\{\{chosenName\}\}/g, '')
+    .replace(/\{\{chosenName\}\}/g, launch?.chosenName || analysis.productName || 'Producto')
     .replace(
       /\{\{chosenPromise\}\}/g,
-      ''
+      launch?.chosenPromise || analysis.sellingAngle || ''
     )
     .replace(
       /\{\{productDescription\}\}/g,

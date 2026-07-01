@@ -1,9 +1,27 @@
-import { Analysis, ProductLaunch, AiGeneratedContent, LaunchAiStage, LaunchStageItem } from '@/types';
+import {
+  Analysis,
+  ProductLaunch,
+  AiGeneratedContent,
+  LaunchAiStage,
+  LaunchStageItem,
+  StudioPiecePatch,
+  StudioPieceType,
+  UnifiedStudio,
+  MarketInsight,
+} from '@/types';
 import { AiProvider } from '@/domain/ai/ports/AiProvider';
 import { AiRequest } from '@/domain/ai/models/AiRequest';
+import { AiValidationError } from '@/domain/ai/errors/AiError';
 import { ImageFormatAdapter } from '@/infrastructure/ai/adapters/ImageFormatAdapter';
-import { loadPrompt } from './promptLoaders';
+import { loadPrompt, loadStudioPrompt } from './promptLoaders';
 import { fillCoversPrompt } from './coversPromptFiller';
+import {
+  parseAndValidateStudio,
+  parseAndValidatePiecePatch,
+  validateMarketStudyOutput,
+  type StudioValidationError,
+} from './studioSchema';
+import { parseMarketInsight } from './resultConverters';
 
 export interface LaunchAiProgress {
   stage: LaunchAiStage;
@@ -105,7 +123,7 @@ export class LaunchAiService {
       userPrompt,
       images: images.length > 0 ? images : undefined,
       temperature: 0.7,
-      maxTokens: 4096
+      maxTokens: stage === 'covers' ? 12000 : 4096
     };
 
     const response = await this.provider.generate(request);
@@ -123,6 +141,59 @@ export class LaunchAiService {
   ): Promise<string> {
     const suffix = this.buildItemInstruction(stage, item);
     return this.generateStage(stage, launch, analysis, onProgress, suffix);
+  }
+
+  /**
+   * Generate the market study stage.
+   *
+   * Loads the `mercado` prompt, calls Gemini with the upgraded creative
+   * model/temperature, parses the text into a `MarketInsight`, and validates
+   * that both `marketInsight` and `marketAngle` are present. Throws
+   * `AiValidationError` when validation fails so the caller can show a retry
+   * message and preserve prior successful stages.
+   */
+  async generateMarketStudy(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<MarketInsight> {
+    onProgress?.(5, 'Cargando prompt de mercado...');
+    const promptTemplate = await loadPrompt('mercado');
+
+    onProgress?.(15, 'Enviando solicitud...');
+    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis, 'mercado');
+
+    const images = (analysis.referenceImages ?? [])
+      .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
+      .slice(0, 4)
+      .map((img) => ImageFormatAdapter.fromDataUrl(img));
+
+    onProgress?.(40, 'Esperando respuesta...');
+
+    const request: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
+      userPrompt,
+      images: images.length > 0 ? images : undefined,
+      model: 'gemini-3.1-thinking',
+      temperature: 0.7,
+      maxTokens: 4096,
+    };
+
+    const response = await this.provider.generate(request);
+
+    onProgress?.(75, 'Procesando resultado...');
+    const marketInsight = parseMarketInsight(response.content);
+
+    const validation = validateMarketStudyOutput(marketInsight);
+    if (validation.ok === false) {
+      throw new AiValidationError(
+        `El resultado de mercado no es válido: ${validation.field}.`
+      );
+    }
+
+    onProgress?.(100, 'Estudio de mercado completado');
+    return marketInsight;
   }
 
   private buildItemInstruction(stage: LaunchAiStage, item: LaunchStageItem): string {
@@ -176,7 +247,7 @@ export class LaunchAiService {
       localSlang: launch.marketInsight?.localSlang || '',
       fears: launch.marketInsight?.fears || '',
       objections: launch.marketInsight?.objections || '',
-      marketAngle: launch.marketInsight?.sellingAngle || '',
+      marketAngle: launch.marketInsight?.marketAngle || launch.marketInsight?.sellingAngle || '',
       verdict: launch.marketInsight?.verdict || ''
     };
 
@@ -188,9 +259,222 @@ export class LaunchAiService {
     );
 
     if (stage === 'covers') {
-      result = fillCoversPrompt(result, analysis, launch.marketInsight);
+      result = fillCoversPrompt(result, analysis, launch.marketInsight, launch);
     }
 
     return result;
+  }
+
+  /**
+   * Generate the full unified studio in a single AI call.
+   *
+   * Asks the model to think before responding, forces JSON output, then
+   * validates the response against the `UnifiedStudio` schema. Throws
+   * `AiValidationError` (the natural loud-fail hook in the domain) when
+   * the response cannot be parsed or fails any schema check, so callers
+   * can surface a clear message and offer a retry.
+   */
+  async generateStudio(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<UnifiedStudio> {
+    onProgress?.(5, 'Cargando prompt maestro...');
+    const promptTemplate = await loadStudioPrompt();
+
+    onProgress?.(15, 'Inyectando contexto del producto...');
+    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis);
+
+    const images = (analysis.referenceImages ?? [])
+      .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
+      .slice(0, 4)
+      .map((img) => ImageFormatAdapter.fromDataUrl(img));
+
+    onProgress?.(40, 'Pidiendo a la IA que piense y devuelva el estudio...');
+
+    const request: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Devolvé EXCLUSIVAMENTE un objeto JSON válido que cumpla el schema del estudio unificado. Sin prosa, sin markdown, sin saludos ni despedidas. Si falta información, inferí conservadora.',
+      userPrompt,
+      images: images.length > 0 ? images : undefined,
+      temperature: 0.4,
+      maxTokens: 16000,
+      responseFormat: 'json',
+      thinking: { budgetTokens: 4096, includeThoughts: true },
+    };
+
+    const response = await this.provider.generate(request);
+
+    onProgress?.(85, 'Validando estructura JSON...');
+    const validation = parseAndValidateStudio(response.content);
+    if (validation.ok === false) {
+      throw new AiValidationError(
+        `El modelo no devolvió un estudio válido: ${formatStudioError(validation.error)}`
+      );
+    }
+
+    onProgress?.(100, 'Estudio completo generado');
+    return validation.studio;
+  }
+
+  /**
+   * Regenerate a single piece of the studio (one asset angle, one cover, or
+   * one landing section) without re-running the whole study. Cheaper than
+   * `generateStudio` (single small JSON, no thinking) and preserves the rest
+   * of the launch state.
+   *
+   * Returns the validated patch in a discriminated union ready for
+   * `applyStudioPatch`. Throws `AiValidationError` if the model returns
+   * something that does not match the shape of the requested piece type.
+   */
+  async regeneratePiece(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    piece: { type: StudioPieceType; index: number },
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<StudioPiecePatch> {
+    if (!launch.studio) {
+      throw new AiValidationError(
+        'No hay estudio generado todavía. Generá el estudio completo antes de regenerar una pieza.'
+      );
+    }
+    const current = currentPieceOf(launch.studio, piece.type, piece.index);
+    if (current === null) {
+      throw new AiValidationError(
+        `La pieza ${piece.type}[${piece.index}] no existe en el estudio actual.`
+      );
+    }
+
+    onProgress?.(15, 'Construyendo contexto puntual...');
+    const userPrompt = this.buildPiecePrompt(
+      piece.type,
+      piece.index,
+      current,
+      launch,
+      analysis
+    );
+
+    onProgress?.(45, 'Pidiendo a la IA que regenere solo esta pieza...');
+
+    const request: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro de Ventas. Devolvé EXCLUSIVAMENTE un objeto JSON válido con SOLO la pieza que te piden regenerar. Sin prosa, sin markdown, sin saludos. Mantené el mismo `angle` o `section` que ya tiene la pieza original.',
+      userPrompt,
+      model: 'gemini-3.1-thinking',
+      temperature: 0.7,
+      maxTokens: 1024,
+      responseFormat: 'json',
+    };
+
+    const response = await this.provider.generate(request);
+
+    onProgress?.(80, 'Validando patch...');
+    const validation = parseAndValidatePiecePatch(piece.type, response.content);
+    if (validation.ok === false) {
+      throw new AiValidationError(
+        `El modelo no devolvió un patch válido: ${formatStudioError(validation.error)}`
+      );
+    }
+
+    onProgress?.(100, 'Pieza regenerada');
+    return {
+      type: piece.type,
+      index: piece.index,
+      patch: validation.patch,
+    } as StudioPiecePatch;
+  }
+
+  /**
+   * Build a short, focused prompt that asks the model to rewrite ONE piece
+   * of the studio. Includes just enough context (product + chosen name +
+   * chosen promise + the current piece) to make a coherent change.
+   */
+  private buildPiecePrompt(
+    type: StudioPieceType,
+    index: number,
+    current: unknown,
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>
+  ): string {
+    const ctx = [
+      '## Contexto del producto',
+      `Nombre: ${analysis.productName ?? launch.productName ?? ''}`,
+      `Descripción: ${analysis.devDescription ?? ''}`,
+      `Ángulo de venta: ${analysis.sellingAngle ?? ''}`,
+      `Nombre elegido: ${launch.chosenName ?? ''}`,
+      `Promesa elegida: ${launch.chosenPromise ?? ''}`,
+      '',
+    ];
+
+    const typeLabel =
+      type === 'asset'
+        ? 'un ángulo de assets creativos (voz en off)'
+        : type === 'cover'
+        ? 'un cover de anuncio (imagen con titular)'
+        : 'una sección de landing page (copy + visual)';
+
+    const pieceJson = JSON.stringify(current, null, 2);
+
+    return [
+      ...ctx,
+      `## Tarea`,
+      `Regenerá SOLO esta pieza del estudio: ${typeLabel}, posición [${index}].`,
+      '',
+      '## Pieza actual (lo que ya tenemos)',
+      '```json',
+      pieceJson,
+      '```',
+      '',
+      '## Output esperado',
+      'Devolvé EXCLUSIVAMENTE un objeto JSON válido con la pieza mejorada,',
+      `manteniendo el mismo identificador (${identifierFieldOf(type)}).`,
+      'Sin prosa, sin markdown, sin saludos, sin despedidas.',
+    ].join('\n');
+  }
+}
+
+/** Read the current piece of the studio at a given type and index, or null. */
+function currentPieceOf(
+  studio: UnifiedStudio,
+  type: StudioPieceType,
+  index: number
+): unknown {
+  if (type === 'asset') return studio.assets[index] ?? null;
+  if (type === 'cover') return studio.covers[index] ?? null;
+  return studio.landing[index] ?? null;
+}
+
+/** The discriminant field name of each piece type (used in the prompt). */
+function identifierFieldOf(type: StudioPieceType): string {
+  if (type === 'asset') return 'angle';
+  if (type === 'cover') return 'angle';
+  return 'section';
+}
+
+/** Human-readable error message from a studio validation failure. */
+function formatStudioError(error: StudioValidationError): string {
+  switch (error.kind) {
+    case 'not_an_object':
+      return 'la respuesta no es un objeto JSON';
+    case 'parse_error':
+      return `JSON inválido (${error.message})`;
+    case 'unsupported_schema_version':
+      return `schemaVersion ${error.got} no soportado (se esperaba 1)`;
+    case 'missing_field':
+      return `falta el campo "${error.path}"`;
+    case 'wrong_type':
+      return `tipo incorrecto en "${error.path}": se esperaba ${error.expected}, se recibió ${error.got}`;
+    case 'empty_string':
+      return `string vacío en "${error.path}"`;
+    case 'invalid_enum':
+      return `valor "${error.value}" no permitido en "${error.path}" (válidos: ${error.allowed.join(', ')})`;
+    case 'wrong_length':
+      return `longitud incorrecta en "${error.path}": ${error.got}${error.max !== undefined ? ` (máx ${error.max})` : ''}`;
+    case 'wrong_count':
+      return `cantidad incorrecta en "${error.path}": ${error.got} (esperado ${error.expected})`;
+    default: {
+      const _exhaustive: never = error;
+      return 'error desconocido';
+    }
   }
 }

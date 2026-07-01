@@ -65,8 +65,14 @@ import {
   landingResultToItems,
   namingResultToItems,
   mergeAiItems,
-  parseMarketInsight
+  parseMarketInsight,
+  applyStudioToLaunch,
+  applyStudioPatch,
 } from '@/application/ai/resultConverters';
+import { migrateLegacyAiResults } from '@/application/ai/studioMigration';
+
+/** Feature flag: when true, the unified studio flow is the default. */
+const USE_UNIFIED_STUDIO = true;
 import ImageGenerationModal from '@/presentation/ai-image/components/ImageGenerationModal';
 import { COMPOSITION_STYLE_OPTIONS } from '@/presentation/ai-image/components/ImageGenerationModal';
 import { ImageGenerationService } from '@/application/ai-image/ImageGenerationService';
@@ -2158,6 +2164,94 @@ export default function ProductLaunchPanel({
     }
   }, [aiService, getAnalysisForLaunch, launches, onShowToast, setLaunches]);
 
+  /**
+   * Unified studio flow: single AI call that returns the full `UnifiedStudio`
+   * JSON, then distribute it to every stage + shared variables.
+   */
+  const handleGenerateStudio = useCallback(async (launch: ProductLaunch) => {
+    if (!aiService) {
+      onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    if (aiConfig && !isTextProviderConfigured(aiConfig, aiConfig.selectedTextProvider)) {
+      onShowToast?.('El proveedor de IA de texto seleccionado no está configurado', 'error');
+      return;
+    }
+    const analysis = getAnalysisForLaunch(launch);
+    if (!analysis) {
+      onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
+      return;
+    }
+
+    setGeneratingLaunchId(launch.id);
+    setAiProgress({ stage: 'naming', message: 'Generando estudio completo...', progress: 0 });
+
+    try {
+      const studio = await aiService.generateStudio(launch, analysis, (subProgress, message) => {
+        setAiProgress({
+          stage: 'naming',
+          message,
+          progress: subProgress,
+        });
+      });
+
+      let updated: ProductLaunch = applyStudioToLaunch(launch, studio, { addLog: true });
+      updated = migrateLegacyAiResults(updated);
+
+      await saveLaunch(updated);
+      setLaunches((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+      onShowToast?.('Estudio completo generado correctamente');
+    } catch (err: any) {
+      onShowToast?.(err.message || 'Error al generar el estudio', 'error');
+    } finally {
+      setGeneratingLaunchId(null);
+      setAiProgress(null);
+    }
+  }, [aiService, aiConfig, getAnalysisForLaunch, onShowToast, setLaunches]);
+
+  /**
+   * Regenerate a single piece of the studio (one asset angle, one cover, or
+   * one landing section). Cheaper than a full studio regeneration and
+   * preserves edits in other stages.
+   */
+  const handleRegeneratePiece = useCallback(
+    async (launch: ProductLaunch, piece: { type: 'asset' | 'cover' | 'landing'; index: number }) => {
+      if (!aiService) {
+        onShowToast?.('Servicio de IA no disponible', 'error');
+        return;
+      }
+      const analysis = getAnalysisForLaunch(launch);
+      if (!analysis) {
+        onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
+        return;
+      }
+
+      setGeneratingLaunchId(launch.id);
+      setAiProgress({
+        stage: 'naming',
+        message: `Regenerando pieza ${piece.type}[${piece.index}]...`,
+        progress: 0,
+      });
+
+      try {
+        const patch = await aiService.regeneratePiece(launch, analysis, piece, (subProgress, message) => {
+          setAiProgress({ stage: 'naming', message, progress: subProgress });
+        });
+        const updated: ProductLaunch = applyStudioPatch(launch, patch);
+
+        await saveLaunch(updated);
+        setLaunches((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+        onShowToast?.('Pieza regenerada correctamente');
+      } catch (err: any) {
+        onShowToast?.(err.message || 'Error al regenerar la pieza', 'error');
+      } finally {
+        setGeneratingLaunchId(null);
+        setAiProgress(null);
+      }
+    },
+    [aiService, getAnalysisForLaunch, onShowToast, setLaunches]
+  );
+
   // Generate a single AI stage
   const handleGenerateStageAi = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage) => {
     if (!aiService) {
@@ -2523,12 +2617,19 @@ export default function ProductLaunchPanel({
                         <ProgressBar progress={calcTotalProgress(launch.stages)} />
                       </div>
                       <button
-                        onClick={(e) => { e.stopPropagation(); handleGenerateAllAi(launch); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (USE_UNIFIED_STUDIO) {
+                            handleGenerateStudio(launch);
+                          } else {
+                            handleGenerateAllAi(launch);
+                          }
+                        }}
                         disabled={generatingLaunchId === launch.id}
                         className="px-3 py-1.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-xl hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Sparkles className="w-3 h-3" />
-                        Generar con IA
+                        {USE_UNIFIED_STUDIO ? 'Generar Estudio Completo' : 'Generar con IA'}
                       </button>
                       <button
                         onClick={(e) => { e.stopPropagation(); handleOpenAiResults(launch, 'mercado'); }}

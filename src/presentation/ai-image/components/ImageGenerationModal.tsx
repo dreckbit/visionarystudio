@@ -112,7 +112,7 @@ export default function ImageGenerationModal({
     allReferenceImages.map((_, i) => i)
   ));
 
-  const [effort, setEffort] = useState<string>('medium');
+  const [effort, setEffort] = useState<string>('low');
   const [aspectRatio, setAspectRatio] = useState<string>('4:5');
   const [compositionStyle, setCompositionStyle] = useState<string>('');
 

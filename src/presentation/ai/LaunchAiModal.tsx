@@ -88,6 +88,11 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
     landing: launch.aiResults?.landing || ''
   });
   const [regenerating, setRegenerating] = useState<LaunchAiStage | null>(null);
+  const [showJson, setShowJson] = useState(false);
+
+  // Surface a small badge indicating that the unified studio is the source
+  // of truth for the items displayed in the panel below this modal.
+  const hasStudio = launch.studio !== undefined;
 
   const handleRegenerate = async (stage: LaunchAiStage) => {
     setRegenerating(stage);
@@ -133,6 +138,20 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
             <h3 className="font-extrabold text-sm uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
               Resultados IA
             </h3>
+            {hasStudio && (
+              <span className="px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-full bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                Estudio Unificado
+              </span>
+            )}
+            {hasStudio && (
+              <button
+                onClick={() => setShowJson((s) => !s)}
+                className="px-2 py-0.5 text-[10px] font-bold text-zinc-500 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
+                title="Mostrar el JSON del estudio"
+              >
+                {showJson ? 'Ocultar JSON' : 'Ver JSON'}
+              </button>
+            )}
           </div>
           <button
             onClick={onClose}
@@ -141,6 +160,14 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {showJson && hasStudio && (
+          <div className="px-5 py-3 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 max-h-80 overflow-auto">
+            <pre className="text-[10px] leading-relaxed text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap font-mono">
+              {JSON.stringify(launch.studio, null, 2)}
+            </pre>
+          </div>
+        )}
 
         <div className="flex border-b border-zinc-100 dark:border-zinc-800 shrink-0 overflow-x-auto">
           {STAGE_TABS.map(tab => (

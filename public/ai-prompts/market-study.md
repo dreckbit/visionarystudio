@@ -46,7 +46,7 @@ Identifica el beneficio aspiracional: **Estatus** (verse mejor), **Paz mental** 
 
 ### 🎯 3. Veredicto y Táctica
 - **Veredicto:** **Viable** / **Saturado** / **Ganador de Volumen**.
-- **Ángulo:** Frase que cambia el enfoque (Ej: *"No vendas una plancha, vende tiempo de calidad con tu familia"*).
+- **Ángulo (marketAngle):** Frase que cambia el enfoque y se usará en las etapas de naming, assets, landing y covers. Debe ser concreta y accionable. Ej: *"No vendas una plancha, vende tiempo de calidad con tu familia"*.
 - **Análisis de competencia:** Colores (psicología), simplicidad del formulario.
 
 ### 📦 Formato de Salida
@@ -70,7 +70,9 @@ Identifica el beneficio aspiracional: **Estatus** (verse mejor), **Paz mental** 
 ---
 #### 🎯 3. VEREDICTO
 - **Estado:** [Viable/Saturado/Ganador]
-- **Ángulo:** [Frase de venta]
+- **Ángulo (marketAngle):** [Frase de venta obligatoria]
 ```
+
+El campo **Ángulo (marketAngle)** es obligatorio: sin él no se puede continuar con el resto del pipeline.
 
 No agregues saludos ni despedidas. Solo el reporte.

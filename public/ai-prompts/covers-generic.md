@@ -115,7 +115,7 @@ Para cada cover usá este formato exacto:
 **Titular sugerido:** [máximo 5 palabras]
 
 **Prompt para generar la imagen:**
-[Generá un prompt completo y autocontenido en ESPAÑOL, listo para enviar a Gemini/ChatGPT Image. El prompt DEBE incluir: (1) una descripción exacta del producto basada en las imágenes de referencia adjuntas, incluyendo su forma real, color, material, instalación y uso correcto; (2) el ángulo de venta y el gatillo psicológico de este cover; (3) la descripción visual detallada: formato vertical 4:5, paleta de colores, encuadre, elemento principal, expresión o acción de la persona, fondo, texto en imagen si aplica, zonas seguras de Meta y estilo de iluminación. Si el producto va instalado sobre otro objeto, aclarálo explícitamente para evitar interpretaciones incorrectas.]
+[Prompt en ESPAÑOL que describa la ESCENA visual (no las características técnicas del producto). Incluí: (1) composición y encuadre (ej: "primer plano", "ángulo cenital", "plano medio"); (2) iluminación (ej: "luz cálida lateral", "contraluz dramático", "luz natural suave"); (3) persona/ambiente (ej: "mujer sonriendo en cocina moderna", "manos trabajando sobre tela"); (4) paleta de colores dominante; (5) titular en zona segura superior. El producto exacto se muestra en las imágenes de referencia adjuntas, NO lo describas con palabras técnicas como "láser", "guía", "máquina de coser".]
 
 ---
 ```
