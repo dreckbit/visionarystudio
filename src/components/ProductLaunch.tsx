@@ -1950,54 +1950,56 @@ const StageSection: React.FC<{
               )}
 
               {/* Stage metadata */}
-              <div className="flex items-center gap-2 px-2 pb-1">
-                {/* Deadline */}
-                {editingDeadline ? (
-                  <div className="flex gap-1 items-center">
-                    <Calendar className="w-3 h-3 text-zinc-400" />
-                    <input
-                      type="date"
-                      value={stage.deadline || ''}
-                      onChange={e => {
-                        onUpdateStage(stage.id, { deadline: e.target.value });
-                        setEditingDeadline(false);
-                      }}
-                      className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800"
-                      autoFocus
-                    />
-                    <button onClick={() => setEditingDeadline(false)} className="p-0.5 text-zinc-400 cursor-pointer"><X className="w-3 h-3" /></button>
-                  </div>
-                ) : (
-                  <button onClick={() => setEditingDeadline(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
-                    <Calendar className="w-3 h-3" />
-                    {stage.deadline ? formatDate(stage.deadline) : 'Agregar date límite'}
-                  </button>
-                )}
+              {stage.type !== 'mercado' && (
+                <div className="flex items-center gap-2 px-2 pb-1">
+                  {/* Deadline */}
+                  {editingDeadline ? (
+                    <div className="flex gap-1 items-center">
+                      <Calendar className="w-3 h-3 text-zinc-400" />
+                      <input
+                        type="date"
+                        value={stage.deadline || ''}
+                        onChange={e => {
+                          onUpdateStage(stage.id, { deadline: e.target.value });
+                          setEditingDeadline(false);
+                        }}
+                        className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800"
+                        autoFocus
+                      />
+                      <button onClick={() => setEditingDeadline(false)} className="p-0.5 text-zinc-400 cursor-pointer"><X className="w-3 h-3" /></button>
+                    </div>
+                  ) : (
+                    <button onClick={() => setEditingDeadline(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
+                      <Calendar className="w-3 h-3" />
+                      {stage.deadline ? formatDate(stage.deadline) : 'Agregar date límite'}
+                    </button>
+                  )}
 
-                {/* Ejecutor */}
-                {editingAssignee ? (
-                  <div className="flex gap-1 items-center">
-                    <span className="text-[10px] text-zinc-400">👤</span>
-                    <input
-                      type="text"
-                      value={stage.assignee || ''}
-                      onChange={e => {
-                        onUpdateStage(stage.id, { assignee: e.target.value });
-                      }}
-                      onKeyDown={e => { if (e.key === 'Enter') setEditingAssignee(false); if (e.key === 'Escape') setEditingAssignee(false); }}
-                      className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 w-24"
-                      autoFocus
-                      placeholder="Nombre"
-                    />
-                    <button onClick={() => setEditingAssignee(false)} className="p-0.5 text-zinc-400 cursor-pointer"><X className="w-3 h-3" /></button>
-                  </div>
-                ) : (
-                  <button onClick={() => setEditingAssignee(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
-                    <span>👤</span>
-                    {stage.assignee || 'Asignar'}
-                  </button>
-                )}
-              </div>
+                  {/* Ejecutor */}
+                  {editingAssignee ? (
+                    <div className="flex gap-1 items-center">
+                      <span className="text-[10px] text-zinc-400">👤</span>
+                      <input
+                        type="text"
+                        value={stage.assignee || ''}
+                        onChange={e => {
+                          onUpdateStage(stage.id, { assignee: e.target.value });
+                        }}
+                        onKeyDown={e => { if (e.key === 'Enter') setEditingAssignee(false); if (e.key === 'Escape') setEditingAssignee(false); }}
+                        className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 w-24"
+                        autoFocus
+                        placeholder="Nombre"
+                      />
+                      <button onClick={() => setEditingAssignee(false)} className="p-0.5 text-zinc-400 cursor-pointer"><X className="w-3 h-3" /></button>
+                    </div>
+                  ) : (
+                    <button onClick={() => setEditingAssignee(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
+                      <span>👤</span>
+                      {stage.assignee || 'Asignar'}
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Naming editor */}
               {stage.type === 'naming' && onUpdateLaunch && (
@@ -2093,7 +2095,7 @@ const StageSection: React.FC<{
                 </>
               )}
 
-              {!blocked && stage.type !== 'assets' && stage.type !== 'naming' && (
+              {!blocked && stage.type !== 'assets' && stage.type !== 'naming' && stage.type !== 'mercado' && (
                 <>
                   <button
                     onClick={() => {
