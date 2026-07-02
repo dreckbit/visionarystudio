@@ -1950,7 +1950,7 @@ const StageSection: React.FC<{
               )}
 
               {/* Stage metadata */}
-              {stage.type !== 'mercado' && stage.type !== 'naming' && (
+              {stage.type !== 'mercado' && (
                 <div className="flex items-center gap-2 px-2 pb-1">
                   {/* Deadline */}
                   {editingDeadline ? (
