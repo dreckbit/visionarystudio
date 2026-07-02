@@ -9,6 +9,7 @@ import {
   UnifiedStudio,
   MarketInsight,
   NamingOption,
+  GeneratedCoverSpec,
 } from '@/types';
 import { AiProvider } from '@/domain/ai/ports/AiProvider';
 import { AiRequest } from '@/domain/ai/models/AiRequest';
@@ -21,6 +22,7 @@ import {
   parseAndValidatePiecePatch,
   validateMarketStudyOutput,
   validateNamingOutput,
+  validateCoversOutput,
   type StudioValidationError,
 } from './studioSchema';
 import {
@@ -28,6 +30,7 @@ import {
   parseNamingOptions,
   assetsResultToItems,
   parseLandingOutput,
+  parseCoversOutput,
 } from './resultConverters';
 
 export interface LaunchAiProgress {
@@ -350,6 +353,60 @@ export class LaunchAiService {
 
     onProgress?.(100, 'Landing completado');
     return items;
+  }
+
+  /**
+   * Generate the covers stage.
+   *
+   * Loads the `covers` prompt, calls Gemini with the upgraded creative
+   * model/temperature, forwards up to four reference images, and parses the
+   * bilingual text output into `GeneratedCoverSpec[]`. Validates that exactly
+   * five covers are returned, each with a valid angle, a headline of ≤ 5 words,
+   * and both Spanish and English image prompts. Throws `AiValidationError` on
+   * failure.
+   */
+  async generateCovers(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<GeneratedCoverSpec[]> {
+    onProgress?.(5, 'Cargando prompt de covers...');
+    const promptTemplate = await loadPrompt('covers');
+
+    onProgress?.(15, 'Enviando solicitud...');
+    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis, 'covers');
+
+    const images = (analysis.referenceImages ?? [])
+      .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
+      .slice(0, 4)
+      .map((img) => ImageFormatAdapter.fromDataUrl(img));
+
+    onProgress?.(40, 'Esperando respuesta...');
+
+    const request: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
+      userPrompt,
+      images: images.length > 0 ? images : undefined,
+      model: 'gemini-3.1-thinking',
+      temperature: 0.7,
+      maxTokens: 12000,
+    };
+
+    const response = await this.provider.generate(request);
+
+    onProgress?.(75, 'Procesando resultado...');
+    const covers = parseCoversOutput(response.content);
+
+    const validation = validateCoversOutput(covers);
+    if (validation.ok === false) {
+      throw new AiValidationError(
+        `El resultado de covers no es válido: ${validation.field}.`
+      );
+    }
+
+    onProgress?.(100, 'Covers completados');
+    return covers;
   }
 
   private buildItemInstruction(stage: LaunchAiStage, item: LaunchStageItem): string {

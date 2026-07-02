@@ -36,7 +36,7 @@ describe('LaunchAiService', () => {
         return {
           ok: true,
           text: async () =>
-            '{{productName}}\n{{productDescription}}\n{{adScript}}\n{{referenceImages}}'
+            'Producto: {{productName}}\nNombre elegido: {{chosenName}}\nPromesa elegida: {{chosenPromise}}\nDolor: {{painPoint}}\nÁngulo de mercado: {{marketAngle}}\nAvatar: {{buyerAvatar}}\nMiedos: {{fears}}\nObjeciones: {{objections}}\nVeredicto: {{verdict}}\nReferencias: {{referenceImages}}'
         };
       }
       if (url.includes('naming-promise')) {
@@ -735,6 +735,234 @@ Tono cálido.
       );
       const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
       expect(lastCall[0]).toBe(100);
+    });
+  });
+
+  describe('generateCovers', () => {
+    const coversReport = `### 🖼️ Cover - Beneficio Específico
+
+**Gatillo elegido:** Curiosidad
+**Estilo de composición:** A
+**Titular sugerido:** Cose recto ya
+
+**Prompt para generar la imagen (ES):**
+Primer plano de guía láser acoplada a máquina de coser, luz cálida lateral, manos sobre tela, fondo negro con texto amarillo arriba.
+
+**Prompt para generar la imagen (EN):**
+Close-up of laser guide attached to a sewing machine, warm side light, hands on fabric, black background with yellow text at the top.
+
+---
+
+### 🖼️ Cover - Testimonio
+
+**Gatillo elegido:** Prueba social
+**Estilo de composición:** E
+**Titular sugerido:** Clientas felices
+
+**Prompt para generar la imagen (ES):**
+Mujer sonriendo mostrando su costura recta, ambiente hogareño, luz natural suave.
+
+**Prompt para generar la imagen (EN):**
+Woman smiling showing her straight sewing, cozy home setting, soft natural light.
+
+---
+
+### 🖼️ Cover - Emocional
+
+**Gatillo elegido:** Transformación
+**Estilo de composición:** C
+**Titular sugerido:** Paz al coser
+
+**Prompt para generar la imagen (ES):**
+Mujer respirando tranquila frente a máquina de coser, iluminación cálida.
+
+**Prompt para generar la imagen (EN):**
+Woman breathing calmly in front of sewing machine, warm lighting.
+
+---
+
+### 🖼️ Cover - Comparación
+
+**Gatillo elegido:** Contraste
+**Estilo de composición:** E
+**Titular sugerido:** Antes y ahora
+
+**Prompt para generar la imagen (ES):**
+División vertical: costura torcida a la izquierda, recta a la derecha.
+
+**Prompt para generar la imagen (EN):**
+Vertical split: crooked seam on the left, straight seam on the right.
+
+---
+
+### 🖼️ Cover - Validación
+
+**Gatillo elegido:** Autoridad
+**Estilo de composición:** B
+**Titular sugerido:** Más de 5 mil
+
+**Prompt para generar la imagen (ES):**
+Badge dorado junto a guía láser, estrellas de review flotando.
+
+**Prompt para generar la imagen (EN):**
+Golden badge next to laser guide, floating review stars.`;
+
+    it('loads the covers prompt and calls the provider with gemini-3.1-thinking at 0.7', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: coversReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateCovers(launch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.systemPrompt).toContain('Arquitecto de Ventas');
+      expect(request.model).toBe('gemini-3.1-thinking');
+      expect(request.temperature).toBe(0.7);
+    });
+
+    it('fills chosenName, chosenPromise, marketInsight and marketAngle variables in the prompt', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: coversReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const launchWithChoices = {
+        ...launch,
+        chosenName: 'LáserTrack Pro',
+        chosenPromise: 'Cose recto sin esfuerzo',
+        marketInsight: {
+          painPoint: 'Coser torcido arruina la prenda',
+          dreamOutcome: 'Acabado profesional en cada costura',
+          marketAngle: 'No vendas una plancha, vende tiempo de calidad con tu familia',
+          buyerAvatar: 'Madre costurera amateur',
+          fears: 'Que no sirva',
+          objections: 'Es caro',
+          verdict: 'Viable'
+        }
+      };
+      await service.generateCovers(launchWithChoices as ProductLaunch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.userPrompt).toContain('LáserTrack Pro');
+      expect(request.userPrompt).toContain('Cose recto sin esfuerzo');
+      expect(request.userPrompt).toContain(
+        'No vendas una plancha, vende tiempo de calidad con tu familia'
+      );
+      expect(request.userPrompt).toContain('Madre costurera amateur');
+    });
+
+    it('forwards up to 4 reference images', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: coversReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const analysisWithImages: Partial<Analysis> = {
+        ...analysis,
+        referenceImages: [
+          'data:image/png;base64,one',
+          'data:image/jpeg;base64,two',
+          'data:image/webp;base64,three',
+          'data:image/png;base64,four',
+          'data:image/png;base64,five',
+          'not-an-image'
+        ]
+      };
+
+      await service.generateCovers(launch, analysisWithImages);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.images).toHaveLength(4);
+      expect(request.images.map((img: { data: string }) => img.data)).toEqual([
+        'one', 'two', 'three', 'four'
+      ]);
+    });
+
+    it('parses the response into 5 bilingual cover specs', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: coversReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const covers = await service.generateCovers(launch, analysis);
+
+      expect(covers).toHaveLength(5);
+      expect(covers[0].angle).toBe('Beneficio Específico');
+      expect(covers[0].headline).toBe('Cose recto ya');
+      expect(covers[0].imagePromptEn).toContain('Close-up of laser guide');
+      expect(covers[4].angle).toBe('Validación');
+      expect(covers[4].imagePromptEn).toContain('Golden badge');
+    });
+
+    it('throws AiValidationError when fewer than 5 covers are returned', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: '### 🖼️ Cover - Beneficio Específico\n**Titular sugerido:** Solo uno'
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateCovers(launch, analysis)).rejects.toThrow(
+        /El resultado de covers no es válido: count/
+      );
+    });
+
+    it('throws AiValidationError when a headline exceeds 5 words', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: coversReport.replace('Cose recto ya', 'Cose recto ya con muchas palabras')
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateCovers(launch, analysis)).rejects.toThrow(
+        /El resultado de covers no es válido: covers\[0\]\.headline/
+      );
+    });
+
+    it('throws AiValidationError when imagePromptEn is missing', async () => {
+      const missingEn = coversReport.replace(
+        '**Prompt para generar la imagen (EN):**\nClose-up of laser guide attached to a sewing machine, warm side light, hands on fabric, black background with yellow text at the top.',
+        ''
+      );
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: missingEn
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateCovers(launch, analysis)).rejects.toThrow(
+        /El resultado de covers no es válido/
+      );
+    });
+
+    it('emits progress events during the call', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: coversReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const onProgress = vi.fn();
+      await service.generateCovers(launch, analysis, onProgress);
+
+      const messages = onProgress.mock.calls.map((c) => c[1]);
+      expect(messages).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/Cargando prompt/),
+          expect.stringMatching(/Enviando solicitud/),
+          expect.stringMatching(/Esperando respuesta/),
+          expect.stringMatching(/Procesando resultado/)
+        ])
+      );
+      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
+      expect(lastCall[0]).toBe(100);
+    });
+
+    it('propagates provider errors without modification', async () => {
+      const providerError = new Error('network down');
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockRejectedValue(providerError);
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateCovers(launch, analysis)).rejects.toBe(providerError);
     });
   });
 

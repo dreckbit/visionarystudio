@@ -1,7 +1,7 @@
 # Apply Progress: AI Generation Pipeline Redesign
 
 **Status:** `in_progress`
-**Current PR Slice:** 4 / 6 — Landing rewrite complete
+**Current PR Slice:** 5 / 6 — Covers + reference-image forwarding complete
 **Mode:** Strict TDD
 
 ## What was done in previous slices
@@ -115,21 +115,89 @@
 - `pnpm lint` (`tsc --noEmit`) — passing.
 - `pnpm build` — passing.
 
+## What was done in this slice
+
+### Task 5.1 — `generateCovers` service method, parser, validator, and prompt
+
+- [x] Added `GeneratedCoverSpec` to `src/types.ts` as a `StudioCoverSpec` with mandatory `imagePromptEn`.
+- [x] Added `parseCoversOutput` to `src/application/ai/resultConverters.ts`:
+  - Splits the raw covers stage output by `### 🖼️ Cover -` headers.
+  - Extracts `angle`, `trigger`, `composition`, `headline`, and bilingual `imagePrompt` (ES/EN).
+  - Only returns complete, structurally valid covers.
+- [x] Added `validateCoversOutput` to `src/application/ai/studioSchema.ts`:
+  - Requires exactly 5 covers.
+  - Validates canonical `COVER_ANGLES` and composition A–E.
+  - Enforces non-empty trigger, non-empty headline, and headline ≤ 5 words.
+  - Requires both `imagePrompt` and `imagePromptEn`.
+  - Returns `{ ok, field }` shape consistent with existing validators.
+- [x] Implemented `LaunchAiService.generateCovers(launch, analysis, onProgress)`:
+  - Loads the existing `covers` prompt.
+  - Calls `GeminiTextProvider` with `model: 'gemini-3.1-thinking'` and `temperature: 0.7`.
+  - Forwards up to 4 reference images after filtering for `data:image/` URLs.
+  - Parses the response with `parseCoversOutput` and validates with `validateCoversOutput`.
+  - Throws `AiValidationError` on structural failure, preserving prior successful stages.
+  - Emits progress events.
+- [x] Updated `public/ai-prompts/covers-generic.md`:
+  - Made visual analysis of reference images explicit and mandatory before writing prompts.
+  - Added a rule tying every cover to its own angle and the consolidated `{{marketAngle}}`.
+  - Added few-shot examples adapted from `public/ia_prompt/SISTEMA_MAESTRO_MARKETING_ECOM.md` for three angles/products.
+  - Changed the delivery format to output `**Prompt para generar la imagen (ES):**` and `**Prompt para generar la imagen (EN):**`.
+- [x] Added tests in `src/application/ai/LaunchAiService.test.ts`:
+  - Correct model/temperature.
+  - Prompt includes `chosenName`, `chosenPromise`, and `marketAngle`.
+  - Forwards ≤ 4 reference images.
+  - Parses 5 bilingual cover specs.
+  - Validation errors for count, headline length, and missing EN prompt.
+  - Progress events and provider error propagation.
+- [x] Added tests in `src/application/ai/resultConverters.test.ts` for `parseCoversOutput` (5 covers, no headers, missing fields).
+- [x] Added tests in `src/application/ai/studioSchema.test.ts` for `validateCoversOutput` (valid, count, headline, missing EN, invalid angle/composition).
+
+### Task 5.2 — Reference-image cap, filtering, and EN prompt forwarding
+
+- [x] Updated `ImageGenerationService.generate` in `src/application/ai-image/ImageGenerationService.ts`:
+  - Filters `sourceImages` to keep only strings starting with `data:image/`.
+  - Caps the result at 4 images before forwarding to the provider.
+- [x] Created `src/application/ai-image/ImageGenerationService.test.ts`:
+  - Caps to 4 and drops non-image data URLs.
+  - Keeps valid images and rejects PDF/text data URLs.
+  - Handles empty arrays and provider responses.
+- [x] Updated `ImageGenerationModal` in `src/presentation/ai-image/components/ImageGenerationModal.tsx`:
+  - `extractImagePrompt` now prefers the `(EN)` prompt block and falls back to the legacy single block.
+  - Exported the helper for direct testing.
+- [x] Added tests in `src/presentation/ai-image/components/ImageGenerationModal.test.tsx`:
+  - Direct assertions on `extractImagePrompt` for EN preference, legacy fallback, and null.
+  - UI assertion that the displayed cover prompt is the English one.
+
+## TDD Cycle Evidence
+
+| Task | Test File | Layer | Safety Net | RED | GREEN | TRIANGULATE | REFACTOR |
+|------|-----------|-------|------------|-----|-------|-------------|----------|
+| 5.1 parseCoversOutput | `src/application/ai/resultConverters.test.ts` | Unit | ✅ 59/59 | ✅ Written | ✅ Passed | ✅ 3 cases | ✅ Clean |
+| 5.1 validateCoversOutput | `src/application/ai/studioSchema.test.ts` | Unit | ✅ 39/39 | ✅ Written | ✅ Passed | ✅ 7 cases | ✅ Clean |
+| 5.1 generateCovers | `src/application/ai/LaunchAiService.test.ts` | Unit | ✅ 49/49 | ✅ Written | ✅ Passed | ✅ 9 cases | ✅ Clean |
+| 5.1 prompt update | `public/ai-prompts/covers-generic.md` | Prompt | N/A | N/A | N/A | ➖ Verified via service test | ➖ N/A |
+| 5.2 ImageGenerationService cap/filter | `src/application/ai-image/ImageGenerationService.test.ts` | Unit | N/A (new) | ✅ Written | ✅ Passed | ✅ 3 cases | ✅ Clean |
+| 5.2 extractImagePrompt EN | `src/presentation/ai-image/components/ImageGenerationModal.test.tsx` | Component | ✅ 2/2 | ✅ Written | ✅ Passed | ✅ 3 cases | ✅ Clean |
+
+## Verification
+
+- `pnpm test` — 336 tests passing (26 test files).
+- `pnpm lint` (`tsc --noEmit`) — passing.
+- `pnpm build` — passing.
+
 ## What remains (next slices)
 
-- [ ] **PR Slice 5:** Covers + reference-image forwarding (bilingual prompts, `ImageGenerationService` 4-image cap, tests).
 - [ ] **PR Slice 6:** UI orchestration wiring (`ProductLaunch.tsx` four-stage flow, stage locking, toasts, tests).
 
 ## Risks
 
-1. **`generateLanding` forwards reference images like other visual stages:** while consistent with the existing `shouldIncludeImages` logic, this increases payload size. Slice 5 caps images at the image-generation layer, but future work may want to disable images for landing if they prove unnecessary.
-2. **Prompt emphasis on `{{chosenName}}`/`{{chosenPromise}}` is client-side guidance only:** the model may still hallucinate names if the prompt is truncated; verification relies on the ≥2-section structural check and user review.
-3. **`generateStageItem` for landing still routes through `generateStage` rather than `generateLanding`:** single-substage regeneration returns raw text and relies on the UI to parse/merge. This matches the existing architecture but is a different code path than full-stage `generateLanding`.
+1. **Prompt output relies on the model following the bilingual format:** if the model returns a single-language prompt, `parseCoversOutput` skips the cover and validation fails. The prompt instructions and examples are explicit, but model non-conformance remains the main failure mode.
+2. **English prompt quality depends on the Spanish prompt:** the parser forwards the EN block verbatim to Gemini Image; there is no additional translation layer, so a weak English prompt will produce weak images.
+3. **Reference-image cap is centralized only in `ImageGenerationService`:** callers such as `generateCovers` also filter images, but the definitive 4-image limit lives in the image service. If a new caller bypasses the service, the cap could be violated.
 
 ## Deviations from design
 
-- The design listed `generateAssets` returning `LaunchStageItem[]` and a separate `mergeAiItems` mapping step. `mergeAiItems` already existed, so Slice 3 reused it rather than re-implementing it. No `parseAssetsOutput` wrapper was added because `assetsResultToItems` already provides the required parsing.
-- For Slice 4, `parseLandingOutput` was added as a thin wrapper over `landingResultToItems` to keep the stage-parser surface consistent, even though `landingResultToItems` already existed. The design did not explicitly require this wrapper, but the task list did.
+- The design listed `generateCovers` returning `StudioCoverSpec[]`. We introduced `GeneratedCoverSpec` in `src/types.ts` to make `imagePromptEn` required for the per-stage pipeline while keeping `StudioCoverSpec` backward-compatible for the unified-studio path.
 
 ## Issues found
 

@@ -7,6 +7,7 @@ import {
   namingResultToItems,
   parseNamingOptions,
   parseLandingOutput,
+  parseCoversOutput,
   normalizeTitle,
   mergeAiItems,
   parseMarketInsight,
@@ -222,6 +223,122 @@ describe('coversResultToItems', () => {
     expect(items[0].source).toBe('ai');
     expect(items[0].aiContent).toContain('Diseño A');
     expect(items[0].aiContent).toContain('Diseño B');
+  });
+});
+
+describe('parseCoversOutput', () => {
+  const coversReport = `### 🖼️ Cover - Beneficio Específico
+
+**Gatillo elegido:** Curiosidad
+**Estilo de composición:** A
+**Titular sugerido:** Cose recto ya
+
+**Prompt para generar la imagen (ES):**
+Primer plano de guía láser acoplada a máquina de coser, luz cálida lateral, manos sobre tela, fondo negro con texto amarillo arriba.
+
+**Prompt para generar la imagen (EN):**
+Close-up of laser guide attached to a sewing machine, warm side light, hands on fabric, black background with yellow text at the top.
+
+---
+
+### 🖼️ Cover - Testimonio
+
+**Gatillo elegido:** Prueba social
+**Estilo de composición:** E
+**Titular sugerido:** Clientas felices
+
+**Prompt para generar la imagen (ES):**
+Mujer sonriendo mostrando su costura recta, ambiente hogareño, luz natural suave, texto de testimonio arriba.
+
+**Prompt para generar la imagen (EN):**
+Woman smiling showing her straight sewing, cozy home setting, soft natural light, testimonial text at the top.
+
+---
+
+### 🖼️ Cover - Emocional
+
+**Gatillo elegido:** Transformación
+**Estilo de composición:** C
+**Titular sugerido:** Paz al coser
+
+**Prompt para generar la imagen (ES):**
+Mujer respirando tranquila frente a máquina de coser, iluminación cálida, texto emocional arriba.
+
+**Prompt para generar la imagen (EN):**
+Woman breathing calmly in front of sewing machine, warm lighting, emotional text at the top.
+
+---
+
+### 🖼️ Cover - Comparación
+
+**Gatillo elegido:** Contraste
+**Estilo de composición:** E
+**Titular sugerido:** Antes y ahora
+
+**Prompt para generar la imagen (ES):**
+División vertical: costura torcida a la izquierda, costura recta a la derecha, fondo gris neutro.
+
+**Prompt para generar la imagen (EN):**
+Vertical split: crooked seam on the left, straight seam on the right, neutral gray background.
+
+---
+
+### 🖼️ Cover - Validación
+
+**Gatillo elegido:** Autoridad
+**Estilo de composición:** B
+**Titular sugerido:** Más de 5 mil
+
+**Prompt para generar la imagen (ES):**
+Badge de confianza dorado junto a guía láser, estrellas de review flotando, fondo oscuro premium.
+
+**Prompt para generar la imagen (EN):**
+Golden trust badge next to laser guide, floating review stars, premium dark background.`;
+
+  it('parses 5 covers with bilingual prompts', () => {
+    const covers = parseCoversOutput(coversReport);
+
+    expect(covers).toHaveLength(5);
+    expect(covers[0].angle).toBe('Beneficio Específico');
+    expect(covers[0].trigger).toBe('Curiosidad');
+    expect(covers[0].composition).toBe('A');
+    expect(covers[0].headline).toBe('Cose recto ya');
+    expect(covers[0].imagePrompt).toContain('Primer plano de guía láser');
+    expect(covers[0].imagePromptEn).toContain('Close-up of laser guide');
+
+    expect(covers[4].angle).toBe('Validación');
+    expect(covers[4].imagePromptEn).toContain('Golden trust badge');
+  });
+
+  it('returns an empty array when no cover headers are found', () => {
+    const covers = parseCoversOutput('Texto libre sin estructura de covers.');
+    expect(covers).toEqual([]);
+  });
+
+  it('skips covers with missing fields', () => {
+    const content = `### 🖼️ Cover - Beneficio Específico
+
+**Gatillo elegido:** Curiosidad
+**Estilo de composición:** A
+**Titular sugerido:** Cose recto ya
+
+**Prompt para generar la imagen (ES):**
+Prompt en español.
+
+**Prompt para generar la imagen (EN):**
+English prompt.
+
+---
+
+### 🖼️ Cover - Emocional
+
+**Gatillo elegido:** Caos
+**Estilo de composición:** C
+**Titular sugerido:** Paz al coser`;
+
+    const covers = parseCoversOutput(content);
+    expect(covers).toHaveLength(1);
+    expect(covers[0].angle).toBe('Beneficio Específico');
   });
 });
 

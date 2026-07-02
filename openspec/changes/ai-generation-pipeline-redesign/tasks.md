@@ -48,8 +48,8 @@ Chain strategy: feature-branch-chain
 
 ## PR Slice 5: Covers + reference-image forwarding
 
-- [ ] 5.1 Add `imagePromptEn` to `StudioCoverSpec` in `src/types.ts`, add `validateCoversOutput` to `src/application/ai/studioSchema.ts`, implement `generateCovers` in `src/application/ai/LaunchAiService.ts`, and update `public/ai-prompts/covers-generic.md` with bilingual prompts and few-shot examples from `public/ia_prompt/SISTEMA_MAESTRO_MARKETING_ECOM.md`. Add tests (RED→GREEN).
-- [ ] 5.2 Cap `sourceImages` at 4 and reject non-image data URLs in `src/application/ai-image/ImageGenerationService.ts`, create `src/application/ai-image/ImageGenerationService.test.ts`, and verify the image model receives ≤ 4 images and `imagePrompt.en`; no auto-retry.
+- [x] 5.1 Add `imagePromptEn` to `StudioCoverSpec` in `src/types.ts`, add `validateCoversOutput` to `src/application/ai/studioSchema.ts`, implement `generateCovers` in `src/application/ai/LaunchAiService.ts`, and update `public/ai-prompts/covers-generic.md` with bilingual prompts and few-shot examples from `public/ia_prompt/SISTEMA_MAESTRO_MARKETING_ECOM.md`. Add tests (RED→GREEN).
+- [x] 5.2 Cap `sourceImages` at 4 and reject non-image data URLs in `src/application/ai-image/ImageGenerationService.ts`, create `src/application/ai-image/ImageGenerationService.test.ts`, and verify the image model receives ≤ 4 images and `imagePrompt.en`; no auto-retry.
 
 ## PR Slice 6: UI orchestration wiring
 
