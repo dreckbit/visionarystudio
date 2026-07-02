@@ -38,8 +38,8 @@ Chain strategy: feature-branch-chain
 
 ## PR Slice 3: Assets rewrite
 
-- [ ] 3.1 Add `parseAssetsOutput` and `mergeAiItems` to `src/application/ai/resultConverters.ts`, implement `generateAssets` in `src/application/ai/LaunchAiService.ts` with single-item regeneration support, and update `public/ai-prompts/assets-creativos.md`. Add tests (RED→GREEN).
-- [ ] 3.2 Verify repeated generation updates matched items only, single substage updates only the selected item, and `pnpm test` passes.
+- [x] 3.1 Add `parseAssetsOutput` and `mergeAiItems` to `src/application/ai/resultConverters.ts`, implement `generateAssets` in `src/application/ai/LaunchAiService.ts` with single-item regeneration support, and update `public/ai-prompts/assets-creativos.md`. Add tests (RED→GREEN).
+- [x] 3.2 Verify repeated generation updates matched items only, single substage updates only the selected item, and `pnpm test` passes.
 
 ## PR Slice 4: Landing rewrite
 
