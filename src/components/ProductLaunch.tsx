@@ -33,7 +33,9 @@ import {
   Loader2,
   Image,
   ClipboardEdit,
-  Coins
+  Coins,
+  Copy,
+  CheckCircle2
 } from 'lucide-react';
 import {
   ProductLaunch,
@@ -301,6 +303,77 @@ function marketInsightToContent(insight: MarketInsight, productName: string): st
     `- **Estado:** ${insight.verdict || ''}`,
     `- **Ángulo (marketAngle):** ${insight.marketAngle || insight.sellingAngle || ''}`,
   ].join('\n');
+}
+
+/**
+ * Lightweight markdown → HTML renderer for the market-study view.
+ * Only supports the subset used by the mercado prompt: headers, bold,
+ * lists, horizontal rules and paragraphs. HTML metacharacters are escaped
+ * before rendering so the output is safe to inject as innerHTML.
+ */
+function markdownToHtml(markdown: string): string {
+  const lines = markdown.split('\n');
+  const out: string[] = [];
+  let inList = false;
+
+  const escape = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const inline = (s: string) =>
+    escape(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+  for (let raw of lines) {
+    const line = raw.trimEnd();
+    if (!line.trim()) continue;
+
+    if (/^---+$/.test(line.trim())) {
+      if (inList) {
+        out.push('</ul>');
+        inList = false;
+      }
+      out.push('<hr class="my-2 border-zinc-200 dark:border-zinc-700" />');
+      continue;
+    }
+
+    const h3 = line.match(/^###\s+(.+)$/);
+    if (h3) {
+      if (inList) {
+        out.push('</ul>');
+        inList = false;
+      }
+      out.push(`<h3 class="text-xs font-extrabold text-zinc-800 dark:text-zinc-200 mt-3 mb-1">${inline(h3[1])}</h3>`);
+      continue;
+    }
+
+    const h4 = line.match(/^####\s+(.+)$/);
+    if (h4) {
+      if (inList) {
+        out.push('</ul>');
+        inList = false;
+      }
+      out.push(`<h4 class="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 mt-2 mb-0.5">${inline(h4[1])}</h4>`);
+      continue;
+    }
+
+    const li = line.match(/^-\s+(.+)$/);
+    if (li) {
+      if (!inList) {
+        out.push('<ul class="list-disc pl-4 space-y-0.5">');
+        inList = true;
+      }
+      out.push(`<li class="text-[11px] leading-relaxed text-zinc-700 dark:text-zinc-300">${inline(li[1])}</li>`);
+      continue;
+    }
+
+    if (inList) {
+      out.push('</ul>');
+      inList = false;
+    }
+    out.push(`<p class="text-[11px] leading-relaxed text-zinc-700 dark:text-zinc-300">${inline(line)}</p>`);
+  }
+
+  if (inList) out.push('</ul>');
+  return out.join('\n');
 }
 
 function namingOptionsToItems(options: NamingOption[]): LaunchStageItem[] {
@@ -937,6 +1010,157 @@ const AssetItemRow: React.FC<{
   );
 };
 
+const MarketStudyItemRow: React.FC<{
+  item: LaunchStageItem;
+  stageId: string;
+  launch: ProductLaunch;
+  onToggle: (stageId: string, itemId: string) => void;
+  onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
+  blocked: boolean;
+  onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
+}> = ({ item, stageId, launch, onToggle, onUpdateItem, blocked, onGenerateAiItem }) => {
+  const [expanded, setExpanded] = useState(false);
+  const [tab, setTab] = useState<'view' | 'raw'>('view');
+  const [markdownValue, setMarkdownValue] = useState(item.aiContent || '');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setMarkdownValue(item.aiContent || '');
+  }, [item.aiContent]);
+
+  const copyToClipboard = async () => {
+    try {
+      await navigator.clipboard.writeText(markdownValue);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // ignore
+    }
+  };
+
+  return (
+    <div className={`border rounded-xl transition-all ${expanded ? 'bg-zinc-50/80 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700' : 'border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/20'}`}>
+      {/* Main row */}
+      <div
+        className={`flex items-center gap-2 py-2 px-2 rounded-xl cursor-pointer ${blocked ? 'opacity-60' : ''}`}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {/* Checkbox */}
+        <button
+          onClick={e => {
+            e.stopPropagation();
+            !blocked && item.description && onToggle(stageId, item.id);
+          }}
+          disabled={blocked || !item.description}
+          className="shrink-0 cursor-pointer disabled:cursor-not-allowed"
+          title={!item.description ? 'Guarda un name primero' : (blocked ? 'Completa la etapa anterior primero' : (item.completed ? 'Marcar como pendiente' : 'Marcar como completado'))}
+        >
+          {item.completed ? (
+            <div className="w-5 h-5 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#00c896' }}>
+              <Check className="w-3 h-3 text-white stroke-[3]" />
+            </div>
+          ) : (
+            <Circle className="w-5 h-5 text-zinc-300 dark:text-zinc-600" />
+          )}
+        </button>
+
+        {/* Title */}
+        <div className="flex-1 min-w-0">
+          <span className={`text-xs font-medium truncate ${item.completed ? 'text-zinc-400 dark:text-zinc-500 line-through' : 'text-zinc-700 dark:text-zinc-300'}`}>
+            {item.description}
+          </span>
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+          {!blocked && onGenerateAiItem && item.description && (
+            <button
+              onClick={() => onGenerateAiItem(launch, 'mercado', item)}
+              className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition cursor-pointer"
+              title="Generar contenido con IA para este item"
+            >
+              <Sparkles className="w-3 h-3" />
+              Generar
+            </button>
+          )}
+          {expanded ? (
+            <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+          )}
+        </div>
+      </div>
+
+      {/* Expanded content */}
+      <AnimatePresence>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-visible"
+          >
+            <div className="px-2 pb-3 pt-1 space-y-2" onClick={e => e.stopPropagation()}>
+              {/* Tabs */}
+              <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-700">
+                <div className="flex">
+                  <button
+                    onClick={() => setTab('view')}
+                    className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition ${
+                      tab === 'view'
+                        ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                        : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+                    }`}
+                  >
+                    Vista
+                  </button>
+                  <button
+                    onClick={() => setTab('raw')}
+                    className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition ${
+                      tab === 'raw'
+                        ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                        : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+                    }`}
+                  >
+                    Markdown
+                  </button>
+                </div>
+                {tab === 'raw' && (
+                  <button
+                    onClick={copyToClipboard}
+                    className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition"
+                  >
+                    {copied ? <CheckCircle2 className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                    {copied ? 'Copiado' : 'Copiar'}
+                  </button>
+                )}
+              </div>
+
+              {tab === 'view' ? (
+                <div
+                  className="p-3 border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-900 overflow-y-auto max-h-[60vh]"
+                  dangerouslySetInnerHTML={{ __html: markdownToHtml(markdownValue) }}
+                />
+              ) : (
+                <textarea
+                  value={markdownValue}
+                  onChange={e => {
+                    setMarkdownValue(e.target.value);
+                    onUpdateItem(stageId, item.id, { aiContent: e.target.value });
+                  }}
+                  rows={calculateRows(markdownValue, 6, 24)}
+                  className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y font-mono"
+                  placeholder="Estudio de mercado en markdown..."
+                />
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
 const StageItemRow: React.FC<{
   item: LaunchStageItem;
   stageId: string;
@@ -950,7 +1174,6 @@ const StageItemRow: React.FC<{
   onGenerateImage?: (item: LaunchStageItem) => void;
   onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
-  onOpenAiResults?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
 }> = ({
   item,
   stageId,
@@ -963,8 +1186,7 @@ const StageItemRow: React.FC<{
   autoEdit,
   onGenerateImage,
   onGenerateAi,
-  onGenerateAiItem,
-  onOpenAiResults
+  onGenerateAiItem
 }) => {
   const [editing, setEditing] = useState<'desc' | 'cost' | 'notes' | null>(
     autoEdit ? 'desc' : null
@@ -1084,16 +1306,6 @@ const StageItemRow: React.FC<{
             <Sparkles className="w-3 h-3" />
             Generar
           </button>
-          {onOpenAiResults && (
-            <button
-              onClick={() => onOpenAiResults(launch, stageType as LaunchAiStage)}
-              className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition cursor-pointer select-none"
-              title="Ver resultado de IA de esta etapa"
-            >
-              <Eye className="w-3 h-3" />
-              Ver resultado
-            </button>
-          )}
         </div>
       )}
 
@@ -1652,17 +1864,19 @@ const StageSection: React.FC<{
                   )}
                   {launch.aiResults?.[stage.type] ? 'Regenerar' : 'Generar'}
                 </button>
-                <button
-                  onClick={e => {
-                    e.stopPropagation();
-                    onOpenAiResults(launch, stage.type);
-                  }}
-                  disabled={isGenerating}
-                  className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <Eye className="w-3 h-3" />
-                  Ver resultado
-                </button>
+                {stage.type !== 'mercado' && (
+                  <button
+                    onClick={e => {
+                      e.stopPropagation();
+                      onOpenAiResults(launch, stage.type);
+                    }}
+                    disabled={isGenerating}
+                    className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <Eye className="w-3 h-3" />
+                    Ver resultado
+                  </button>
+                )}
                 {stage.type === 'assets' && stage.items.length > 0 && (
                   (() => {
                     const { copTotal, otherItems } = calcAssetsInvestment(stage.items, launch.country);
@@ -1827,6 +2041,17 @@ const StageSection: React.FC<{
                           onGenerateAiItem={onGenerateAiItem}
                         />
                       )
+                    ) : stage.type === 'mercado' ? (
+                      <MarketStudyItemRow
+                        key={item.id}
+                        item={item}
+                        stageId={stage.id}
+                        launch={launch}
+                        onToggle={onToggleItem}
+                        onUpdateItem={onUpdateItem}
+                        blocked={blocked}
+                        onGenerateAiItem={onGenerateAiItem}
+                      />
                     ) : (
                       <StageItemRow
                         key={item.id}
@@ -1842,7 +2067,6 @@ const StageSection: React.FC<{
                         onGenerateImage={onGenerateImageItem}
                         onGenerateAi={onGenerateAi}
                         onGenerateAiItem={onGenerateAiItem}
-                        onOpenAiResults={onOpenAiResults}
                       />
                     )
                   )}
