@@ -4,13 +4,13 @@
 
 ### Requirement: Model upgrade for creative text generation
 
-All creative text generation calls in the launch workflow MUST use model `gemini-3.1-thinking` with temperature fixed at `0.7`.
+All creative text generation calls in the launch workflow MUST use model `gemini-3.1-pro-preview` with temperature fixed at `0.7`.
 
 #### Scenario: New market study uses upgraded model
 
 - GIVEN a launch with no AI-generated content
 - WHEN the user starts the market study stage
-- THEN the request MUST use `gemini-3.1-thinking` at temperature `0.7`
+- THEN the request MUST use `gemini-3.1-pro-preview` at temperature `0.7`
 
 ### Requirement: Four-stage sequential pipeline
 

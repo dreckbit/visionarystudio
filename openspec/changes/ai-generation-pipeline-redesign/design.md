@@ -2,13 +2,13 @@
 
 ## Technical Approach
 
-Replace the single `generateStudio` call with four explicit, sequential service methods. Each method loads its own prompt, calls `GeminiTextProvider` with `gemini-3.1-thinking` / temperature 0.7, validates the returned structure, and writes the result back to the launch. `ProductLaunch.tsx` orchestrates the wizard, pauses at naming for user selection, then resumes through assets/landing and covers. Stage locking reuses `isStageBlocked` after reordering `LAUNCH_STAGES` so the dependency chain matches the pipeline.
+Replace the single `generateStudio` call with four explicit, sequential service methods. Each method loads its own prompt, calls `GeminiTextProvider` with `gemini-3.1-pro-preview` / temperature 0.7, validates the returned structure, and writes the result back to the launch. `ProductLaunch.tsx` orchestrates the wizard, pauses at naming for user selection, then resumes through assets/landing and covers. Stage locking reuses `isStageBlocked` after reordering `LAUNCH_STAGES` so the dependency chain matches the pipeline.
 
 ## Architecture Decisions
 
 | Decision | Choice | Rationale |
 |---|---|---|
-| Model & temperature | `gemini-3.1-thinking` at `0.7` for all creative text calls, passed explicitly by each service method | Spec requirement; keeps provider pass-through so future model changes are single-line, and the requirement is verifiable in code. |
+| Model & temperature | `gemini-3.1-pro-preview` at `0.7` for all creative text calls, passed explicitly by each service method | Spec requirement; keeps provider pass-through so future model changes are single-line, and the requirement is verifiable in code. |
 | Service shape | Five methods (`generateMarketStudy`, `generateNaming`, `generateAssets`, `generateLanding`, `generateCovers`) instead of `generateStudio` | Each stage has distinct inputs, outputs and validators; matches the spec's data contract. |
 | Stage order | Keep `assets` (order 2), `covers` (order 3), `landing` (order 4) as defined in `LAUNCH_STAGES` | Avoids breaking existing progress calculation, tests, and UI ordering. Covers depends on both market study and naming; landing depends on the same. |
 | Naming pause | `ProductLaunch.tsx` stops after naming until `handleUpdateLaunch` marks naming completed | Reuses existing `NamingEditor` accept flow; no new UI components. |
@@ -90,8 +90,8 @@ select reference images                            /api/ai/gemini-image/generate
 
 | File | Action | Description |
 |---|---|---|
-| `src/infrastructure/ai/providers/GeminiTextProvider.ts` | Modify | Pass `model` and `temperature` through; default to `gemini-3.1-thinking` / `0.7` only when caller omits them. |
-| `src/application/ai/LaunchAiService.ts` | Modify | Replace unified studio entry with five stage methods (`generateMarketStudy`, `generateNaming`, `generateAssets`, `generateLanding`, `generateCovers`); keep `regeneratePiece` for single-item edits and update it to `gemini-3.1-thinking` / `0.7`. |
+| `src/infrastructure/ai/providers/GeminiTextProvider.ts` | Modify | Pass `model` and `temperature` through; default to `gemini-3.1-pro-preview` / `0.7` only when caller omits them. |
+| `src/application/ai/LaunchAiService.ts` | Modify | Replace unified studio entry with five stage methods (`generateMarketStudy`, `generateNaming`, `generateAssets`, `generateLanding`, `generateCovers`); keep `regeneratePiece` for single-item edits and update it to `gemini-3.1-pro-preview` / `0.7`. |
 | `src/application/ai/LaunchAiService.test.ts` | Modify | Add tests for the four stage methods and validators. |
 | `src/application/ai/promptLoaders.ts` | Modify | No new files; existing stage map reused. |
 | `src/application/ai/resultConverters.ts` | Modify | Add per-stage parsers for naming options, assets mapping, landing mapping, and bilingual covers. |
@@ -151,7 +151,7 @@ The existing `NamingEditor` component MUST validate the edited/selected promise 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
 | Higher latency from four sequential AI calls | High | Each stage is independently triggerable; users can run only the stages they need. |
-| `gemini-3.1-thinking` availability or cost changes | Medium | Provider abstraction remains; fallback model can be configured in `AiConfig` without touching consumers. |
+| `gemini-3.1-pro-preview` availability or cost changes | Medium | Provider abstraction remains; fallback model can be configured in `AiConfig` without touching consumers. |
 | Reference-image payload size limits | Medium | `ImageGenerationService` caps and filters images before sending; future slice can add resizing. |
 
 ## Chained PR Plan
@@ -168,5 +168,5 @@ Each PR includes its own tests and docs; no PR mixes stages. Estimates are rough
 
 ## Open Questions
 
-- [x] `regeneratePiece` will be kept for single-item edits and updated to use `gemini-3.1-thinking` / `0.7`.
+- [x] `regeneratePiece` will be kept for single-item edits and updated to use `gemini-3.1-pro-preview` / `0.7`.
 - [ ] Do we want per-stage retry buttons in `LaunchAiModal` for the new four-stage flow? (Decision deferred to implementation.)

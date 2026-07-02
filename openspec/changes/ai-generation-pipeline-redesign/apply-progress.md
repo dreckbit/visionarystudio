@@ -25,7 +25,7 @@
 #### Task 2.3 — `generateNaming` service method
 - [x] Implemented `LaunchAiService.generateNaming(launch, analysis, onProgress)`:
   - Loads the existing `naming-promise` prompt.
-  - Sends request with `model: 'gemini-3.1-thinking'` and `temperature: 0.7`.
+  - Sends request with `model: 'gemini-3.1-pro-preview'` and `temperature: 0.7`.
   - Parses output with `parseNamingOptions`.
   - Validates with `validateNamingOutput` and throws `AiValidationError` on failure.
   - Emits progress events.
@@ -43,7 +43,7 @@
 ### Task 3.1 — `generateAssets` service method and prompt
 - [x] Implemented `LaunchAiService.generateAssets(launch, analysis, onProgress)`:
   - Loads the existing `assets` prompt.
-  - Sends request with `model: 'gemini-3.1-thinking'` and `temperature: 0.7`.
+  - Sends request with `model: 'gemini-3.1-pro-preview'` and `temperature: 0.7`.
   - Injects `chosenName`, `chosenPromise`, and `marketInsight.*` fields via `fillPrompt`.
   - Reuses existing `assetsResultToItems` to parse text into `LaunchStageItem[]`.
   - Validates only that at least one item was produced; throws `AiValidationError` on empty output.
@@ -70,7 +70,7 @@
 - [x] Added `parseLandingOutput` to `src/application/ai/resultConverters.ts` as a thin wrapper over the existing `landingResultToItems` splitter, keeping the parsing surface consistent with the other stage parsers.
 - [x] Implemented `LaunchAiService.generateLanding(launch, analysis, onProgress)`:
   - Loads the existing `landing` prompt.
-  - Sends request with `model: 'gemini-3.1-thinking'` and `temperature: 0.7`.
+  - Sends request with `model: 'gemini-3.1-pro-preview'` and `temperature: 0.7`.
   - Injects `chosenName`, `chosenPromise`, and `marketInsight.*` fields via `fillPrompt`.
   - Forwards up to 4 reference images, consistent with the other visual stages.
   - Parses output with `parseLandingOutput` into `LaunchStageItem[]`.
@@ -132,7 +132,7 @@
   - Returns `{ ok, field }` shape consistent with existing validators.
 - [x] Implemented `LaunchAiService.generateCovers(launch, analysis, onProgress)`:
   - Loads the existing `covers` prompt.
-  - Calls `GeminiTextProvider` with `model: 'gemini-3.1-thinking'` and `temperature: 0.7`.
+  - Calls `GeminiTextProvider` with `model: 'gemini-3.1-pro-preview'` and `temperature: 0.7`.
   - Forwards up to 4 reference images after filtering for `data:image/` URLs.
   - Parses the response with `parseCoversOutput` and validates with `validateCoversOutput`.
   - Throws `AiValidationError` on structural failure, preserving prior successful stages.

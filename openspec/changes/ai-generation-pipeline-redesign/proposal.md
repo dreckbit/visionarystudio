@@ -2,7 +2,7 @@
 
 ## Summary
 
-Replace the single-shot `gemini-2.5-flash` AI call in the product-launch workflow with a four-stage sequential pipeline driven by `gemini-3.1-thinking` at temperature 0.7. The new stages are market study, naming (five options with manual user selection), assets + landing page, and dedicated cover generation. Reference images will flow through to the image generation model, capped at four, and cover prompts will be strengthened with bilingual output and visual reference analysis.
+Replace the single-shot `gemini-2.5-flash` AI call in the product-launch workflow with a four-stage sequential pipeline driven by `gemini-3.1-pro-preview` at temperature 0.7. The new stages are market study, naming (five options with manual user selection), assets + landing page, and dedicated cover generation. Reference images will flow through to the image generation model, capped at four, and cover prompts will be strengthened with bilingual output and visual reference analysis.
 
 ## Motivation
 
@@ -11,7 +11,7 @@ The current unified JSON generation produces poor-quality results: covers ignore
 ## Goals
 
 - Split generation into four sequential calls that produce `marketInsight`, naming options, assets/landing content, and covers.
-- Upgrade all creative text generation to `gemini-3.1-thinking` with temperature fixed at 0.7.
+- Upgrade all creative text generation to `gemini-3.1-pro-preview` with temperature fixed at 0.7.
 - Generate five naming options and let the user choose `chosenName` and `chosenPromise` through the existing `NamingEditor` UI.
 - Enforce a maximum of seven words for promises and five words for cover headlines.
 - Forward up to four reference images through `ImageGenerationModal` → `ImageGenerationService` → `GeminiImageProvider` → `/api/ai/gemini-image/generate` → Gemini `interactions` API.
@@ -42,7 +42,7 @@ The current unified JSON generation produces poor-quality results: covers ignore
 
 ### Technical Changes
 
-- Update `GeminiTextProvider.ts` to use `gemini-3.1-thinking` and temperature 0.7.
+- Update `GeminiTextProvider.ts` to use `gemini-3.1-pro-preview` and temperature 0.7.
 - Refactor `LaunchAiService.ts` from one unified call into four sequential calls with per-stage schemas.
 - Update `promptLoaders.ts` and `resultConverters.ts` for new outputs.
 - Update `studioSchema.ts` and `types.ts` for `marketInsight`, naming options, chosen fields, and bilingual cover prompts.
@@ -54,7 +54,7 @@ The current unified JSON generation produces poor-quality results: covers ignore
 | Risk | Likelihood | Mitigation |
 |---|---|---|
 | Higher latency from four sequential calls | High | Cache intermediate results and support per-stage regeneration. |
-| `gemini-3.1-thinking` availability or cost changes | Medium | Keep provider abstraction; evaluate fallback in design phase. |
+| `gemini-3.1-pro-preview` availability or cost changes | Medium | Keep provider abstraction; evaluate fallback in design phase. |
 | Reference-image payload size limits | Medium | Resize and cap images at four before sending to the API. |
 
 ## Rollback Plan

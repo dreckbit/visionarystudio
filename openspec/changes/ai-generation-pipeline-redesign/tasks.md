@@ -28,7 +28,7 @@ Chain strategy: feature-branch-chain
 
 ## PR Slice 1: Model upgrade + market study
 
-- [x] 1.1 Update `src/infrastructure/ai/providers/GeminiTextProvider.ts` to default to `gemini-3.1-thinking` / `0.7` and update `regeneratePiece` in `src/application/ai/LaunchAiService.ts` to use the same model/temp with `responseFormat: 'json'`. Add/update tests.
+- [x] 1.1 Update `src/infrastructure/ai/providers/GeminiTextProvider.ts` to default to `gemini-3.1-pro-preview` / `0.7` and update `regeneratePiece` in `src/application/ai/LaunchAiService.ts` to use the same model/temp with `responseFormat: 'json'`. Add/update tests.
 - [x] 1.2 Add `marketInsight` / `marketAngle` to `src/types.ts`, add `validateMarketStudyOutput` to `src/application/ai/studioSchema.ts`, implement `generateMarketStudy` in `src/application/ai/LaunchAiService.ts`, and update `public/ai-prompts/market-study.md`. Add tests (RED→GREEN).
 
 ## PR Slice 2: Naming editor wiring
