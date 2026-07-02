@@ -950,6 +950,7 @@ const StageItemRow: React.FC<{
   onGenerateImage?: (item: LaunchStageItem) => void;
   onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
+  onOpenAiResults?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
 }> = ({
   item,
   stageId,
@@ -962,7 +963,8 @@ const StageItemRow: React.FC<{
   autoEdit,
   onGenerateImage,
   onGenerateAi,
-  onGenerateAiItem
+  onGenerateAiItem,
+  onOpenAiResults
 }) => {
   const [editing, setEditing] = useState<'desc' | 'cost' | 'notes' | null>(
     autoEdit ? 'desc' : null
@@ -1082,6 +1084,16 @@ const StageItemRow: React.FC<{
             <Sparkles className="w-3 h-3" />
             Generar
           </button>
+          {onOpenAiResults && (
+            <button
+              onClick={() => onOpenAiResults(launch, stageType as LaunchAiStage)}
+              className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition cursor-pointer select-none"
+              title="Ver resultado de IA de esta etapa"
+            >
+              <Eye className="w-3 h-3" />
+              Ver resultado
+            </button>
+          )}
         </div>
       )}
 
@@ -1830,6 +1842,7 @@ const StageSection: React.FC<{
                         onGenerateImage={onGenerateImageItem}
                         onGenerateAi={onGenerateAi}
                         onGenerateAiItem={onGenerateAiItem}
+                        onOpenAiResults={onOpenAiResults}
                       />
                     )
                   )}
