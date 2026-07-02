@@ -1,7 +1,7 @@
 # Apply Progress: AI Generation Pipeline Redesign
 
-**Status:** `in_progress`
-**Current PR Slice:** 5 / 6 — Covers + reference-image forwarding complete
+**Status:** `complete`
+**Current PR Slice:** 6 / 6 — UI orchestration wiring complete
 **Mode:** Strict TDD
 
 ## What was done in previous slices
@@ -185,9 +185,60 @@
 - `pnpm lint` (`tsc --noEmit`) — passing.
 - `pnpm build` — passing.
 
+## What was done in this slice
+
+### Task 6.1 — UI orchestration wiring for the four-stage pipeline
+
+- [x] Added `data-testid={`stage-${stage.type}`}` to `StageSection` in `src/components/ProductLaunch.tsx` so tests can target each stage card.
+- [x] Disabled the stage-level **Generar** button when the stage is blocked (`disabled={isGenerating || blocked}`).
+- [x] Passed `disabled={blocked}` into `NamingEditor` and disabled its internal **Generar Naming con IA** button when blocked.
+- [x] Removed the top-level **Generar Estudio Completo** / **Generar con IA** button and the unused `USE_UNIFIED_STUDIO` feature flag from `ProductLaunch.tsx`.
+- [x] Wired `StageSection` to `handleGeneratePipelineStage`, which dispatches to the correct per-stage handler:
+  - `mercado` → `handleGenerateMarketStudy`
+  - `naming` → `handleGenerateNaming`
+  - `assets` → `handleGenerateAssets`
+  - `landing` → `handleGenerateLanding`
+  - `covers` → `handleGenerateCovers`
+- [x] Removed the now-unused `handleGenerateAllAi`, `handleGenerateStudio`, and `handleGenerateStageAi` callbacks.
+- [x] Updated `src/components/ProductLaunch.deps.test.ts`:
+  - Split callbacks into `consumersRequiringSetLaunches` and `consumersReadingLaunches` to reflect the new pipeline handlers that only need the current dispatcher, not the `launches` array.
+  - Added new handlers (`handleGenerateMarketStudy`, `handleGenerateNaming`, `handleGenerateAssets`, `handleGenerateLanding`, `handleGenerateCovers`, `handleUpdateLaunch`) and removed deleted ones.
+
+### Task 6.2 — Component tests for the pipeline flow
+
+- [x] Added `src/components/ProductLaunch.test.tsx` scenarios covering:
+  - Market-study generation persists `marketInsight` and completes the `mercado` stage.
+  - Naming generation is disabled until the `mercado` stage is completed.
+  - Naming generation produces 5 options and pauses the stage until the user accepts a name/promise.
+  - `assets` and `landing` generation are disabled until naming is accepted.
+  - `assets` and `landing` generation are enabled after naming is accepted.
+  - `assets` generation applies parsed items to the assets stage.
+  - `landing` generation applies parsed items to the landing stage.
+  - `covers` generation is disabled until both `assets` and `landing` have AI content.
+  - `covers` generation is enabled once `assets` and `landing` have AI content.
+  - `covers` generation applies bilingual prompts to the covers stage.
+  - Validation errors from the pipeline stage propagate as error toasts.
+- [x] Mocked `LaunchAiService` with a class-based `mockImplementation` so `new LaunchAiService(...)` works in component tests.
+- [x] Added a local `expectDisabled` helper to avoid relying on `@testing-library/jest-dom` matchers that are not installed.
+
+## TDD Cycle Evidence
+
+| Task | Test File | Layer | Safety Net | RED | GREEN | TRIANGULATE | REFACTOR |
+|------|-----------|-------|------------|-----|-------|-------------|----------|
+| 6.1 stage locking / disabled states | `src/components/ProductLaunch.test.tsx` | Component | ✅ 15/15 | ✅ Written | ✅ Passed | ✅ 4 cases | ✅ Clean |
+| 6.1 pipeline dispatch wiring | `src/components/ProductLaunch.test.tsx` | Component | ✅ 15/15 | ✅ Written | ✅ Passed | ✅ 4 cases | ✅ Clean |
+| 6.1 deps test update | `src/components/ProductLaunch.deps.test.ts` | Static | ✅ 26/26 | ✅ Written | ✅ Passed | ✅ Split lists | ✅ Clean |
+| 6.2 validation error toast | `src/components/ProductLaunch.test.tsx` | Component | ✅ 15/15 | ✅ Written | ✅ Passed | ✅ Single | ✅ Clean |
+
+## Verification
+
+- `pnpm test` — 349 tests passing (26 test files).
+- `pnpm lint` (`tsc --noEmit`) — passing.
+- `pnpm build` — passing.
+
 ## What remains (next slices)
 
-- [ ] **PR Slice 6:** UI orchestration wiring (`ProductLaunch.tsx` four-stage flow, stage locking, toasts, tests).
+- [x] All PR slices complete.
 
 ## Risks
 
