@@ -110,7 +110,7 @@ export interface KeywordTrackingEntry {
    ═══════════════════════════════════════════════════════ */
 
 export type LaunchStatus = 'en_desarrollo' | 'pausado' | 'lanzado' | 'cancelado';
-export type LaunchStageType = 'mercado' | 'assets' | 'covers' | 'landing' | 'checkout' | 'campaign';
+export type LaunchStageType = 'mercado' | 'naming' | 'assets' | 'covers' | 'landing' | 'checkout' | 'campaign';
 
 export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number; defaultItems: string[] }[] = [
   {
@@ -122,9 +122,15 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
     ]
   },
   {
+    type: 'naming',
+    name: 'Naming & Promesa',
+    order: 1,
+    defaultItems: []
+  },
+  {
     type: 'assets',
     name: 'Assets Creativos',
-    order: 1,
+    order: 2,
     defaultItems: [
       'Ángulo de Beneficio Específico',
       'Ángulo Emocional',
@@ -138,7 +144,7 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
   {
     type: 'covers',
     name: 'Covers',
-    order: 2,
+    order: 3,
     defaultItems: [
       'Cover - Beneficio Específico',
       'Cover - Emocional',
@@ -150,7 +156,7 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
   {
     type: 'landing',
     name: 'Landing Page',
-    order: 3,
+    order: 4,
     defaultItems: [
       'Above the fold con oferta clara',
       'GIF / imagen principal',
@@ -163,7 +169,7 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
   {
     type: 'checkout',
     name: 'Checkout / Releaf',
-    order: 4,
+    order: 5,
     defaultItems: [
       'Ofertas de cantidad configuradas',
       'Descuento al cerrar ventana',
@@ -174,7 +180,7 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
   {
     type: 'campaign',
     name: 'Campaña',
-    order: 5,
+    order: 6,
     defaultItems: [
       'Facebook Ads configurado',
       'TikTok Ads configurado',
@@ -230,13 +236,37 @@ export interface LaunchLogEntry {
 }
 
 export interface AiGeneratedContent {
+  naming: string;
   mercado: string;
   assets: string;
   covers: string;
   landing: string;
 }
 
-export type LaunchAiStage = 'mercado' | 'assets' | 'covers' | 'landing';
+export type LaunchAiStage = 'naming' | 'mercado' | 'assets' | 'covers' | 'landing';
+
+/** Una opción de naming generada por IA. */
+export interface NamingOption {
+  name: string;
+  promise: string;
+  rationale: string;
+}
+
+export interface MarketInsight {
+  painPoint?: string;
+  dreamOutcome?: string;
+  buyerAvatar?: string;
+  buyerStrata?: string;
+  localSlang?: string;
+  fears?: string;
+  objections?: string;
+  /** Frase que cambia el enfoque de venta (sinónimo de sellingAngle). */
+  sellingAngle?: string;
+  verdict?: string;
+  offerAngle?: string;
+  /** Frase consolidada del ángulo de mercado, usada por las etapas posteriores. */
+  marketAngle?: string;
+}
 
 export interface ProductLaunch {
   id: number;
@@ -256,7 +286,35 @@ export interface ProductLaunch {
   supplierConfirmed: boolean;
   log: LaunchLogEntry[];
   aiResults?: AiGeneratedContent;
+  /**
+   * Resultado del estudio unificado en una sola llamada. Convive con
+   * `aiResults` (legacy per-stage) durante la transición. Cuando el
+   * feature flag `USE_UNIFIED_STUDIO` está activo, este es el campo
+   * que consume la UI para distribuir el contenido a cada stage.
+   */
+  studio?: UnifiedStudio;
+  chosenName?: string;
+  chosenPromise?: string;
+  marketInsight?: MarketInsight;
 }
+
+/* ═══════════════════════════════════════════════════════
+   STUDIO PIECE PATCH (regeneración puntual de una pieza)
+   ═══════════════════════════════════════════════════════ */
+
+/** Which section of the studio a single piece belongs to. */
+export type StudioPieceType = 'asset' | 'cover' | 'landing';
+
+/**
+ * A single piece of the studio that the user asked to regenerate. The
+ * `type` discriminant tells the validator which shape the `patch` field
+ * must follow. Used by `regeneratePiece` to scope the request and by
+ * `applyStudioPatch` to know which array index to update.
+ */
+export type StudioPiecePatch =
+  | { type: 'asset'; index: number; patch: StudioAssetAngle }
+  | { type: 'cover'; index: number; patch: StudioCoverSpec }
+  | { type: 'landing'; index: number; patch: StudioLandingSection };
 
 export interface StoreTrackingEntry {
   id: string;
@@ -270,4 +328,102 @@ export interface StoreTrackingEntry {
   tiktokAdLibraryLink: string;
   comment: string;
   photo?: string;
+}
+
+/* ═══════════════════════════════════════════════════════
+   UNIFIED STUDIO (estudio completo en una sola llamada)
+   ═══════════════════════════════════════════════════════
+
+   Modelo alternativo al flujo per-stage: un único prompt devuelve
+   este JSON estricto y el sistema lo reparte a las variables
+   compartidas (chosenName, marketInsight, etc.) y a los items de
+   cada stage. Convive con el flujo legacy (`aiResults`) y vive en
+   un campo aparte para permitir el feature flag `USE_UNIFIED_STUDIO`.
+*/
+
+/** Estilos de composición A–E para los covers (definidos en covers-generic.md). */
+export type CompositionStyle = 'A' | 'B' | 'C' | 'D' | 'E';
+
+/** Los 5 ángulos canónicos del flujo de covers/ads. */
+export const COVER_ANGLES = [
+  'Beneficio Específico',
+  'Emocional',
+  'Comparación',
+  'Validación',
+  'Testimonio',
+] as const;
+export type CoverAngle = (typeof COVER_ANGLES)[number];
+
+/** Las 7 secciones canónicas de la landing page. */
+export const LANDING_SECTIONS = [
+  'Above the Fold',
+  'Agitación del Dolor',
+  'Solución + Demostración',
+  'Autoridad Técnica',
+  'Tabla Comparativa',
+  'Prueba Social',
+  'Cierre + FAQ + CTA',
+] as const;
+export type LandingSectionKey = (typeof LANDING_SECTIONS)[number];
+
+/** Sección del bloque "producto" del estudio unificado. */
+export interface StudioProduct {
+  name: string;
+  chosenName: string;
+  chosenPromise: string;
+}
+
+/** Sección del bloque "mercado" del estudio unificado. */
+export interface StudioMarket {
+  painPoint: string;
+  dreamOutcome: string;
+  buyerAvatar: string;
+  strata: string;
+  localSlang: string[];
+  fears: string[];
+  objections: string[];
+  marketAngle: string;
+  verdict: string;
+}
+
+/** Un ángulo de assets creativos (voice-over + visual scene). */
+export interface StudioAssetAngle {
+  angle: string;
+  scene: string;
+  sampleContext: string;
+  script: string;
+}
+
+/** Una especificación de cover (ads) con el prompt de imagen curado. */
+export interface StudioCoverSpec {
+  angle: CoverAngle;
+  trigger: string;
+  composition: CompositionStyle;
+  /** Titular del cover, ≤ 5 palabras. */
+  headline: string;
+  /** Prompt de imagen en español (lo que se envía al generador de imágenes). */
+  imagePrompt: string;
+  /** Versión refinada en inglés (opcional, preferida por el image provider). */
+  imagePromptEn?: string;
+}
+
+/** Una sección de la landing page con su copy y el visual sugerido. */
+export interface StudioLandingSection {
+  section: LandingSectionKey;
+  copy: string;
+  visualSuggestion: string;
+}
+
+/**
+ * Documento raíz que produce el prompt maestro del estudio unificado.
+ * Validado con `parseAndValidateStudio` en `studioSchema.ts` antes de
+ * ser repartido al lanzamiento.
+ */
+export interface UnifiedStudio {
+  schemaVersion: 1;
+  product: StudioProduct;
+  market: StudioMarket;
+  assets: StudioAssetAngle[];
+  covers: StudioCoverSpec[];
+  landing: StudioLandingSection[];
 }

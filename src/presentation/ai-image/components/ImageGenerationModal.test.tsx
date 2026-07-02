@@ -39,6 +39,6 @@ describe('ImageGenerationModal', () => {
     expect(screen.getByText(/Imágenes de referencia/i)).toBeTruthy();
     expect(screen.getByText(/Esfuerzo/i)).toBeTruthy();
     expect(screen.getByText(/Aspect Ratio/i)).toBeTruthy();
-    expect(screen.getByText(/Prompts por item/i)).toBeTruthy();
+    expect(screen.getByText(/Prompts que se enviarán/i)).toBeTruthy();
   });
 });

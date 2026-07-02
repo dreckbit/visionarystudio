@@ -2,6 +2,28 @@ import 'dotenv/config';
 import cors from 'cors';
 import express, { Request, Response } from 'express';
 import logger from './logger.js';
+import {
+  buildGeminiTextRequestBody,
+  parseGeminiTextResponse,
+  GeminiTextInput,
+  GeminiApiResponse,
+  GeminiRequestBuildError,
+} from './geminiTextHandler.js';
+
+function formatBuildError(error: GeminiRequestBuildError): string {
+  switch (error.kind) {
+    case 'missing_user_prompt':
+      return 'El campo userPrompt es requerido';
+    case 'invalid_response_format':
+      return 'responseFormat inválido. Valores válidos: json';
+    case 'invalid_thinking_budget':
+      return 'thinking.budgetTokens debe ser un número >= 0';
+    default: {
+      const _exhaustive: never = error;
+      return 'Solicitud inválida';
+    }
+  }
+}
 
 interface ProviderConfig {
   endpoint: string;
@@ -212,54 +234,24 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
     return res.status(500).json({ error: 'API key de Gemini no configurada en el servidor' });
   }
 
-  const {
-    systemPrompt,
-    userPrompt,
-    images = [],
-    temperature = 0.7,
-    maxTokens = 4096,
-    model = 'gemini-2.5-flash',
-  } = req.body;
-
-  if (!userPrompt || typeof userPrompt !== 'string') {
-    return res.status(400).json({ error: 'El campo userPrompt es requerido' });
+  const input = req.body as GeminiTextInput;
+  const built = buildGeminiTextRequestBody(input, apiKey);
+  if (!built.ok) {
+    return res.status(400).json({ error: formatBuildError(built.error) });
   }
 
-  const contents: { role: string; parts: { text?: string; inlineData?: { mimeType: string; data: string } }[] }[] = [
-    {
-      role: 'user',
-      parts: [{ text: userPrompt }],
-    },
-  ];
-
-  if (images && Array.isArray(images)) {
-    for (const img of images) {
-      if (img.type === 'base64' && img.mimeType && img.data) {
-        contents[0].parts.push({
-          inlineData: { mimeType: img.mimeType, data: img.data },
-        });
-      }
-    }
-  }
-
-  const body: Record<string, unknown> = {
-    contents,
-    generationConfig: {
-      temperature,
-      maxOutputTokens: maxTokens,
-    },
-  };
-
-  if (systemPrompt && typeof systemPrompt === 'string') {
-    body.systemInstruction = { parts: [{ text: systemPrompt }] };
-  }
+  const { body } = built;
+  const model = input.model ?? 'gemini-2.5-flash';
 
   try {
     logger.info('[Gemini Text] Request:', {
       model,
-      userPromptLength: userPrompt?.length ?? 0,
-      systemPromptLength: systemPrompt?.length ?? 0,
-      imageCount: images?.length ?? 0,
+      userPromptLength: input.userPrompt?.length ?? 0,
+      systemPromptLength: input.systemPrompt?.length ?? 0,
+      imageCount: input.images?.length ?? 0,
+      responseFormat: input.responseFormat ?? 'none',
+      thinkingBudget: body.generationConfig.thinkingConfig?.thinkingBudget ?? 0,
+      includeThoughts: body.generationConfig.thinkingConfig?.includeThoughts ?? false,
     });
 
     const response = await fetch(
@@ -279,8 +271,7 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
     const rawText = await response.text();
     logger.info('[Gemini Text] Response status:', response.status, 'body preview:', rawText.slice(0, 1000));
 
-    const data = JSON.parse(rawText) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    const data = JSON.parse(rawText) as GeminiApiResponse & {
       error?: { message?: string; code?: number | string; status?: string };
     };
 
@@ -291,11 +282,11 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
       });
     }
 
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-
+    const parsed = parseGeminiTextResponse(data);
     return res.json({
-      content: text,
-      usage: { totalTokens: 0 },
+      content: parsed.content,
+      thoughts: parsed.thoughts,
+      usage: parsed.usage,
     });
   } catch (err) {
     logger.error('[Gemini Text] Proxy error:', err instanceof Error ? err.message : err);

@@ -430,6 +430,23 @@ export async function getLaunches(): Promise<ProductLaunch[]> {
         data.campaignName = data.adAccount;
         data.adAccount = '';
       }
+      // Insert missing naming stage between mercado and assets for legacy launches
+      if (data.stages && Array.isArray(data.stages)) {
+        const hasNaming = data.stages.some((stage: any) => stage.type === 'naming');
+        if (!hasNaming) {
+          const mercadoIndex = data.stages.findIndex((stage: any) => stage.type === 'mercado');
+          const insertIndex = mercadoIndex >= 0 ? mercadoIndex + 1 : 0;
+          const namingStage = {
+            id: `stage-naming-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            type: 'naming',
+            name: 'Naming & Promesa',
+            order: 1,
+            items: [],
+            completed: false
+          };
+          data.stages.splice(insertIndex, 0, namingStage);
+        }
+      }
       // Migrate stage order values to match current LAUNCH_STAGES definition
       if (data.stages && Array.isArray(data.stages)) {
         data.stages = data.stages.map((stage: any) => {
@@ -443,6 +460,7 @@ export async function getLaunches(): Promise<ProductLaunch[]> {
       // Ensure aiResults always exists with the expected keys
       const aiResults = data.aiResults || {};
       data.aiResults = {
+        naming: aiResults.naming,
         mercado: aiResults.mercado,
         assets: aiResults.assets || aiResults.videos,  // fallback for old data
         covers: aiResults.covers,

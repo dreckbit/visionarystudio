@@ -1,10 +1,10 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sparkles, Download, Check, X, Image as ImageIcon, Loader2 } from 'lucide-react';
+import { Sparkles, Check, X, Image as ImageIcon, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
 import CustomSelect from '../../../components/CustomSelect';
 import { ImageGenerationService, ImageGenerationProgress } from '../../../application/ai-image/ImageGenerationService';
 import { ImageEffort, AspectRatio } from '../../../domain/ai-image/models/AiImageRequest';
-import { LaunchStageItem, Analysis, LaunchAiStage } from '../../../types';
+import { LaunchStageItem, Analysis, LaunchAiStage, MarketInsight } from '../../../types';
 
 interface ImageGenResult {
   itemId: string;
@@ -19,6 +19,9 @@ interface ImageGenerationModalProps {
   items: LaunchStageItem[];
   stage: LaunchAiStage;
   analysis: Partial<Analysis> | null;
+  marketInsight?: MarketInsight;
+  chosenName?: string;
+  chosenPromise?: string;
   imageService: ImageGenerationService;
   onConfirm: (results: ImageGenResult[]) => Promise<void>;
 }
@@ -36,10 +39,62 @@ const ASPECT_OPTIONS = [
   { value: '9:16', label: '9:16 (Story)' },
 ];
 
-const DEFAULT_PROMPTS: Record<string, string> = {
-  covers: 'Genera una imagen profesional para un cover de producto de redes sociales. La imagen debe ser atractiva, con colores vibrantes y diseño moderno. Mostrar el producto de manera destacada con iluminación profesional.',
-  landing: 'Genera una imagen profesional para una landing page de producto. La imagen debe ser de alta calidad, con un diseño limpio y moderno. El producto debe ser el centro de atención con un fondo atractivo.',
-};
+export const COMPOSITION_STYLE_OPTIONS = [
+  { value: '', label: 'Libre (según prompt)' },
+  { value: 'A', label: 'A - Split Screen' },
+  { value: 'B', label: 'B - Producto Héroe' },
+  { value: 'C', label: 'C - Emocional' },
+  { value: 'D', label: 'D - Minimalista Extremo' },
+  { value: 'E', label: 'E - Antes/Después' },
+];
+
+function extractImagePrompt(aiContent: string): string | null {
+  // Extraemos el bloque que la IA de texto ya escribió para generar la imagen.
+  // Ese prompt debe ser completo y autocontenido; lo enviamos tal cual.
+  const match = aiContent.match(/\*\*Prompt para generar la imagen:\*\*\s*\n([\s\S]*?)(?=\n---|\n### |\n\n## |$)/i);
+  return match?.[1]?.trim() || null;
+}
+
+function extractVisualSuggestion(aiContent: string): string | null {
+  const match = aiContent.match(/\*\*Visual sugerido:\*\*\s*\[?([^\]\n]+)\]?/i);
+  return match?.[1]?.trim() || null;
+}
+
+function getCompositionStylePrefix(style: string): string {
+  const styleLabels: Record<string, string> = {
+    A: 'SPLIT SCREEN: mitad superior titular, mitad inferior producto con fondo contrastante.',
+    B: 'PRODUCTO HÉROE: producto centrado gigante, titular flotando arriba con fondo degradado.',
+    C: 'EMOCIONAL: persona con expresión fuerte a un lado, producto al otro, texto en el medio.',
+    D: 'MINIMALISTA EXTREMO: un solo elemento + 3 palabras + fondo de color sólido vibrante.',
+    E: 'ANTES/DESPUÉS: división diagonal o vertical mostrando transformación impactante.',
+  };
+
+  const styleText = styleLabels[style];
+  if (!styleText) return '';
+  return `[ESTILO DE COMPOSICIÓN OBLIGATORIO: ${styleText}]\n\n`;
+}
+
+function buildFinalPrompt(
+  item: LaunchStageItem,
+  stage: LaunchAiStage,
+  compositionStyle?: string
+): string {
+  const aiContent = item.aiContent?.trim();
+
+  if (stage === 'covers') {
+    const extracted = aiContent ? extractImagePrompt(aiContent) : null;
+    const visualPrompt = extracted || `Genera una miniatura vertical 4:5 para Meta Ads del ángulo: ${item.description}.`;
+    const stylePrefix = getCompositionStylePrefix(compositionStyle ?? '');
+    return `${stylePrefix}${visualPrompt}`;
+  }
+
+  if (stage === 'landing') {
+    const extracted = aiContent ? extractVisualSuggestion(aiContent) : null;
+    return extracted || `Genera una imagen profesional para la sección de landing: ${item.description}.`;
+  }
+
+  return aiContent || item.description || 'Genera una imagen profesional y atractiva.';
+}
 
 export default function ImageGenerationModal({
   isOpen,
@@ -59,9 +114,11 @@ export default function ImageGenerationModal({
 
   const [effort, setEffort] = useState<string>('low');
   const [aspectRatio, setAspectRatio] = useState<string>('4:5');
+  const [compositionStyle, setCompositionStyle] = useState<string>('');
 
   const [itemPrompts, setItemPrompts] = useState<Record<string, string>>({});
   const [generatedResults, setGeneratedResults] = useState<Record<string, string>>({});
+  const [expandedPrompts, setExpandedPrompts] = useState<Set<string>>(new Set());
   const [currentItemIndex, setCurrentItemIndex] = useState<number>(-1);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,13 +130,11 @@ export default function ImageGenerationModal({
     if (isOpen) {
       const prompts: Record<string, string> = {};
       items.forEach(item => {
-        const basePrompt = item.aiContent
-          ? `Usando estas instrucciones: ${item.aiContent.slice(0, 200)}. ${DEFAULT_PROMPTS[stage] || DEFAULT_PROMPTS.covers}`
-          : `${item.description}. ${DEFAULT_PROMPTS[stage] || DEFAULT_PROMPTS.covers}`;
-        prompts[item.id] = basePrompt;
+        prompts[item.id] = buildFinalPrompt(item, stage, compositionStyle);
       });
       setItemPrompts(prompts);
       setGeneratedResults({});
+      setExpandedPrompts(new Set());
       setCurrentItemIndex(-1);
       setIsGenerating(false);
       setError(null);
@@ -88,7 +143,16 @@ export default function ImageGenerationModal({
       setEachProgress({});
       setSelectedRefs(new Set(allReferenceImages.map((_, i) => i)));
     }
-  }, [isOpen, items, stage, allReferenceImages.length]);
+  }, [isOpen, items, stage, allReferenceImages.length, compositionStyle]);
+
+  const togglePromptExpanded = useCallback((itemId: string) => {
+    setExpandedPrompts(prev => {
+      const next = new Set(prev);
+      if (next.has(itemId)) next.delete(itemId);
+      else next.add(itemId);
+      return next;
+    });
+  }, []);
 
   const toggleRef = useCallback((idx: number) => {
     setSelectedRefs(prev => {
@@ -97,10 +161,6 @@ export default function ImageGenerationModal({
       else next.add(idx);
       return next;
     });
-  }, []);
-
-  const updatePrompt = useCallback((itemId: string, prompt: string) => {
-    setItemPrompts(prev => ({ ...prev, [itemId]: prompt }));
   }, []);
 
   const generateForItem = useCallback(async (item: LaunchStageItem): Promise<string | null> => {
@@ -191,15 +251,6 @@ export default function ImageGenerationModal({
       setConfirmed(false);
     }
   }, [generatedResults, items, itemPrompts, onConfirm, onClose]);
-
-  const handleDownload = useCallback((dataUrl: string, filename: string) => {
-    const link = document.createElement('a');
-    link.href = dataUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  }, []);
 
   const totalCount = items.filter(i => i.description).length;
   const generatedCount = Object.keys(generatedResults).length;
@@ -293,47 +344,82 @@ export default function ImageGenerationModal({
                 </div>
               </div>
 
-              {/* Items / Prompts */}
+              {/* Composition style selector */}
+              <div>
+                <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 block mb-1.5">
+                  Estilo de composición (global)
+                </label>
+                <CustomSelect
+                  value={compositionStyle}
+                  onChange={setCompositionStyle}
+                  options={COMPOSITION_STYLE_OPTIONS}
+                />
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-1">
+                  Este estilo se antepone al prompt de cada cover al generar.
+                </p>
+              </div>
+
+              {/* Items / Prompts (solo lectura) */}
               <div>
                 <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 block mb-2">
-                  {mode === 'batch' ? 'Prompts por item:' : 'Prompt:'}
+                  {mode === 'batch' ? 'Prompts que se enviarán:' : 'Prompt que se enviará:'}
                 </label>
                 <div className="space-y-3">
                   {items.filter(item => item.description).map((item, idx) => (
-                    <div key={item.id} className="bg-zinc-50 dark:bg-zinc-950 rounded-xl p-3 border border-zinc-100 dark:border-zinc-800">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">
-                          #{idx + 1}: {item.description}
-                        </span>
-                        {generatedResults[item.id] && (
-                          <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">✅ Generada</span>
-                        )}
-                        {eachProgress[item.id] && !generatedResults[item.id] && (
-                          <span className="text-[10px] text-indigo-500 animate-pulse">{eachProgress[item.id]}</span>
-                        )}
-                      </div>
-                      <textarea
-                        value={itemPrompts[item.id] || ''}
-                        onChange={e => updatePrompt(item.id, e.target.value)}
-                        className="w-full text-[10px] px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-indigo-400 resize-none"
-                        rows={2}
-                      />
-                      {generatedResults[item.id] && (
-                        <div className="mt-2 relative rounded-lg overflow-hidden border border-zinc-200 dark:border-zinc-700">
-                          <img
-                            src={generatedResults[item.id]}
-                            alt={`Generated ${item.description}`}
-                            className="w-full max-h-48 object-contain bg-zinc-100 dark:bg-zinc-800"
-                          />
-                          <button
-                            onClick={() => handleDownload(generatedResults[item.id], `${item.description.replace(/[^a-zA-Z0-9]/g, '_')}.png`)}
-                            className="absolute bottom-2 right-2 p-1.5 bg-white/90 dark:bg-zinc-800/90 rounded-lg shadow hover:bg-white dark:hover:bg-zinc-800 transition cursor-pointer border border-zinc-200 dark:border-zinc-700"
-                            title="Descargar"
-                          >
-                            <Download className="w-3.5 h-3.5 text-zinc-600" />
-                          </button>
+                    <div key={item.id} className="bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-100 dark:border-zinc-800 overflow-hidden">
+                      <button
+                        onClick={() => togglePromptExpanded(item.id)}
+                        className="w-full flex items-center justify-between p-3 text-left cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-900/50 transition"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 block">
+                            #{idx + 1}: {item.description}
+                          </span>
+                          {!expandedPrompts.has(item.id) && (
+                            <p className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5 pr-4">
+                              {itemPrompts[item.id]?.slice(0, 120) || ''}
+                              {(itemPrompts[item.id]?.length || 0) > 120 ? '...' : ''}
+                            </p>
+                          )}
                         </div>
-                      )}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {generatedResults[item.id] && (
+                            <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">Generada</span>
+                          )}
+                          {eachProgress[item.id] && !generatedResults[item.id] && (
+                            <span className="text-[10px] text-indigo-500 animate-pulse">{eachProgress[item.id]}</span>
+                          )}
+                          <span className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                            {expandedPrompts.has(item.id) ? (
+                              <>
+                                <ChevronUp className="w-3 h-3" /> Ocultar
+                              </>
+                            ) : (
+                              <>
+                                <ChevronDown className="w-3 h-3" /> Ver prompt
+                              </>
+                            )}
+                          </span>
+                        </div>
+                      </button>
+
+                      <AnimatePresence>
+                        {expandedPrompts.has(item.id) && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: 'auto', opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.2 }}
+                            className="overflow-hidden"
+                          >
+                            <div className="px-3 pb-3">
+                              <div className="w-full text-[10px] px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap">
+                                {itemPrompts[item.id] || ''}
+                              </div>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </div>
                   ))}
                 </div>
