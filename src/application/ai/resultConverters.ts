@@ -318,6 +318,11 @@ export function parseNamingOptions(content: string): NamingOption[] {
   });
 }
 
+/** Parse landing output into section items. */
+export function parseLandingOutput(content: string): LaunchStageItem[] {
+  return landingResultToItems(content);
+}
+
 /* ═══════════════════════════════════════════════════════
    UNIFIED STUDIO DISTRIBUTION
    ═══════════════════════════════════════════════════════

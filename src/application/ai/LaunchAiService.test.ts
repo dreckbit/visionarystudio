@@ -60,6 +60,13 @@ describe('LaunchAiService', () => {
             'Producto: {{productName}}\nNombre elegido: {{chosenName}}\nPromesa elegida: {{chosenPromise}}\nDolor: {{painPoint}}\nÁngulo de mercado: {{marketAngle}}\nResultado soñado: {{dreamOutcome}}'
         };
       }
+      if (url.includes('landing-page')) {
+        return {
+          ok: true,
+          text: async () =>
+            'Producto: {{productName}}\nNombre elegido: {{chosenName}}\nPromesa elegida: {{chosenPromise}}\nDolor: {{painPoint}}\nÁngulo de mercado: {{marketAngle}}\nResultado soñado: {{dreamOutcome}}\nAvatar: {{buyerAvatar}}\nMiedos: {{fears}}\nObjeciones: {{objections}}\nVeredicto: {{verdict}}'
+        };
+      }
       return {
         ok: true,
         text: async () =>
@@ -563,6 +570,159 @@ Tono cálido.
       const service = new LaunchAiService(mockProvider);
       const onProgress = vi.fn();
       await service.generateAssets(launch, analysis, onProgress);
+
+      const messages = onProgress.mock.calls.map((c) => c[1]);
+      expect(messages).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/Cargando prompt/),
+          expect.stringMatching(/Enviando solicitud/),
+          expect.stringMatching(/Esperando respuesta/),
+          expect.stringMatching(/Procesando resultado/)
+        ])
+      );
+      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
+      expect(lastCall[0]).toBe(100);
+    });
+  });
+
+  describe('generateLanding', () => {
+    const landingReport = `### 🎯 1. ABOVE THE FOLD
+- **Titular principal:** LáserTrack Pro te da costuras rectas
+- **Visual sugerido:** producto en uso
+
+---
+
+### 💥 2. AGITACIÓN DEL DOLOR
+- **Titular:** ¿Cansado de costuras torcidas?
+- **Visual sugerido:** before
+
+---
+
+### ✅ 3. SOLUCIÓN + DEMOSTRACIÓN
+- **Beneficio 1:** Costuras rectas sin esfuerzo
+- **Visual sugerido:** GIF demostrativo
+
+---
+
+### 🏆 4. AUTORIDAD TÉCNICA
+- **Característica:** guía láser → precisión
+- **Visual sugerido:** infografía
+
+---
+
+### 📊 5. TABLA COMPARATIVA
+| Característica | Alternativas | Nuestro Producto |
+| Costuras | ❌ torcidas | ✅ rectas |
+
+---
+
+### 💬 6. PRUEBA SOCIAL
+- **Testimonio 1:** Me encantó
+- **Visual sugerido:** WhatsApp
+
+---
+
+### 🔒 7. CIERRE + FAQ + CTA
+- **CTA final:** Paga en Casa
+- **FAQ 1:** ¿Llega rápido?
+`;
+
+    it('loads the landing prompt and calls the provider with gemini-3.1-thinking at 0.7', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: landingReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateLanding(launch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.systemPrompt).toContain('Arquitecto de Ventas');
+      expect(request.model).toBe('gemini-3.1-thinking');
+      expect(request.temperature).toBe(0.7);
+    });
+
+    it('fills chosenName, chosenPromise and marketInsight variables in the prompt', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: landingReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const launchWithChoices = {
+        ...launch,
+        chosenName: 'LáserTrack Pro',
+        chosenPromise: 'Cose recto sin esfuerzo',
+        marketInsight: {
+          painPoint: 'Coser torcido arruina la prenda',
+          dreamOutcome: 'Acabado profesional en cada costura',
+          marketAngle: 'No vendas una plancha, vende tiempo de calidad con tu familia',
+          buyerAvatar: 'Madre costurera amateur',
+          fears: 'Que no sirva',
+          objections: 'Es caro',
+          verdict: 'Viable'
+        }
+      };
+      await service.generateLanding(launchWithChoices as ProductLaunch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.userPrompt).toContain('LáserTrack Pro');
+      expect(request.userPrompt).toContain('Cose recto sin esfuerzo');
+      expect(request.userPrompt).toContain('Coser torcido arruina la prenda');
+      expect(request.userPrompt).toContain('Acabado profesional en cada costura');
+      expect(request.userPrompt).toContain(
+        'No vendas una plancha, vende tiempo de calidad con tu familia'
+      );
+      expect(request.userPrompt).toContain('Madre costurera amateur');
+      expect(request.userPrompt).toContain('Que no sirva');
+      expect(request.userPrompt).toContain('Es caro');
+      expect(request.userPrompt).toContain('Viable');
+    });
+
+    it('parses the response into LaunchStageItem[] with at least 2 sections', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: landingReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const items = await service.generateLanding(launch, analysis);
+
+      expect(items.length).toBeGreaterThanOrEqual(2);
+      expect(items[0].description).toContain('ABOVE THE FOLD');
+      expect(items[1].description).toContain('AGITACIÓN');
+      expect(items.every(i => i.source === 'ai')).toBe(true);
+    });
+
+    it('throws AiValidationError when the response has fewer than 2 sections', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: '### 🎯 1. ABOVE THE FOLD\nSolo una sección.'
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateLanding(launch, analysis)).rejects.toThrow(
+        /El resultado de landing no es válido/
+      );
+    });
+
+    it('throws AiValidationError when the response is empty', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: ''
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateLanding(launch, analysis)).rejects.toThrow(
+        /El resultado de landing no es válido/
+      );
+    });
+
+    it('emits progress events during the call', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: landingReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const onProgress = vi.fn();
+      await service.generateLanding(launch, analysis, onProgress);
 
       const messages = onProgress.mock.calls.map((c) => c[1]);
       expect(messages).toEqual(

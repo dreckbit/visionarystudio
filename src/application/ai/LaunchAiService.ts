@@ -27,6 +27,7 @@ import {
   parseMarketInsight,
   parseNamingOptions,
   assetsResultToItems,
+  parseLandingOutput,
 } from './resultConverters';
 
 export interface LaunchAiProgress {
@@ -296,6 +297,58 @@ export class LaunchAiService {
     }
 
     onProgress?.(100, 'Assets completados');
+    return items;
+  }
+
+  /**
+   * Generate the landing stage.
+   *
+   * Loads the `landing` prompt, calls Gemini with the upgraded creative
+   * model/temperature, and parses the text into `LaunchStageItem[]` using the
+   * existing `parseLandingOutput` converter. Validates that the result contains
+   * at least 2 sections (landing has 7 canonical sections). Throws
+   * `AiValidationError` when the model returns empty or insufficient output.
+   */
+  async generateLanding(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<LaunchStageItem[]> {
+    onProgress?.(5, 'Cargando prompt de landing...');
+    const promptTemplate = await loadPrompt('landing');
+
+    onProgress?.(15, 'Enviando solicitud...');
+    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis, 'landing');
+
+    const images = (analysis.referenceImages ?? [])
+      .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
+      .slice(0, 4)
+      .map((img) => ImageFormatAdapter.fromDataUrl(img));
+
+    onProgress?.(40, 'Esperando respuesta...');
+
+    const request: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
+      userPrompt,
+      images: images.length > 0 ? images : undefined,
+      model: 'gemini-3.1-thinking',
+      temperature: 0.7,
+      maxTokens: 4096,
+    };
+
+    const response = await this.provider.generate(request);
+
+    onProgress?.(75, 'Procesando resultado...');
+    const items = parseLandingOutput(response.content);
+
+    if (items.length < 2) {
+      throw new AiValidationError(
+        'El resultado de landing no es válido: se requieren al menos 2 secciones.'
+      );
+    }
+
+    onProgress?.(100, 'Landing completado');
     return items;
   }
 
