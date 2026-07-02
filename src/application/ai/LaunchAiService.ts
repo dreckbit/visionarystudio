@@ -26,6 +26,7 @@ import {
 import {
   parseMarketInsight,
   parseNamingOptions,
+  assetsResultToItems,
 } from './resultConverters';
 
 export interface LaunchAiProgress {
@@ -244,6 +245,58 @@ export class LaunchAiService {
 
     onProgress?.(100, 'Naming completado');
     return options;
+  }
+
+  /**
+   * Generate the assets stage.
+   *
+   * Loads the `assets` prompt, calls Gemini with the upgraded creative
+   * model/temperature, and parses the text into `LaunchStageItem[]` using the
+   * existing `assetsResultToItems` converter. Only validates that the result is
+   * non-empty; structural parsing is handled by the converter. Throws
+   * `AiValidationError` when the model returns empty output.
+   */
+  async generateAssets(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<LaunchStageItem[]> {
+    onProgress?.(5, 'Cargando prompt de assets...');
+    const promptTemplate = await loadPrompt('assets');
+
+    onProgress?.(15, 'Enviando solicitud...');
+    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis, 'assets');
+
+    const images = (analysis.referenceImages ?? [])
+      .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
+      .slice(0, 4)
+      .map((img) => ImageFormatAdapter.fromDataUrl(img));
+
+    onProgress?.(40, 'Esperando respuesta...');
+
+    const request: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
+      userPrompt,
+      images: images.length > 0 ? images : undefined,
+      model: 'gemini-3.1-thinking',
+      temperature: 0.7,
+      maxTokens: 4096,
+    };
+
+    const response = await this.provider.generate(request);
+
+    onProgress?.(75, 'Procesando resultado...');
+    const items = assetsResultToItems(response.content);
+
+    if (items.length === 0) {
+      throw new AiValidationError(
+        'El resultado de assets no es válido: no se generó ningún item.'
+      );
+    }
+
+    onProgress?.(100, 'Assets completados');
+    return items;
   }
 
   private buildItemInstruction(stage: LaunchAiStage, item: LaunchStageItem): string {

@@ -188,6 +188,22 @@ Electrónica alegre, 120bpm, entra desde segundo 0.`;
     expect(items.every(i => i.source === 'ai')).toBe(true);
   });
 
+  it('preserves the chosen name in aiContent when the raw output includes it', () => {
+    const content = `### 🎬 Beneficio Específico
+## Scene
+LáserTrack Pro en mano, fondo blanco.
+
+## Sample Context
+Tono premium.
+
+## Guión
+[intrigue] ¿Cansado?`;
+
+    const items = assetsResultToItems(content);
+    expect(items).toHaveLength(1);
+    expect(items[0].aiContent).toContain('LáserTrack Pro');
+  });
+
   it('fallback a 1 item si no hay ángulos válidos', () => {
     const content = 'Solo texto sin estructura.';
     const items = assetsResultToItems(content);

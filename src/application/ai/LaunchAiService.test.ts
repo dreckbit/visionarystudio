@@ -53,6 +53,13 @@ describe('LaunchAiService', () => {
             'Producto: {{productName}}\nDesc: {{devDescription}}\nPaís: {{country}}\nNombre: {{chosenName}}'
         };
       }
+      if (url.includes('assets-creativos')) {
+        return {
+          ok: true,
+          text: async () =>
+            'Producto: {{productName}}\nNombre elegido: {{chosenName}}\nPromesa elegida: {{chosenPromise}}\nDolor: {{painPoint}}\nÁngulo de mercado: {{marketAngle}}\nResultado soñado: {{dreamOutcome}}'
+        };
+      }
       return {
         ok: true,
         text: async () =>
@@ -441,6 +448,121 @@ No hay ángulo aquí.`
       const service = new LaunchAiService(mockProvider);
       const onProgress = vi.fn();
       await service.generateNaming(launch, analysis, onProgress);
+
+      const messages = onProgress.mock.calls.map((c) => c[1]);
+      expect(messages).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/Cargando prompt/),
+          expect.stringMatching(/Enviando solicitud/),
+          expect.stringMatching(/Esperando respuesta/),
+          expect.stringMatching(/Procesando resultado/)
+        ])
+      );
+      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
+      expect(lastCall[0]).toBe(100);
+    });
+  });
+
+  describe('generateAssets', () => {
+    const assetsReport = `### 🎬 Ángulo de Beneficio Específico
+## Scene
+Producto en mano, fondo blanco.
+
+## Sample Context
+Tono premium.
+
+## Guión
+[intrigue] ¿Cansado?
+
+### 🎬 Ángulo Emocional
+## Scene
+Cliente feliz.
+
+## Sample Context
+Tono cálido.
+
+## Guión
+[emotion] Funcionó.`;
+
+    it('loads the assets prompt and calls the provider with gemini-3.1-thinking at 0.7', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: assetsReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateAssets(launch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.systemPrompt).toContain('Arquitecto de Ventas');
+      expect(request.model).toBe('gemini-3.1-thinking');
+      expect(request.temperature).toBe(0.7);
+    });
+
+    it('fills chosenName, chosenPromise and marketInsight variables in the prompt', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: assetsReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const launchWithChoices = {
+        ...launch,
+        chosenName: 'LáserTrack Pro',
+        chosenPromise: 'Cose recto sin esfuerzo',
+        marketInsight: {
+          painPoint: 'Coser torcido arruina la prenda',
+          dreamOutcome: 'Acabado profesional en cada costura',
+          marketAngle: 'No vendas una plancha, vende tiempo de calidad con tu familia'
+        }
+      };
+      await service.generateAssets(launchWithChoices as ProductLaunch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.userPrompt).toContain('LáserTrack Pro');
+      expect(request.userPrompt).toContain('Cose recto sin esfuerzo');
+      expect(request.userPrompt).toContain('Coser torcido arruina la prenda');
+      expect(request.userPrompt).toContain('Acabado profesional en cada costura');
+      expect(request.userPrompt).toContain(
+        'No vendas una plancha, vende tiempo de calidad con tu familia'
+      );
+    });
+
+    it('parses the response into LaunchStageItem[] with scene, sampleContext and script', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: assetsReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const items = await service.generateAssets(launch, analysis);
+
+      expect(items).toHaveLength(2);
+      expect(items[0].description).toContain('Beneficio Específico');
+      expect(items[0].scene).toContain('Producto en mano');
+      expect(items[0].sampleContext).toContain('Tono premium');
+      expect(items[0].script).toContain('[intrigue]');
+      expect(items[1].description).toContain('Emocional');
+    });
+
+    it('throws AiValidationError when the response produces no items', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: ''
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateAssets(launch, analysis)).rejects.toThrow(
+        /El resultado de assets no es válido/
+      );
+    });
+
+    it('emits progress events during the call', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: assetsReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const onProgress = vi.fn();
+      await service.generateAssets(launch, analysis, onProgress);
 
       const messages = onProgress.mock.calls.map((c) => c[1]);
       expect(messages).toEqual(

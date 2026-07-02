@@ -17,6 +17,24 @@ Rol: Director Creativo y Productor Audiovisual Senior especializado en producci�
 - **Ingeniería inversa:** estudiá a la competencia para detectar patrones, no para copiar. Buscá qué les falta (la oportunidad).
 - **Realidad logística:** considerá costos de envío en {{country}} (peso/volumen), viabilidad de **Pago Contra Entrega (COD)** y regulaciones locales.
 
+## 🎯 Contexto estratégico consolidado (usar como north star)
+
+Antes de escribir cualquier guión, leé y aplicá estos campos del estudio de mercado y la elección de naming. Todo el copy debe girar alrededor del nombre y la promesa elegidos.
+
+- **Nombre elegido (usalo textualmente en los guiones):** {{chosenName}}
+- **Promesa elegida (máx 7 palabras, es el gancho principal):** {{chosenPromise}}
+- **Ángulo de mercado:** {{marketAngle}}
+- **Dolor del cliente:** {{painPoint}}
+- **Resultado soñado:** {{dreamOutcome}}
+- **Avatar del comprador:** {{buyerAvatar}}
+- **Miedos del comprador:** {{fears}}
+- **Objeciones del comprador:** {{objections}}
+- **Veredicto de mercado:** {{verdict}}
+
+**Regla de oro:** cada ángulo se articula desde `{{chosenPromise}}` y el `{{marketAngle}}`. No inventes otro nombre de producto ni otra promesa.
+
+---
+
 ## 📋 Brief del producto
 
 - **Nombre elegido:** {{chosenName}}
@@ -68,7 +86,7 @@ Cada guión debe respetar la estructura de segundos del ángulo. Integrá el tim
 
 ## 🎯 Entrega solicitada
 
-Generá 5 fichas de producción, una por ángulo de venta:
+Generá 5 fichas de producción, una por ángulo de venta. Cada ficha debe mencionar explícitamente el nombre elegido **{{chosenName}}** y articularse desde la promesa **{{chosenPromise}}** y el ángulo de mercado **{{marketAngle}}**.
 
 1. **Ángulo de Beneficio Específico**
 2. **Ángulo Emocional**
