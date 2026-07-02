@@ -1134,6 +1134,15 @@ const NamingEditor: React.FC<{
     return hasChosen && oneCompletedItem;
   }, [launch.chosenName, launch.chosenPromise, stage.items]);
 
+  const promiseWordCount = useMemo(() => {
+    const separator = ' - ';
+    const idx = editingText.indexOf(separator);
+    const promise = idx >= 0 ? editingText.slice(idx + separator.length).trim() : '';
+    return promise.split(/\s+/).filter(Boolean).length;
+  }, [editingText]);
+
+  const promiseTooLong = promiseWordCount > 7;
+
   useEffect(() => {
     if (isAccepted) return;
     const selected = stage.items.find(item => item.id === selectedId);
@@ -1150,7 +1159,7 @@ const NamingEditor: React.FC<{
 
   const handleAccept = () => {
     const trimmed = editingText.trim();
-    if (!trimmed) return;
+    if (!trimmed || promiseTooLong) return;
 
     const separator = ' - ';
     const idx = trimmed.indexOf(separator);
@@ -1246,9 +1255,24 @@ const NamingEditor: React.FC<{
           value={editingText}
           onChange={e => setEditingText(e.target.value)}
           rows={calculateRows(editingText, 2, 4)}
-          className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y"
+          className={`w-full text-[11px] px-2 py-1 border rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y ${
+            promiseTooLong
+              ? 'border-rose-300 dark:border-rose-700'
+              : 'border-zinc-300 dark:border-zinc-700'
+          }`}
           placeholder="Nombre™ - Promesa del producto"
         />
+        <p
+          className={`text-[10px] mt-0.5 ${
+            promiseTooLong
+              ? 'text-rose-600 dark:text-rose-400 font-bold'
+              : 'text-zinc-400'
+          }`}
+        >
+          {promiseTooLong
+            ? `La promesa tiene ${promiseWordCount} palabras (máximo 7).`
+            : `Palabras en la promesa: ${promiseWordCount}/7`}
+        </p>
       </div>
 
       <div className="flex items-center gap-2">
@@ -1266,7 +1290,8 @@ const NamingEditor: React.FC<{
         </button>
         <button
           onClick={handleAccept}
-          className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition cursor-pointer select-none"
+          disabled={promiseTooLong}
+          className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 dark:disabled:bg-emerald-800 rounded-lg transition cursor-pointer select-none"
         >
           <Check className="w-3 h-3" />
           Aceptar

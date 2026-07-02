@@ -3,6 +3,7 @@ import {
   LaunchStage,
   LaunchStageItem,
   MarketInsight,
+  NamingOption,
   ProductLaunch,
   StudioPiecePatch,
   UnifiedStudio,
@@ -292,6 +293,29 @@ export function namingResultToItems(content: string): LaunchStageItem[] {
   }
 
   return createSingleItem(content);
+}
+
+/** Parse naming output into structured options (name, promise, rationale). */
+export function parseNamingOptions(content: string): NamingOption[] {
+  const items = namingResultToItems(content);
+  // If namingResultToItems fell back to a single raw-content item, there are
+  // no properly numbered options; return an empty array so validation fails.
+  if (items.length === 1 && !/^\s*\d+\.\s*/.test(items[0].description)) {
+    return [];
+  }
+  return items.map((item) => {
+    const description = item.description || '';
+    const separator = ' - ';
+    const idx = description.indexOf(separator);
+    if (idx >= 0) {
+      return {
+        name: description.slice(0, idx).trim(),
+        promise: description.slice(idx + separator.length).trim(),
+        rationale: '',
+      };
+    }
+    return { name: description, promise: '', rationale: '' };
+  });
 }
 
 /* ═══════════════════════════════════════════════════════

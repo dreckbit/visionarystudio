@@ -363,6 +363,99 @@ No hay ángulo aquí.`
     });
   });
 
+  describe('generateNaming', () => {
+    const namingReport = `1. LaserTrack Pro™ - Cose recto sin esfuerzo
+2. SewGuide™ - Líneas perfectas desde la primera costura
+3. StitchLaser™ - Olvidate de las costuras torcidas
+4. ProAlign™ - Guía tu costura con precisión
+5. TrueStitch™ - Costuras rectas sin complicaciones`;
+
+    it('loads the naming prompt and calls the provider with gemini-3.1-thinking at 0.7', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: namingReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateNaming(launch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.systemPrompt).toContain('Arquitecto de Ventas');
+      expect(request.model).toBe('gemini-3.1-thinking');
+      expect(request.temperature).toBe(0.7);
+      expect(request.userPrompt).toContain('LáserTrack');
+    });
+
+    it('parses and returns exactly five naming options', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: namingReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const options = await service.generateNaming(launch, analysis);
+
+      expect(options).toHaveLength(5);
+      expect(options[0]).toEqual({
+        name: 'LaserTrack Pro™',
+        promise: 'Cose recto sin esfuerzo',
+        rationale: ''
+      });
+      expect(options[4]).toEqual({
+        name: 'TrueStitch™',
+        promise: 'Costuras rectas sin complicaciones',
+        rationale: ''
+      });
+    });
+
+    it('throws AiValidationError when there are fewer than five options', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: '1. One™ - Promesa uno\n2. Two™ - Promesa dos'
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateNaming(launch, analysis)).rejects.toThrow(
+        /El resultado de naming no es válido: count/
+      );
+    });
+
+    it('throws AiValidationError when a promise exceeds seven words', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: `1. One™ - Promesa con demasiadas palabras para ser aceptada hoy
+2. Two™ - Promesa dos
+3. Three™ - Promesa tres
+4. Four™ - Promesa cuatro
+5. Five™ - Promesa cinco`
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateNaming(launch, analysis)).rejects.toThrow(
+        /El resultado de naming no es válido: options\[0\]\.promise/
+      );
+    });
+
+    it('emits progress events during the call', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: namingReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const onProgress = vi.fn();
+      await service.generateNaming(launch, analysis, onProgress);
+
+      const messages = onProgress.mock.calls.map((c) => c[1]);
+      expect(messages).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/Cargando prompt/),
+          expect.stringMatching(/Enviando solicitud/),
+          expect.stringMatching(/Esperando respuesta/),
+          expect.stringMatching(/Procesando resultado/)
+        ])
+      );
+      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
+      expect(lastCall[0]).toBe(100);
+    });
+  });
+
   describe('generateStudio', () => {
     /** Build a fully valid studio JSON for the provider to return. */
     function buildStudioJson(): string {

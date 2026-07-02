@@ -245,6 +245,13 @@ export interface AiGeneratedContent {
 
 export type LaunchAiStage = 'naming' | 'mercado' | 'assets' | 'covers' | 'landing';
 
+/** Una opción de naming generada por IA. */
+export interface NamingOption {
+  name: string;
+  promise: string;
+  rationale: string;
+}
+
 export interface MarketInsight {
   painPoint?: string;
   dreamOutcome?: string;

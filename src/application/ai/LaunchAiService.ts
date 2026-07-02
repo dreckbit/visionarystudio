@@ -8,6 +8,7 @@ import {
   StudioPieceType,
   UnifiedStudio,
   MarketInsight,
+  NamingOption,
 } from '@/types';
 import { AiProvider } from '@/domain/ai/ports/AiProvider';
 import { AiRequest } from '@/domain/ai/models/AiRequest';
@@ -19,9 +20,13 @@ import {
   parseAndValidateStudio,
   parseAndValidatePiecePatch,
   validateMarketStudyOutput,
+  validateNamingOutput,
   type StudioValidationError,
 } from './studioSchema';
-import { parseMarketInsight } from './resultConverters';
+import {
+  parseMarketInsight,
+  parseNamingOptions,
+} from './resultConverters';
 
 export interface LaunchAiProgress {
   stage: LaunchAiStage;
@@ -194,6 +199,51 @@ export class LaunchAiService {
 
     onProgress?.(100, 'Estudio de mercado completado');
     return marketInsight;
+  }
+
+  /**
+   * Generate the naming stage.
+   *
+   * Loads the `naming-promise` prompt, calls Gemini with the upgraded creative
+   * model/temperature, parses exactly five naming options, and validates that
+   * each promise is ≤ 7 words. Throws `AiValidationError` on failure.
+   */
+  async generateNaming(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<NamingOption[]> {
+    onProgress?.(5, 'Cargando prompt de naming...');
+    const promptTemplate = await loadPrompt('naming');
+
+    onProgress?.(15, 'Enviando solicitud...');
+    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis, 'naming');
+
+    onProgress?.(40, 'Esperando respuesta...');
+
+    const request: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
+      userPrompt,
+      model: 'gemini-3.1-thinking',
+      temperature: 0.7,
+      maxTokens: 4096,
+    };
+
+    const response = await this.provider.generate(request);
+
+    onProgress?.(75, 'Procesando resultado...');
+    const options = parseNamingOptions(response.content);
+
+    const validation = validateNamingOutput(options);
+    if (validation.ok === false) {
+      throw new AiValidationError(
+        `El resultado de naming no es válido: ${validation.field}.`
+      );
+    }
+
+    onProgress?.(100, 'Naming completado');
+    return options;
   }
 
   private buildItemInstruction(stage: LaunchAiStage, item: LaunchStageItem): string {

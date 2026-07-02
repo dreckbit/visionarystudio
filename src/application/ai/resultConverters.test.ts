@@ -5,6 +5,7 @@ import {
   coversResultToItems,
   landingResultToItems,
   namingResultToItems,
+  parseNamingOptions,
   normalizeTitle,
   mergeAiItems,
   parseMarketInsight,
@@ -261,6 +262,51 @@ describe('namingResultToItems', () => {
     expect(items).toHaveLength(2);
     expect(items[0].description).toBe('NameOne™ - Promesa uno');
     expect(items[1].description).toBe('NameTwo™ - Promesa dos');
+  });
+});
+
+describe('parseNamingOptions', () => {
+  it('parses 5 naming options from numbered lines', () => {
+    const content = `1. LaserTrack Pro™ - Cose recto sin esfuerzo
+2. SewGuide™ - Líneas perfectas desde la primera costura
+3. StitchLaser™ - Olvidate de las costuras torcidas
+4. ProAlign™ - Guía tu costura con precisión
+5. TrueStitch™ - Costuras rectas sin complicaciones`;
+
+    const options = parseNamingOptions(content);
+
+    expect(options).toHaveLength(5);
+    expect(options[0]).toEqual({
+      name: 'LaserTrack Pro™',
+      promise: 'Cose recto sin esfuerzo',
+      rationale: ''
+    });
+    expect(options[4]).toEqual({
+      name: 'TrueStitch™',
+      promise: 'Costuras rectas sin complicaciones',
+      rationale: ''
+    });
+  });
+
+  it('returns an empty array when no numbered options are found', () => {
+    const content = 'Texto libre sin numerar.\nOtra línea.';
+    const options = parseNamingOptions(content);
+
+    expect(options).toEqual([]);
+  });
+
+  it('keeps only the first 5 options', () => {
+    const content = `1. One™ - Promesa uno
+2. Two™ - Promesa dos
+3. Three™ - Promesa tres
+4. Four™ - Promesa cuatro
+5. Five™ - Promesa cinco
+6. Six™ - Promesa seis`;
+
+    const options = parseNamingOptions(content);
+
+    expect(options).toHaveLength(5);
+    expect(options[4].name).toBe('Five™');
   });
 });
 

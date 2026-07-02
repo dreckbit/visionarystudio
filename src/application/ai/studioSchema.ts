@@ -525,6 +525,10 @@ export type MarketStudyValidationResult =
   | { ok: true }
   | { ok: false; field: string };
 
+export type NamingValidationResult =
+  | { ok: true }
+  | { ok: false; field: string };
+
 /**
  * Validate the output of the market study stage.
  * The insight object must be non-empty and must contain a marketAngle.
@@ -537,6 +541,38 @@ export function validateMarketStudyOutput(
   }
   if (typeof insight.marketAngle !== 'string' || insight.marketAngle.trim().length === 0) {
     return { ok: false, field: 'marketAngle' };
+  }
+  return { ok: true };
+}
+
+function wordCount(text: string): number {
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+/**
+ * Validate the output of the naming stage.
+ * Exactly five options are required and each promise must be ≤ 7 words.
+ */
+export function validateNamingOutput(
+  options: { name: string; promise: string }[]
+): NamingValidationResult {
+  if (!Array.isArray(options)) {
+    return { ok: false, field: 'options' };
+  }
+  if (options.length !== 5) {
+    return { ok: false, field: 'count' };
+  }
+  for (let i = 0; i < options.length; i += 1) {
+    const opt = options[i];
+    if (typeof opt.name !== 'string' || opt.name.trim().length === 0) {
+      return { ok: false, field: `options[${i}].name` };
+    }
+    if (typeof opt.promise !== 'string' || opt.promise.trim().length === 0) {
+      return { ok: false, field: `options[${i}].promise` };
+    }
+    if (wordCount(opt.promise) > 7) {
+      return { ok: false, field: `options[${i}].promise` };
+    }
   }
   return { ok: true };
 }

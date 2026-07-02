@@ -8,6 +8,7 @@ import {
   parseAndValidateStudio,
   validateStudio,
   validateMarketStudyOutput,
+  validateNamingOutput,
   type StudioValidationError,
   type StudioValidationResult,
 } from './studioSchema';
@@ -387,6 +388,73 @@ describe('validateMarketStudyOutput', () => {
     expect(result.ok).toBe(false);
     if (result.ok === false) {
       expect(result.field).toBe('marketAngle');
+    }
+  });
+});
+
+describe('validateNamingOutput', () => {
+  it('accepts exactly five options with promises of 7 words or fewer', () => {
+    const result = validateNamingOutput([
+      { name: 'One™', promise: 'Promesa corta' },
+      { name: 'Two™', promise: 'Una promesa de siete palabras exactas' },
+      { name: 'Three™', promise: 'Otra promesa' },
+      { name: 'Four™', promise: 'Más beneficios' },
+      { name: 'Five™', promise: 'Resultado soñado' },
+    ]);
+    expect(result.ok).toBe(true);
+  });
+
+  it('rejects fewer than five options', () => {
+    const result = validateNamingOutput([
+      { name: 'One™', promise: 'Promesa' },
+      { name: 'Two™', promise: 'Promesa' },
+    ]);
+    expect(result.ok).toBe(false);
+    if (result.ok === false) {
+      expect(result.field).toBe('count');
+    }
+  });
+
+  it('rejects more than five options', () => {
+    const result = validateNamingOutput([
+      { name: 'One™', promise: 'Promesa' },
+      { name: 'Two™', promise: 'Promesa' },
+      { name: 'Three™', promise: 'Promesa' },
+      { name: 'Four™', promise: 'Promesa' },
+      { name: 'Five™', promise: 'Promesa' },
+      { name: 'Six™', promise: 'Promesa' },
+    ]);
+    expect(result.ok).toBe(false);
+    if (result.ok === false) {
+      expect(result.field).toBe('count');
+    }
+  });
+
+  it('rejects a promise with more than seven words', () => {
+    const result = validateNamingOutput([
+      { name: 'One™', promise: 'Esta promesa tiene demasiadas palabras para ser aceptada' },
+      { name: 'Two™', promise: 'Promesa' },
+      { name: 'Three™', promise: 'Promesa' },
+      { name: 'Four™', promise: 'Promesa' },
+      { name: 'Five™', promise: 'Promesa' },
+    ]);
+    expect(result.ok).toBe(false);
+    if (result.ok === false) {
+      expect(result.field).toBe('options[0].promise');
+    }
+  });
+
+  it('rejects an empty promise', () => {
+    const result = validateNamingOutput([
+      { name: 'One™', promise: '' },
+      { name: 'Two™', promise: 'Promesa' },
+      { name: 'Three™', promise: 'Promesa' },
+      { name: 'Four™', promise: 'Promesa' },
+      { name: 'Five™', promise: 'Promesa' },
+    ]);
+    expect(result.ok).toBe(false);
+    if (result.ok === false) {
+      expect(result.field).toBe('options[0].promise');
     }
   });
 });
