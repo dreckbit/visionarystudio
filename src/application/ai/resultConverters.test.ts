@@ -6,6 +6,7 @@ import {
   landingResultToItems,
   namingResultToItems,
   parseNamingOptions,
+  parseLandingOutput,
   normalizeTitle,
   mergeAiItems,
   parseMarketInsight,
@@ -239,6 +240,34 @@ describe('landingResultToItems', () => {
     const content = 'Solo texto plano.';
     const items = landingResultToItems(content);
     expect(items).toHaveLength(1);
+  });
+});
+
+describe('parseLandingOutput', () => {
+  it('devuelve los items de sección a partir del output crudo', () => {
+    const content = '### 🎯 Above the Fold\nTitular.\n\n### 💥 Agitación\nBullets.';
+    const items = parseLandingOutput(content);
+
+    expect(items).toHaveLength(2);
+    expect(items[0].description).toContain('Above the Fold');
+    expect(items[1].description).toContain('Agitación');
+    expect(items.every(i => i.source === 'ai')).toBe(true);
+  });
+
+  it('preserva el nombre elegido en aiContent cuando aparece en el output', () => {
+    const content = '### 🎯 Above the Fold\nLáserTrack Pro te da costuras rectas.\n\n### 💥 Agitación\n¿Cansado?';
+    const items = parseLandingOutput(content);
+
+    expect(items).toHaveLength(2);
+    expect(items[0].aiContent).toContain('LáserTrack Pro');
+  });
+
+  it('fallback a 1 item cuando no hay secciones reconocibles', () => {
+    const content = 'Solo texto plano.';
+    const items = parseLandingOutput(content);
+
+    expect(items).toHaveLength(1);
+    expect(items[0].source).toBe('ai');
   });
 });
 

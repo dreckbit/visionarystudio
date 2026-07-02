@@ -43,8 +43,8 @@ Chain strategy: feature-branch-chain
 
 ## PR Slice 4: Landing rewrite
 
-- [ ] 4.1 Add `parseLandingOutput` and reuse `mergeAiItems` in `src/application/ai/resultConverters.ts`, implement `generateLanding` in `src/application/ai/LaunchAiService.ts`, and update `public/ai-prompts/landing-page.md`. Add tests (RED→GREEN).
-- [ ] 4.2 Verify landing maps by title without duplication, single-substage edits work, and `pnpm test` passes.
+- [x] 4.1 Add `parseLandingOutput` and reuse `mergeAiItems` in `src/application/ai/resultConverters.ts`, implement `generateLanding` in `src/application/ai/LaunchAiService.ts`, and update `public/ai-prompts/landing-page.md`. Add tests (RED→GREEN).
+- [x] 4.2 Verify landing maps by title without duplication, single-substage edits work, and `pnpm test` passes.
 
 ## PR Slice 5: Covers + reference-image forwarding
 

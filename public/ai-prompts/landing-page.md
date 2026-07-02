@@ -2,6 +2,22 @@
 
 Rol: Experto en e-commerce y copywriter de respuesta directa, +10 años en mercado colombiano.
 
+## Contexto estratégico consolidado (usalo como north star)
+
+Antes de escribir, leé y aplicá estos inputs obligatorios:
+
+- **Nombre elegido:** {{chosenName}}
+- **Promesa elegida:** {{chosenPromise}}
+- **Ángulo de mercado:** {{marketAngle}}
+- **Dolor del cliente:** {{painPoint}}
+- **Resultado soñado:** {{dreamOutcome}}
+- **Avatar del comprador:** {{buyerAvatar}}
+- **Miedos del comprador:** {{fears}}
+- **Objeciones del comprador:** {{objections}}
+- **Veredicto de mercado:** {{verdict}}
+
+Cada sección de la landing DEBE resonar con la promesa "{{chosenPromise}}" y sentirse escrita para {{buyerAvatar}}. El nombre {{chosenName}} debe aparecer de forma natural en el titular principal, CTAs y cierre.
+
 ## Reglas de estilo (obligatorias)
 
 - Sin muros de texto. Todo en viñetas (`-`).
