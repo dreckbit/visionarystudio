@@ -7,6 +7,10 @@ import {
   ProductLaunch,
   StudioPiecePatch,
   UnifiedStudio,
+  COVER_ANGLES,
+  type CoverAngle,
+  type CompositionStyle,
+  type GeneratedCoverSpec,
 } from '@/types';
 
 export function normalizeTitle(title: string): string {
@@ -321,6 +325,69 @@ export function parseNamingOptions(content: string): NamingOption[] {
 /** Parse landing output into section items. */
 export function parseLandingOutput(content: string): LaunchStageItem[] {
   return landingResultToItems(content);
+}
+
+function parseBilingualPrompt(section: string): { es?: string; en?: string } {
+  const esMatch = section.match(
+    /\*\*Prompt para generar la imagen \(ES\):\*\*\s*\n([\s\S]*?)(?=\n\*\*Prompt para generar la imagen \(EN\):\*\*|\n---|\n### |\n\n## |$)/i
+  );
+  const enMatch = section.match(
+    /\*\*Prompt para generar la imagen \(EN\):\*\*\s*\n([\s\S]*?)(?=\n---|\n### |\n\n## |$)/i
+  );
+  return {
+    es: esMatch?.[1]?.trim(),
+    en: enMatch?.[1]?.trim(),
+  };
+}
+
+function parseCompositionStyle(raw: string): CompositionStyle | null {
+  const first = raw.trim().charAt(0).toUpperCase();
+  if (first >= 'A' && first <= 'E') return first as CompositionStyle;
+  return null;
+}
+
+function parseCoverSection(section: string): GeneratedCoverSpec | null {
+  const headerMatch = section.match(/^### \uD83D\uDDBC\uFE0F\s+Cover\s+-\s+(.+)$/m);
+  const angle = headerMatch?.[1]?.trim() ?? '';
+  if (!COVER_ANGLES.includes(angle as CoverAngle)) {
+    return null;
+  }
+
+  const trigger = extractFieldBlock(section, 'Gatillo elegido');
+  const compositionRaw = extractFieldBlock(section, 'Estilo de composición');
+  const composition = parseCompositionStyle(compositionRaw);
+  const headline = extractFieldBlock(section, 'Titular sugerido');
+  const { es: imagePrompt, en: imagePromptEn } = parseBilingualPrompt(section);
+
+  if (!trigger || !composition || !headline || !imagePrompt || !imagePromptEn) {
+    return null;
+  }
+
+  return {
+    angle: angle as CoverAngle,
+    trigger,
+    composition,
+    headline,
+    imagePrompt,
+    imagePromptEn,
+  };
+}
+
+/** Parse the bilingual cover output from the dedicated covers stage. */
+export function parseCoversOutput(content: string): GeneratedCoverSpec[] {
+  const sections = content
+    .split(/(?=^### \uD83D\uDDBC\uFE0F\s+Cover\s+-\s+.+$)/m)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const covers: GeneratedCoverSpec[] = [];
+  for (const section of sections) {
+    const parsed = parseCoverSection(section);
+    if (parsed) {
+      covers.push(parsed);
+    }
+  }
+  return covers;
 }
 
 /* ═══════════════════════════════════════════════════════

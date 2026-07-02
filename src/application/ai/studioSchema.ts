@@ -529,6 +529,10 @@ export type NamingValidationResult =
   | { ok: true }
   | { ok: false; field: string };
 
+export type CoversValidationResult =
+  | { ok: true }
+  | { ok: false; field: string };
+
 /**
  * Validate the output of the market study stage.
  * The insight object must be non-empty and must contain a marketAngle.
@@ -577,8 +581,59 @@ export function validateNamingOutput(
   return { ok: true };
 }
 
+/**
+ * Validate the output of the dedicated covers stage.
+ * Exactly five covers are required, each with a valid canonical angle,
+ * composition A–E, a non-empty trigger, a headline of ≤ 5 words, and
+ * bilingual image prompts (ES + EN).
+ */
+export function validateCoversOutput(
+  covers: StudioCoverSpec[]
+): CoversValidationResult {
+  if (!Array.isArray(covers) || covers.length !== 5) {
+    return { ok: false, field: 'count' };
+  }
+  for (let i = 0; i < covers.length; i += 1) {
+    const cover = covers[i];
+    if (!COVER_ANGLES.includes(cover.angle)) {
+      return { ok: false, field: `covers[${i}].angle` };
+    }
+    if (
+      typeof cover.trigger !== 'string' ||
+      cover.trigger.trim().length === 0
+    ) {
+      return { ok: false, field: `covers[${i}].trigger` };
+    }
+    if (!COMPOSITION_STYLES.includes(cover.composition)) {
+      return { ok: false, field: `covers[${i}].composition` };
+    }
+    if (
+      typeof cover.headline !== 'string' ||
+      cover.headline.trim().length === 0
+    ) {
+      return { ok: false, field: `covers[${i}].headline` };
+    }
+    if (wordCount(cover.headline) > 5) {
+      return { ok: false, field: `covers[${i}].headline` };
+    }
+    if (
+      typeof cover.imagePrompt !== 'string' ||
+      cover.imagePrompt.trim().length === 0
+    ) {
+      return { ok: false, field: `covers[${i}].imagePrompt` };
+    }
+    if (
+      typeof cover.imagePromptEn !== 'string' ||
+      cover.imagePromptEn.trim().length === 0
+    ) {
+      return { ok: false, field: `covers[${i}].imagePromptEn` };
+    }
+  }
+  return { ok: true };
+}
+
 /* ═══════════════════════════════════════════════════════
-   PIECE PATCH VALIDATION (regeneración puntual)
+   PIECE PATCH VALIDATION (regeneración puntual de una pieza)
    ═══════════════════════════════════════════════════════ */
 
 export type StudioPatchValidationResult<T> =

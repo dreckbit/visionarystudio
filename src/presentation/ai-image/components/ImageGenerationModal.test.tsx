@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
-import ImageGenerationModal from './ImageGenerationModal';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import ImageGenerationModal, { extractImagePrompt } from './ImageGenerationModal';
 import { ImageGenerationService } from '../../../application/ai-image/ImageGenerationService';
 import { GeminiImageProvider } from '../../../infrastructure/ai-image/providers/GeminiImageProvider';
 
@@ -40,5 +40,54 @@ describe('ImageGenerationModal', () => {
     expect(screen.getByText(/Esfuerzo/i)).toBeTruthy();
     expect(screen.getByText(/Aspect Ratio/i)).toBeTruthy();
     expect(screen.getByText(/Prompts que se enviarán/i)).toBeTruthy();
+  });
+
+  describe('extractImagePrompt', () => {
+    it('returns the EN prompt when bilingual ES/EN blocks are present', () => {
+      const content = `### 🖼️ Cover - Beneficio Específico
+**Prompt para generar la imagen (ES):**
+Prompt en español.
+
+**Prompt para generar la imagen (EN):**
+English prompt for the image.`;
+
+      expect(extractImagePrompt(content)).toBe('English prompt for the image.');
+    });
+
+    it('falls back to the legacy single prompt block when no EN block exists', () => {
+      const content = `### 🖼️ Cover - Beneficio Específico
+**Prompt para generar la imagen:**
+Legacy prompt.`;
+
+      expect(extractImagePrompt(content)).toBe('Legacy prompt.');
+    });
+
+    it('returns null when no prompt block is found', () => {
+      expect(extractImagePrompt('No prompt here.')).toBeNull();
+    });
+  });
+
+  it('uses the EN prompt for covers when displayed in the modal', () => {
+    const itemWithBilingualPrompt = {
+      id: 'cover-1',
+      description: 'Cover principal',
+      completed: false,
+      aiContent: `### 🖼️ Cover - Beneficio Específico
+**Prompt para generar la imagen (ES):**
+Prompt en español.
+
+**Prompt para generar la imagen (EN):**
+English prompt for the cover image.`,
+    };
+
+    render(
+      <ImageGenerationModal {...baseProps} items={[itemWithBilingualPrompt]} />
+    );
+
+    const toggle = screen.getByText(/Ver prompt/i);
+    fireEvent.click(toggle);
+
+    expect(screen.getByText(/English prompt for the cover image/i)).toBeTruthy();
+    expect(screen.queryByText(/Prompt en español/i)).toBeNull();
   });
 });

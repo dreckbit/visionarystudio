@@ -9,6 +9,7 @@ import {
   validateStudio,
   validateMarketStudyOutput,
   validateNamingOutput,
+  validateCoversOutput,
   type StudioValidationError,
   type StudioValidationResult,
 } from './studioSchema';
@@ -455,6 +456,72 @@ describe('validateNamingOutput', () => {
     expect(result.ok).toBe(false);
     if (result.ok === false) {
       expect(result.field).toBe('options[0].promise');
+    }
+  });
+});
+
+describe('validateCoversOutput', () => {
+  function buildCovers(overrides: Partial<import('@/types').StudioCoverSpec>[] = []): import('@/types').StudioCoverSpec[] {
+    const base = [
+      { angle: 'Beneficio Específico' as const, trigger: 'Curiosidad', composition: 'A' as const, headline: 'Cose recto ya', imagePrompt: 'ES 1', imagePromptEn: 'EN 1' },
+      { angle: 'Emocional' as const, trigger: 'Transformación', composition: 'C' as const, headline: 'Paz al coser', imagePrompt: 'ES 2', imagePromptEn: 'EN 2' },
+      { angle: 'Comparación' as const, trigger: 'Contraste', composition: 'E' as const, headline: 'Antes y ahora', imagePrompt: 'ES 3', imagePromptEn: 'EN 3' },
+      { angle: 'Validación' as const, trigger: 'Autoridad', composition: 'B' as const, headline: 'Más de 5 mil', imagePrompt: 'ES 4', imagePromptEn: 'EN 4' },
+      { angle: 'Testimonio' as const, trigger: 'Prueba social', composition: 'D' as const, headline: 'Clientas felices', imagePrompt: 'ES 5', imagePromptEn: 'EN 5' },
+    ];
+    return base.map((cover, i) => ({ ...cover, ...(overrides[i] || {}) }));
+  }
+
+  it('accepts exactly 5 valid covers with bilingual prompts', () => {
+    const result = validateCoversOutput(buildCovers());
+    expect(result.ok).toBe(true);
+  });
+
+  it('rejects fewer than 5 covers', () => {
+    const result = validateCoversOutput(buildCovers().slice(0, 3));
+    expect(result.ok).toBe(false);
+    if (result.ok === false) {
+      expect(result.field).toBe('count');
+    }
+  });
+
+  it('rejects more than 5 covers', () => {
+    const result = validateCoversOutput([...buildCovers(), ...buildCovers()]);
+    expect(result.ok).toBe(false);
+    if (result.ok === false) {
+      expect(result.field).toBe('count');
+    }
+  });
+
+  it('rejects a headline with more than 5 words', () => {
+    const result = validateCoversOutput(buildCovers([{ headline: 'una dos tres cuatro cinco seis' }]));
+    expect(result.ok).toBe(false);
+    if (result.ok === false) {
+      expect(result.field).toBe('covers[0].headline');
+    }
+  });
+
+  it('rejects a missing imagePromptEn', () => {
+    const result = validateCoversOutput(buildCovers([{ imagePromptEn: undefined }]));
+    expect(result.ok).toBe(false);
+    if (result.ok === false) {
+      expect(result.field).toBe('covers[0].imagePromptEn');
+    }
+  });
+
+  it('rejects an invalid angle', () => {
+    const result = validateCoversOutput(buildCovers([{ angle: 'Inventado' as any }]));
+    expect(result.ok).toBe(false);
+    if (result.ok === false) {
+      expect(result.field).toBe('covers[0].angle');
+    }
+  });
+
+  it('rejects an invalid composition', () => {
+    const result = validateCoversOutput(buildCovers([{ composition: 'Z' as any }]));
+    expect(result.ok).toBe(false);
+    if (result.ok === false) {
+      expect(result.field).toBe('covers[0].composition');
     }
   });
 });

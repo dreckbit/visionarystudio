@@ -407,6 +407,9 @@ export interface StudioCoverSpec {
   imagePromptEn?: string;
 }
 
+/** Cover generado por la etapa dedicada del pipeline; el prompt en inglés es obligatorio. */
+export type GeneratedCoverSpec = Required<Pick<StudioCoverSpec, 'imagePromptEn'>> & StudioCoverSpec;
+
 /** Una sección de la landing page con su copy y el visual sugerido. */
 export interface StudioLandingSection {
   section: LandingSectionKey;
