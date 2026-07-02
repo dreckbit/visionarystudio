@@ -135,7 +135,7 @@ export class LaunchAiService {
       model: 'gemini-3.1-pro-preview',
       temperature: 0.7,
       maxTokens: stage === 'mercado' || stage === 'covers' ? 12000 : 4096,
-      thinking: { level: 'high' },
+      thinking: { level: stage === 'mercado' ? 'low' : 'high' },
     };
 
     const response = await this.provider.generate(request);
@@ -177,7 +177,7 @@ export class LaunchAiService {
 
     const images = (analysis.referenceImages ?? [])
       .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
-      .slice(0, 4)
+      .slice(0, 2)
       .map((img) => ImageFormatAdapter.fromDataUrl(img));
 
     onProgress?.(40, 'Esperando respuesta...');
@@ -190,7 +190,7 @@ export class LaunchAiService {
       model: 'gemini-3.1-pro-preview',
       temperature: 0.7,
       maxTokens: 12000,
-      thinking: { level: 'high' },
+      thinking: { level: 'low' },
     };
 
     const response = await this.provider.generate(request);

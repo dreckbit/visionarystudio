@@ -135,7 +135,7 @@ describe('LaunchAiService', () => {
       expect(request.userPrompt).toContain('Guía láser para costura');
       expect(request.model).toBe('gemini-3.1-pro-preview');
       expect(request.temperature).toBe(0.7);
-      expect(request.thinking).toEqual({ level: 'high' });
+      expect(request.thinking).toEqual({ level: 'low' });
       expect(request.maxTokens).toBe(12000);
     });
 
@@ -300,8 +300,9 @@ describe('LaunchAiService', () => {
       expect(request.systemPrompt).toContain('Arquitecto de Ventas');
       expect(request.model).toBe('gemini-3.1-pro-preview');
       expect(request.temperature).toBe(0.7);
-      expect(request.thinking).toEqual({ level: 'high' });
+      expect(request.thinking).toEqual({ level: 'low' });
       expect(request.maxTokens).toBe(12000);
+      expect(request.images?.length ?? 0).toBeLessThanOrEqual(2);
       expect(request.userPrompt).toContain('LáserTrack');
       expect(request.userPrompt).toContain('Guía láser para costura');
     });

@@ -266,6 +266,7 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
           'x-goog-api-key': apiKey,
         },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(120000),
       }
     );
 
