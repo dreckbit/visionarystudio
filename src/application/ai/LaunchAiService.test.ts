@@ -136,7 +136,7 @@ describe('LaunchAiService', () => {
       expect(request.model).toBe('gemini-3.1-pro-preview');
       expect(request.temperature).toBe(0.7);
       expect(request.thinking).toEqual({ level: 'high' });
-      expect(request.maxTokens).toBe(4096);
+      expect(request.maxTokens).toBe(12000);
     });
 
     it('rellena el prompt de covers y adjunta imágenes de referencia', async () => {
@@ -301,26 +301,28 @@ describe('LaunchAiService', () => {
       expect(request.model).toBe('gemini-3.1-pro-preview');
       expect(request.temperature).toBe(0.7);
       expect(request.thinking).toEqual({ level: 'high' });
+      expect(request.maxTokens).toBe(12000);
       expect(request.userPrompt).toContain('LáserTrack');
       expect(request.userPrompt).toContain('Guía láser para costura');
     });
 
-    it('parses and returns MarketInsight with marketAngle', async () => {
+    it('parses and returns content plus MarketInsight with marketAngle', async () => {
       (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
         content: marketReport
       });
 
       const service = new LaunchAiService(mockProvider);
-      const insight = await service.generateMarketStudy(launch, analysis);
+      const result = await service.generateMarketStudy(launch, analysis);
 
-      expect(insight.marketAngle).toBe(
+      expect(result.content).toBe(marketReport);
+      expect(result.insight.marketAngle).toBe(
         'No vendas una plancha, vende tiempo de calidad con tu familia'
       );
-      expect(insight.sellingAngle).toBe(insight.marketAngle);
-      expect(insight.painPoint).toContain('Frustración');
-      expect(insight.dreamOutcome).toContain('Paz mental');
-      expect(insight.buyerAvatar).toBe('Madre costurera amateur, 35-50');
-      expect(insight.verdict).toBe('Viable');
+      expect(result.insight.sellingAngle).toBe(result.insight.marketAngle);
+      expect(result.insight.painPoint).toContain('Frustración');
+      expect(result.insight.dreamOutcome).toContain('Paz mental');
+      expect(result.insight.buyerAvatar).toBe('Madre costurera amateur, 35-50');
+      expect(result.insight.verdict).toBe('Viable');
     });
 
     it('throws AiValidationError when marketAngle is missing', async () => {

@@ -134,7 +134,7 @@ export class LaunchAiService {
       images: images.length > 0 ? images : undefined,
       model: 'gemini-3.1-pro-preview',
       temperature: 0.7,
-      maxTokens: stage === 'covers' ? 12000 : 4096,
+      maxTokens: stage === 'mercado' || stage === 'covers' ? 12000 : 4096,
       thinking: { level: 'high' },
     };
 
@@ -168,7 +168,7 @@ export class LaunchAiService {
     launch: ProductLaunch,
     analysis: Partial<Analysis>,
     onProgress?: (subProgress: number, message: string) => void
-  ): Promise<MarketInsight> {
+  ): Promise<{ content: string; insight: MarketInsight }> {
     onProgress?.(5, 'Cargando prompt de mercado...');
     const promptTemplate = await loadPrompt('mercado');
 
@@ -189,7 +189,7 @@ export class LaunchAiService {
       images: images.length > 0 ? images : undefined,
       model: 'gemini-3.1-pro-preview',
       temperature: 0.7,
-      maxTokens: 4096,
+      maxTokens: 12000,
       thinking: { level: 'high' },
     };
 
@@ -206,7 +206,7 @@ export class LaunchAiService {
     }
 
     onProgress?.(100, 'Estudio de mercado completado');
-    return marketInsight;
+    return { content: response.content, insight: marketInsight };
   }
 
   /**

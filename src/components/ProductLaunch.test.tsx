@@ -359,7 +359,7 @@ describe('ProductLaunchPanel four-stage pipeline', () => {
       buyerAvatar: 'Madre toder',
       marketAngle: 'Vende confort'
     };
-    mockGenerateMarketStudy.mockResolvedValue(insight);
+    mockGenerateMarketStudy.mockResolvedValue({ content: 'reporte crudo', insight });
 
     render(<ProductLaunchPanel {...baseProps} launches={[launch]} onLaunchesChange={onLaunchesChange} />);
     fireEvent.click(screen.getByText('LáserTrack'));
@@ -384,6 +384,7 @@ describe('ProductLaunchPanel four-stage pipeline', () => {
     const updatedLaunches = onLaunchesChange.mock.calls.at(-1)[0] as ProductLaunch[];
     const updated = updatedLaunches.find(l => l.id === launch.id)!;
     expect(updated.marketInsight).toEqual(insight);
+    expect(updated.aiResults?.mercado).toBe('reporte crudo');
     expect(updated.stages.find(s => s.type === 'mercado')?.completed).toBe(true);
   });
 

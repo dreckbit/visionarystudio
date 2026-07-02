@@ -2353,11 +2353,18 @@ export default function ProductLaunchPanel({
     setAiProgress({ stage: 'mercado', message: 'Generando Estudio de Mercado...', progress: 0 });
 
     try {
-      const insight = await aiService.generateMarketStudy(launch, analysis, (subProgress, message) => {
+      const { content, insight } = await aiService.generateMarketStudy(launch, analysis, (subProgress, message) => {
         setAiProgress({ stage: 'mercado', message, progress: subProgress });
       });
 
       let updated = applyMarketInsightToLaunch(launch, insight);
+      updated = {
+        ...updated,
+        aiResults: {
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          mercado: content,
+        },
+      };
       updated = addLogEntry(updated, 'IA generada: Estudio de Mercado', 'mercado');
 
       await saveLaunch(updated);
