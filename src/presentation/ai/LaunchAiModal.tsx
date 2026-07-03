@@ -147,23 +147,12 @@ const NamingView: React.FC<{ launch: ProductLaunch }> = ({ launch }) => {
       <h2 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
         Naming & Promesa
       </h2>
-      <div className="p-4 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-900 space-y-3">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            Nombre elegido
-          </span>
-          <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-            {launch.chosenName || 'Sin nombre definido'}
-          </p>
-        </div>
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            Promesa
-          </span>
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">
-            {launch.chosenPromise || 'Sin promesa definida'}
-          </p>
-        </div>
+      <div className="p-4 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-900">
+        <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+          {launch.chosenName && launch.chosenPromise
+            ? `${launch.chosenName} — ${launch.chosenPromise}`
+            : launch.chosenName || launch.chosenPromise || 'Sin nombre ni promesa definidos'}
+        </p>
       </div>
     </div>
   );
