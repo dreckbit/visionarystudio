@@ -2694,6 +2694,29 @@ export default function ProductLaunchPanel({
           assets: aiContent,
         },
       };
+      // Ensure each asset item only stores its own aiContent, not the full stage content.
+      updated = {
+        ...updated,
+        stages: updated.stages.map(stage =>
+          stage.type !== 'assets'
+            ? stage
+            : {
+                ...stage,
+                items: stage.items.map(item =>
+                  item.source === 'ai'
+                    ? {
+                        ...item,
+                        aiContent:
+                          items.find(
+                            generated =>
+                              generated.description === item.description
+                          )?.aiContent || item.aiContent,
+                      }
+                    : item
+                ),
+              }
+        ),
+      };
       updated = addLogEntry(updated, 'IA generada: Assets Creativos', 'assets');
 
       await saveLaunch(updated);
