@@ -103,7 +103,7 @@ describe('LaunchAiModal', () => {
     expect(screen.getByText(/Test avatar desde item/)).toBeTruthy();
   });
 
-  it('expands Assets dropdown and renders scene/script when a child is clicked', () => {
+  it('expands Assets dropdown and renders the raw content of the selected angle', () => {
     render(<LaunchAiModal {...baseProps} initialStage="naming" />);
 
     fireEvent.click(screen.getByText('Assets'));
@@ -113,10 +113,9 @@ describe('LaunchAiModal', () => {
 
     fireEvent.click(child);
 
-    expect(screen.getByText('Scene')).toBeTruthy();
-    expect(screen.getByText('Escena de prueba.')).toBeTruthy();
-
-    fireEvent.click(screen.getByText('Gui\u00f3n'));
-    expect(screen.getByText('Gui\u00f3n de prueba.')).toBeTruthy();
+    expect(screen.getByText(/## Scene/)).toBeTruthy();
+    expect(screen.getByText(/Escena de prueba\./)).toBeTruthy();
+    expect(screen.getByText(/## Gui\u00f3n/)).toBeTruthy();
+    expect(screen.getByText(/Gui\u00f3n de prueba\./)).toBeTruthy();
   });
 });

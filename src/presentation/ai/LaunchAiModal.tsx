@@ -8,7 +8,6 @@ import {
   LaunchStageItem,
 } from '@/types';
 import {
-  parseAssetSections,
   assetsResultToItems,
   coversResultToItems,
   landingResultToItems,
@@ -185,47 +184,15 @@ const MercadoView: React.FC<{ content: string }> = ({ content }) => {
 };
 
 const AssetItemView: React.FC<{ item: LaunchStageItem }> = ({ item }) => {
-  const [tab, setTab] = useState<'scene' | 'context' | 'script' | 'raw'>('scene');
-  const parsed = useMemo(
-    () => parseAssetSections(item.aiContent || ''),
-    [item.aiContent]
-  );
-
-  const tabs = [
-    { id: 'scene' as const, label: 'Scene' },
-    { id: 'context' as const, label: 'Sample Context' },
-    { id: 'script' as const, label: 'Guión' },
-    { id: 'raw' as const, label: 'Raw' },
-  ];
-
   return (
     <div className="space-y-4 h-full flex flex-col">
       <h2 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
         {item.description}
       </h2>
-      <div className="flex border-b border-zinc-200 dark:border-zinc-800 shrink-0 overflow-x-auto">
-        {tabs.map(t => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`flex-1 px-3 py-2 text-[10px] font-bold uppercase tracking-wider transition whitespace-nowrap ${
-              tab === t.id
-                ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
-                : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
       <div className="flex-1 min-h-0">
         <div className="w-full h-full p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 overflow-y-auto">
           <pre className="text-xs leading-relaxed text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap font-sans">
-            {tab === 'raw' && (item.aiContent || 'Sin contenido.')}
-            {tab === 'scene' && (parsed.scene || 'Sin Scene en el resultado.')}
-            {tab === 'context' &&
-              (parsed.sampleContext || 'Sin Sample Context en el resultado.')}
-            {tab === 'script' && (parsed.script || 'Sin Guión en el resultado.')}
+            {item.aiContent || 'Sin contenido.'}
           </pre>
         </div>
       </div>
