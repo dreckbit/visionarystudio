@@ -34,8 +34,8 @@ const SIDEBAR_SECTIONS: {
   label: string;
   hasDropdown: boolean;
 }[] = [
-  { kind: 'naming', label: 'Naming', hasDropdown: false },
   { kind: 'mercado', label: 'Mercado', hasDropdown: false },
+  { kind: 'naming', label: 'Naming', hasDropdown: false },
   { kind: 'assets', label: 'Assets', hasDropdown: true },
   { kind: 'covers', label: 'Covers', hasDropdown: true },
   { kind: 'landing', label: 'Landing', hasDropdown: true },
@@ -87,6 +87,21 @@ function getStageItems(
     }
   }
   return map;
+}
+
+function buildStageContent(items: LaunchStageItem[]): string {
+  return items.map(i => i.aiContent || i.description).join('\n\n---\n\n');
+}
+
+function getInitialContents(launch: ProductLaunch): AiGeneratedContent {
+  const stageItems = getStageItems(launch);
+  return {
+    naming: launch.aiResults?.naming || '',
+    mercado: stageItems.mercado[0]?.aiContent || launch.aiResults?.mercado || '',
+    assets: buildStageContent(stageItems.assets) || launch.aiResults?.assets || '',
+    covers: buildStageContent(stageItems.covers) || launch.aiResults?.covers || '',
+    landing: buildStageContent(stageItems.landing) || launch.aiResults?.landing || '',
+  };
 }
 
 function findStageItemByDescription(
@@ -316,13 +331,7 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
   onRegenerate,
   onClose,
 }) => {
-  const initialContents: AiGeneratedContent = {
-    naming: launch.aiResults?.naming || '',
-    mercado: launch.aiResults?.mercado || '',
-    assets: launch.aiResults?.assets || '',
-    covers: launch.aiResults?.covers || '',
-    landing: launch.aiResults?.landing || '',
-  };
+  const initialContents = useMemo(() => getInitialContents(launch), [launch]);
 
   const [contents, setContents] = useState<AiGeneratedContent>(initialContents);
   const [selection, setSelection] = useState<ModalSelection>(() =>

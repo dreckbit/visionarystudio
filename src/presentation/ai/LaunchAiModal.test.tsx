@@ -55,14 +55,15 @@ describe('LaunchAiModal', () => {
     onClose: vi.fn(),
   };
 
-  it('renders the sidebar with all five top-level labels', () => {
+  it('renders the sidebar with Mercado first, then Naming', () => {
     render(<LaunchAiModal {...baseProps} />);
 
-    expect(screen.getByText('Naming')).toBeTruthy();
-    expect(screen.getByText('Mercado')).toBeTruthy();
-    expect(screen.getByText('Assets')).toBeTruthy();
-    expect(screen.getByText('Covers')).toBeTruthy();
-    expect(screen.getByText('Landing')).toBeTruthy();
+    const labels = screen.getAllByText(/Mercado|Naming|Assets|Covers|Landing/);
+    expect(labels[0]?.textContent).toBe('Mercado');
+    expect(labels[1]?.textContent).toBe('Naming');
+    expect(labels[2]?.textContent).toBe('Assets');
+    expect(labels[3]?.textContent).toBe('Covers');
+    expect(labels[4]?.textContent).toBe('Landing');
   });
 
   it('renders the market-study content when Mercado is selected', () => {
@@ -70,6 +71,36 @@ describe('LaunchAiModal', () => {
 
     expect(screen.getByText('Estudio de Mercado')).toBeTruthy();
     expect(screen.getByText(/Test avatar/)).toBeTruthy();
+  });
+
+  it('renders the market-study content from stage items when aiResults is empty', () => {
+    const launch: ProductLaunch = {
+      ...createMockLaunch(),
+      aiResults: { naming: '', mercado: '', assets: '', covers: '', landing: '' },
+      stages: [
+        {
+          id: 'stage-mercado',
+          type: 'mercado',
+          name: 'Estudio de Mercado',
+          order: 0,
+          completed: true,
+          items: [
+            {
+              id: 'mercado-1',
+              description: 'Reporte de mercado',
+              completed: true,
+              source: 'ai',
+              aiContent: '## BUYER PERSONA\n**Avatar:** Test avatar desde item',
+            },
+          ],
+        },
+      ],
+    };
+
+    render(<LaunchAiModal {...baseProps} launch={launch} initialStage="mercado" />);
+
+    expect(screen.getByText('Estudio de Mercado')).toBeTruthy();
+    expect(screen.getByText(/Test avatar desde item/)).toBeTruthy();
   });
 
   it('expands Assets dropdown and renders scene/script when a child is clicked', () => {
