@@ -246,41 +246,29 @@ function calcTotalCost(stages: LaunchStage[]): number {
 function isStageBlocked(launch: ProductLaunch, stage: LaunchStage): boolean {
   const stages = launch.stages;
 
-  // The four-stage AI pipeline has dependencies that do not match the
-  // numeric LAUNCH_STAGES order (assets/landing are parallel after naming;
-  // covers needs both assets and landing content). Use pipeline-aware rules.
+  // The AI pipeline is sequential: mercado -> naming -> assets -> covers -> landing.
+  // A stage is blocked when any previous AI stage is not completed.
   if (stage.type === 'mercado') return false;
   if (stage.type === 'naming') {
     const mercado = stages.find(s => s.type === 'mercado');
     return !mercado?.completed;
   }
-  if (stage.type === 'assets' || stage.type === 'landing') {
+  if (stage.type === 'assets') {
     const naming = stages.find(s => s.type === 'naming');
     return !naming?.completed;
   }
   if (stage.type === 'covers') {
-    const naming = stages.find(s => s.type === 'naming');
     const assets = stages.find(s => s.type === 'assets');
-    const landing = stages.find(s => s.type === 'landing');
-    const assetsHasContent = assets
-      ? assets.items.some(i => i.aiContent || i.scene || i.script)
-      : false;
-    const landingHasContent = landing
-      ? landing.items.some(i => i.aiContent)
-      : false;
-    return !naming?.completed || !assetsHasContent || !landingHasContent;
+    return !assets?.completed;
+  }
+  if (stage.type === 'landing') {
+    const covers = stages.find(s => s.type === 'covers');
+    return !covers?.completed;
   }
 
   // Non-AI stages keep the original order-based rule.
   if (stage.order === 0) return false;
   return stages.some(s => s.order < stage.order && !s.completed);
-}
-
-function hasStageAiContent(stage: LaunchStage): boolean {
-  if (stage.type === 'assets') {
-    return stage.items.some(i => i.aiContent || i.scene || i.script);
-  }
-  return stage.items.some(i => i.aiContent);
 }
 
 function marketInsightToContent(insight: MarketInsight, productName: string): string {
@@ -2762,6 +2750,29 @@ export default function ProductLaunchPanel({
           landing: aiContent,
         },
       };
+      // Ensure each landing item only stores its own aiContent, not the full stage content.
+      updated = {
+        ...updated,
+        stages: updated.stages.map(stage =>
+          stage.type !== 'landing'
+            ? stage
+            : {
+                ...stage,
+                items: stage.items.map(item =>
+                  item.source === 'ai'
+                    ? {
+                        ...item,
+                        aiContent:
+                          items.find(
+                            generated =>
+                              generated.description === item.description
+                          )?.aiContent || item.aiContent,
+                      }
+                    : item
+                ),
+              }
+        ),
+      };
       updated = addLogEntry(updated, 'IA generada: Landing Page', 'landing');
 
       await saveLaunch(updated);
@@ -2809,6 +2820,30 @@ export default function ProductLaunchPanel({
           ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
           covers: aiContent,
         },
+      };
+      // Ensure each cover item only stores its own aiContent, not the full stage content.
+      const generatedCoverItems = covers.map(cover => coversToItems([cover])[0]);
+      updated = {
+        ...updated,
+        stages: updated.stages.map(stage =>
+          stage.type !== 'covers'
+            ? stage
+            : {
+                ...stage,
+                items: stage.items.map(item =>
+                  item.source === 'ai'
+                    ? {
+                        ...item,
+                        aiContent:
+                          generatedCoverItems.find(
+                            generated =>
+                              generated.description === item.description
+                          )?.aiContent || item.aiContent,
+                      }
+                    : item
+                ),
+              }
+        ),
       };
       updated = addLogEntry(updated, 'IA generada: Covers', 'covers');
 

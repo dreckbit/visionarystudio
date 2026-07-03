@@ -207,6 +207,26 @@ function launchWithAcceptedNaming(): ProductLaunch {
   return launch;
 }
 
+function launchWithCompletedAssets(): ProductLaunch {
+  const launch = launchWithAcceptedNaming();
+  const assetsStage = launch.stages.find(s => s.type === 'assets')!;
+  assetsStage.completed = true;
+  assetsStage.items = [
+    { id: 'a1', description: 'Ángulo de Beneficio Específico', completed: true, source: 'ai', scene: 'scene', script: 'script' }
+  ];
+  return launch;
+}
+
+function launchWithCompletedCovers(): ProductLaunch {
+  const launch = launchWithCompletedAssets();
+  const coversStage = launch.stages.find(s => s.type === 'covers')!;
+  coversStage.completed = true;
+  coversStage.items = [
+    { id: 'c1', description: 'Beneficio Específico', completed: true, source: 'ai', aiContent: 'cover copy' }
+  ];
+  return launch;
+}
+
 describe('ProductLaunchPanel provider selectors', () => {
   beforeEach(() => {
     vi.stubGlobal('localStorage', {
@@ -442,15 +462,30 @@ describe('ProductLaunchPanel four-stage pipeline', () => {
     expectDisabled(within(landingSection).getByRole('button', { name: 'Generar' }), true);
   });
 
-  it('enables assets and landing generation after naming is accepted', async () => {
+  it('enables assets generation after naming is accepted', async () => {
     const launch = launchWithAcceptedNaming();
     render(<ProductLaunchPanel {...baseProps} launches={[launch]} />);
     fireEvent.click(screen.getByText('LáserTrack'));
 
     const assetsSection = await screen.findByTestId('stage-assets');
-    const landingSection = await screen.findByTestId('stage-landing');
-
     expectDisabled(within(assetsSection).getByRole('button', { name: 'Generar' }), false);
+  });
+
+  it('keeps landing generation disabled until covers is completed', async () => {
+    const launch = launchWithAcceptedNaming();
+    render(<ProductLaunchPanel {...baseProps} launches={[launch]} />);
+    fireEvent.click(screen.getByText('LáserTrack'));
+
+    const landingSection = await screen.findByTestId('stage-landing');
+    expectDisabled(within(landingSection).getByRole('button', { name: 'Generar' }), true);
+  });
+
+  it('enables landing generation after covers is completed', async () => {
+    const launch = launchWithCompletedCovers();
+    render(<ProductLaunchPanel {...baseProps} launches={[launch]} />);
+    fireEvent.click(screen.getByText('LáserTrack'));
+
+    const landingSection = await screen.findByTestId('stage-landing');
     expectDisabled(within(landingSection).getByRole('button', { name: 'Generar' }), false);
   });
 
@@ -483,7 +518,7 @@ describe('ProductLaunchPanel four-stage pipeline', () => {
   });
 
   it('generates landing and applies it to the landing stage', async () => {
-    const launch = launchWithAcceptedNaming();
+    const launch = launchWithCompletedCovers();
     const onLaunchesChange = vi.fn();
     const generatedLanding: LaunchStageItem[] = [
       { id: 'l1', description: 'Above the fold', completed: false, source: 'ai', aiContent: 'copy 1' },
@@ -511,7 +546,41 @@ describe('ProductLaunchPanel four-stage pipeline', () => {
     expect(landingStage.items).toHaveLength(2);
   });
 
-  it('disables covers generation until assets and landing have content', async () => {
+  it('stores only the generated aiContent on each landing item', async () => {
+    const launch = launchWithCompletedCovers();
+    launch.stages.find(s => s.type === 'landing')!.items = [
+      { id: 'l1', description: 'Above the fold', completed: false, source: 'ai', aiContent: 'stale concatenated content' },
+      { id: 'l2', description: 'Beneficios', completed: false, source: 'ai', aiContent: 'stale concatenated content' }
+    ];
+    const onLaunchesChange = vi.fn();
+    const generatedLanding: LaunchStageItem[] = [
+      { id: 'l1', description: 'Above the fold', completed: false, source: 'ai', aiContent: 'copy above the fold' },
+      { id: 'l2', description: 'Beneficios', completed: false, source: 'ai', aiContent: 'copy beneficios' }
+    ];
+    mockGenerateLanding.mockResolvedValue(generatedLanding);
+
+    render(<ProductLaunchPanel {...baseProps} launches={[launch]} onLaunchesChange={onLaunchesChange} />);
+    fireEvent.click(screen.getByText('LáserTrack'));
+
+    const landingSection = await screen.findByTestId('stage-landing');
+    fireEvent.click(within(landingSection).getByRole('button', { name: 'Generar' }));
+
+    await waitFor(() => {
+      expect(onLaunchesChange).toHaveBeenCalled();
+    });
+
+    const updatedLaunches = onLaunchesChange.mock.calls.at(-1)[0] as ProductLaunch[];
+    const updated = updatedLaunches.find(l => l.id === launch.id)!;
+    const landingStage = updated.stages.find(s => s.type === 'landing')!;
+    const aboveTheFold = landingStage.items.find(i => i.description === 'Above the fold');
+    const beneficios = landingStage.items.find(i => i.description === 'Beneficios');
+    expect(aboveTheFold?.aiContent).toBe('copy above the fold');
+    expect(beneficios?.aiContent).toBe('copy beneficios');
+    expect(updated.aiResults?.landing).toContain('copy above the fold');
+    expect(updated.aiResults?.landing).toContain('copy beneficios');
+  });
+
+  it('disables covers generation until assets is completed', async () => {
     const launch = launchWithAcceptedNaming();
     render(<ProductLaunchPanel {...baseProps} launches={[launch]} />);
     fireEvent.click(screen.getByText('LáserTrack'));
@@ -520,14 +589,8 @@ describe('ProductLaunchPanel four-stage pipeline', () => {
     expectDisabled(within(coversSection).getByRole('button', { name: 'Generar' }), true);
   });
 
-  it('enables covers generation when assets and landing have AI content', async () => {
-    const launch = launchWithAcceptedNaming();
-    launch.stages.find(s => s.type === 'assets')!.items = [
-      { id: 'a1', description: 'Ángulo', completed: false, source: 'ai', scene: 'scene', script: 'script' }
-    ];
-    launch.stages.find(s => s.type === 'landing')!.items = [
-      { id: 'l1', description: 'Above the fold', completed: false, source: 'ai', aiContent: 'copy' }
-    ];
+  it('enables covers generation when assets is completed', async () => {
+    const launch = launchWithCompletedAssets();
 
     render(<ProductLaunchPanel {...baseProps} launches={[launch]} />);
     fireEvent.click(screen.getByText('LáserTrack'));
@@ -537,13 +600,7 @@ describe('ProductLaunchPanel four-stage pipeline', () => {
   });
 
   it('generates covers and applies bilingual prompts to the covers stage', async () => {
-    const launch = launchWithAcceptedNaming();
-    launch.stages.find(s => s.type === 'assets')!.items = [
-      { id: 'a1', description: 'Ángulo', completed: false, source: 'ai', scene: 'scene', script: 'script' }
-    ];
-    launch.stages.find(s => s.type === 'landing')!.items = [
-      { id: 'l1', description: 'Above the fold', completed: false, source: 'ai', aiContent: 'copy' }
-    ];
+    const launch = launchWithCompletedAssets();
 
     const onLaunchesChange = vi.fn();
     const generatedCovers: GeneratedCoverSpec[] = [
@@ -574,6 +631,38 @@ describe('ProductLaunchPanel four-stage pipeline', () => {
     const coversStage = updated.stages.find(s => s.type === 'covers')!;
     expect(coversStage.items).toHaveLength(5);
     expect(coversStage.items[0]?.aiContent).toContain('(EN)');
+  });
+
+  it('stores only the generated aiContent on each cover item', async () => {
+    const launch = launchWithCompletedAssets();
+    launch.stages.find(s => s.type === 'covers')!.items = [
+      { id: 'c1', description: 'Beneficio Específico', completed: false, source: 'ai', aiContent: 'stale concatenated content' }
+    ];
+
+    const onLaunchesChange = vi.fn();
+    const generatedCovers: GeneratedCoverSpec[] = [
+      { angle: 'Beneficio Específico', trigger: 'dolor', composition: 'A', headline: 'Cose recto', imagePrompt: 'es prompt', imagePromptEn: 'en prompt' }
+    ];
+    mockGenerateCovers.mockResolvedValue(generatedCovers);
+
+    render(<ProductLaunchPanel {...baseProps} launches={[launch]} onLaunchesChange={onLaunchesChange} />);
+    fireEvent.click(screen.getByText('LáserTrack'));
+
+    const coversSection = await screen.findByTestId('stage-covers');
+    fireEvent.click(within(coversSection).getByRole('button', { name: 'Generar' }));
+
+    await waitFor(() => {
+      expect(onLaunchesChange).toHaveBeenCalled();
+    });
+
+    const updatedLaunches = onLaunchesChange.mock.calls.at(-1)[0] as ProductLaunch[];
+    const updated = updatedLaunches.find(l => l.id === launch.id)!;
+    const coversStage = updated.stages.find(s => s.type === 'covers')!;
+    const coverItem = coversStage.items.find(i => i.description === 'Beneficio Específico');
+    expect(coverItem?.aiContent).toContain('es prompt');
+    expect(coverItem?.aiContent).toContain('en prompt');
+    expect(coverItem?.aiContent).not.toContain('stale concatenated content');
+    expect(updated.aiResults?.covers).toContain('es prompt');
   });
 
   it('shows a toast when a pipeline stage fails validation', async () => {

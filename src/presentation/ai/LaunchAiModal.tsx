@@ -168,10 +168,7 @@ const MercadoView: React.FC<{ content: string }> = ({ content }) => {
 
 const AssetItemView: React.FC<{ item: LaunchStageItem }> = ({ item }) => {
   return (
-    <div className="space-y-4 h-full flex flex-col">
-      <h2 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
-        {item.description}
-      </h2>
+    <div className="h-full flex flex-col">
       <div className="flex-1 min-h-0">
         <div className="w-full h-full p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 overflow-y-auto">
           <pre className="text-xs leading-relaxed text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap font-sans">
@@ -185,10 +182,7 @@ const AssetItemView: React.FC<{ item: LaunchStageItem }> = ({ item }) => {
 
 const CoverItemView: React.FC<{ item: LaunchStageItem }> = ({ item }) => {
   return (
-    <div className="space-y-4 h-full flex flex-col">
-      <h2 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
-        {item.description}
-      </h2>
+    <div className="h-full flex flex-col">
       <div className="flex-1 min-h-0">
         <div className="w-full h-full p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 overflow-y-auto">
           <pre className="text-xs leading-relaxed text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap font-sans">
@@ -219,10 +213,7 @@ const LandingItemView: React.FC<{
     .filter((url): url is string => Boolean(url));
 
   return (
-    <div className="space-y-4">
-      <h2 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
-        {item.description}
-      </h2>
+    <div>
       <div className="p-4 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950">
         <pre className="text-xs leading-relaxed text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap font-sans">
           {stripSectionHeader(item.aiContent || '') || 'Sin contenido.'}

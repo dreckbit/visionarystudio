@@ -108,14 +108,75 @@ describe('LaunchAiModal', () => {
 
     fireEvent.click(screen.getByText('Assets'));
 
-    const child = screen.getByText(/\u00c1ngulo de Beneficio Espec\u00edfico/);
+    const child = screen.getByText(/Ángulo de Beneficio Específico/);
     expect(child).toBeTruthy();
 
     fireEvent.click(child);
 
     expect(screen.getByText(/## Scene/)).toBeTruthy();
     expect(screen.getByText(/Escena de prueba\./)).toBeTruthy();
-    expect(screen.getByText(/## Gui\u00f3n/)).toBeTruthy();
-    expect(screen.getByText(/Gui\u00f3n de prueba\./)).toBeTruthy();
+    expect(screen.getByText(/## Guión/)).toBeTruthy();
+    expect(screen.getByText(/Guión de prueba\./)).toBeTruthy();
+  });
+
+  it('does not render a redundant selected-item heading in the detail panel', () => {
+    const launch: ProductLaunch = {
+      ...createMockLaunch(),
+      aiResults: {
+        naming: '',
+        mercado: '',
+        assets: '',
+        covers: '### 🖼️ Cover - Beneficio Específico\n\n**Titular sugerido:** Headline',
+        landing: '### 🎯 Hero\n\nCopy de landing',
+      },
+      stages: [
+        {
+          id: 'stage-covers',
+          type: 'covers',
+          name: 'Covers',
+          order: 3,
+          completed: false,
+          items: [
+            {
+              id: 'cover-1',
+              description: 'Beneficio Específico',
+              completed: false,
+              source: 'ai',
+              aiContent: '### 🖼️ Cover - Beneficio Específico\n\n**Titular sugerido:** Headline',
+            },
+          ],
+        },
+        {
+          id: 'stage-landing',
+          type: 'landing',
+          name: 'Landing Page',
+          order: 4,
+          completed: false,
+          items: [
+            {
+              id: 'landing-1',
+              description: 'Hero',
+              completed: false,
+              source: 'ai',
+              aiContent: '### 🎯 Hero\n\nCopy de landing',
+            },
+          ],
+        },
+      ],
+    };
+
+    render(<LaunchAiModal {...baseProps} launch={launch} initialStage="naming" />);
+
+    fireEvent.click(screen.getByText('Covers'));
+    fireEvent.click(screen.getByText(/Beneficio Específico/));
+
+    expect(screen.queryByRole('heading', { name: /Beneficio Específico/ })).toBeNull();
+    expect(screen.getByText(/Headline/)).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Landing'));
+    fireEvent.click(screen.getByText(/Hero/));
+
+    expect(screen.queryByRole('heading', { name: /Hero/ })).toBeNull();
+    expect(screen.getByText(/Copy de landing/)).toBeTruthy();
   });
 });
