@@ -421,7 +421,24 @@ export default function ImageGenerationModal({
                             transition={{ duration: 0.2 }}
                             className="overflow-hidden"
                           >
-                            <div className="px-3 pb-3">
+                            <div className="px-3 pb-3 space-y-3">
+                              {generatedResults[item.id] && (
+                                <div className="space-y-2">
+                                  <img
+                                    src={generatedResults[item.id]}
+                                    alt={`Vista previa generada para ${item.description}`}
+                                    className="max-w-md w-full rounded-lg border border-zinc-200 dark:border-zinc-700"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => generateForItem(item)}
+                                    disabled={isGenerating}
+                                    className="px-3 py-1.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/30 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-950/50 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                                  >
+                                    Regenerar este
+                                  </button>
+                                </div>
+                              )}
                               <div className="w-full text-[10px] px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap">
                                 {itemPrompts[item.id] || ''}
                               </div>

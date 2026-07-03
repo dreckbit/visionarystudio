@@ -138,6 +138,16 @@ app.post('/api/ai/gemini-image/generate', async (req: Request, res: Response) =>
     return res.status(400).json({ error: 'El campo prompt es requerido' });
   }
 
+  logger.info('[Gemini Image] Request:', {
+    model,
+    aspectRatio,
+    imageSize,
+    promptLength: prompt.length,
+    promptPreview: prompt.slice(0, 500),
+    referenceImageCount: sourceImages.length,
+    apiKeyPresent: !!apiKey,
+  });
+
   const input: { type: string; text?: string; mime_type?: string; data?: string }[] = [
     { type: 'text', text: prompt },
   ];
