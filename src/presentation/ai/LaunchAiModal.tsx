@@ -501,7 +501,7 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
                             setSelection({ kind: section.kind });
                           }
                         }}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-bold transition border-l-2 ${
+                        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-bold transition border-l-2 cursor-pointer ${
                           isActive
                             ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-400 border-indigo-600 dark:border-indigo-400'
                             : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 border-transparent'
@@ -536,7 +536,7 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
                                     itemId: item.id,
                                   })
                                 }
-                                className={`w-full text-left px-3 py-2 rounded-lg text-[11px] transition border-l-2 ${
+                                className={`w-full text-left px-3 py-2 rounded-lg text-[11px] transition border-l-2 cursor-pointer ${
                                   isChildActive
                                     ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-400 border-indigo-600 dark:border-indigo-400'
                                     : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 border-transparent'

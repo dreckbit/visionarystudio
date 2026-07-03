@@ -2601,7 +2601,7 @@ export default function ProductLaunchPanel({
         ...updated,
         aiResults: {
           ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
-          mercado: content,
+          mercado: marketInsightToContent(insight, launch.productName),
         },
       };
       updated = addLogEntry(updated, 'IA generada: Estudio de Mercado', 'mercado');
@@ -2641,6 +2641,14 @@ export default function ProductLaunchPanel({
       });
 
       let updated = applyNamingOptionsToLaunch(launch, options);
+      const aiContent = options.map((opt, i) => `${i + 1}. ${opt.name} - ${opt.promise}${opt.rationale ? `\n${opt.rationale}` : ''}`).join('\n\n');
+      updated = {
+        ...updated,
+        aiResults: {
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          naming: aiContent,
+        },
+      };
       updated = addLogEntry(updated, 'IA generada: Naming & Promesa', 'naming');
 
       await saveLaunch(updated);
@@ -2678,6 +2686,14 @@ export default function ProductLaunchPanel({
       });
 
       let updated = applyAssetsToLaunch(launch, items);
+      const aiContent = items.map(item => item.aiContent || item.description).join('\n\n---\n\n');
+      updated = {
+        ...updated,
+        aiResults: {
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          assets: aiContent,
+        },
+      };
       updated = addLogEntry(updated, 'IA generada: Assets Creativos', 'assets');
 
       await saveLaunch(updated);
@@ -2715,6 +2731,14 @@ export default function ProductLaunchPanel({
       });
 
       let updated = applyLandingToLaunch(launch, items);
+      const aiContent = items.map(item => item.aiContent || item.description).join('\n\n---\n\n');
+      updated = {
+        ...updated,
+        aiResults: {
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          landing: aiContent,
+        },
+      };
       updated = addLogEntry(updated, 'IA generada: Landing Page', 'landing');
 
       await saveLaunch(updated);
@@ -2752,6 +2776,17 @@ export default function ProductLaunchPanel({
       });
 
       let updated = applyCoversToLaunch(launch, covers);
+      const aiContent = covers.map(cover => {
+        const item = coversToItems([cover])[0];
+        return item.aiContent || item.description;
+      }).join('\n\n---\n\n');
+      updated = {
+        ...updated,
+        aiResults: {
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          covers: aiContent,
+        },
+      };
       updated = addLogEntry(updated, 'IA generada: Covers', 'covers');
 
       await saveLaunch(updated);

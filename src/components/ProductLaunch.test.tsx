@@ -384,7 +384,9 @@ describe('ProductLaunchPanel four-stage pipeline', () => {
     const updatedLaunches = onLaunchesChange.mock.calls.at(-1)[0] as ProductLaunch[];
     const updated = updatedLaunches.find(l => l.id === launch.id)!;
     expect(updated.marketInsight).toEqual(insight);
-    expect(updated.aiResults?.mercado).toBe('reporte crudo');
+    expect(updated.aiResults?.mercado).toContain('### 🕵️‍♂️ REPORTE DE INTELIGENCIA DE MERCADO');
+    expect(updated.aiResults?.mercado).toContain('**Producto:** LáserTrack');
+    expect(updated.aiResults?.mercado).toContain(insight.marketAngle!);
     expect(updated.stages.find(s => s.type === 'mercado')?.completed).toBe(true);
   });
 
