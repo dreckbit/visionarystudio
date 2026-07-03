@@ -105,7 +105,11 @@ export function mergeAiItems(
 
 function createAiItem(content: string): LaunchStageItem {
   const trimmed = content.trim();
-  const title = trimmed.split('\n')[0].slice(0, 80);
+  const title = trimmed
+    .split('\n')[0]
+    .replace(/^#{2,3}\s+/, '')
+    .replace(/^\s*[^\p{L}\p{N}]+\s*/u, '')
+    .slice(0, 80);
   return {
     id: generateId(),
     description: title,
