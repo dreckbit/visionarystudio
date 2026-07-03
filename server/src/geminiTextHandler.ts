@@ -13,14 +13,14 @@ export interface GeminiTextInput {
   maxTokens?: number;
   model?: string;
   responseFormat?: 'json';
-  thinking?: { budgetTokens?: number; includeThoughts?: boolean };
+  thinking?: { level?: 'minimal' | 'low' | 'medium' | 'high'; budgetTokens?: number; includeThoughts?: boolean };
 }
 
 export interface GeminiTextGenerationConfig {
   temperature: number;
   maxOutputTokens: number;
   responseMimeType?: 'application/json';
-  thinkingConfig?: { thinkingBudget: number; includeThoughts?: boolean };
+  thinkingConfig?: { thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high'; thinkingBudget?: number; includeThoughts?: boolean };
 }
 
 export interface GeminiTextRequestBody {
@@ -35,7 +35,8 @@ export interface GeminiTextRequestBody {
 export type GeminiRequestBuildError =
   | { kind: 'missing_user_prompt' }
   | { kind: 'invalid_response_format'; received: unknown }
-  | { kind: 'invalid_thinking_budget'; received: unknown };
+  | { kind: 'invalid_thinking_budget'; received: unknown }
+  | { kind: 'invalid_thinking_level'; received: unknown };
 
 export type GeminiRequestBuildResult =
   | { ok: true; body: GeminiTextRequestBody }
@@ -65,18 +66,27 @@ export function buildGeminiTextRequestBody(
 
   let thinkingConfig: GeminiTextGenerationConfig['thinkingConfig'];
   if (input.thinking && typeof input.thinking === 'object') {
-    const raw = input.thinking.budgetTokens;
-    const budget = Number(raw);
-    if (!Number.isFinite(budget) || budget < 0) {
-      return {
-        ok: false,
-        error: { kind: 'invalid_thinking_budget', received: raw },
-      };
+    const validLevels: Array<'minimal' | 'low' | 'medium' | 'high'> = ['minimal', 'low', 'medium', 'high'];
+    if (input.thinking.level !== undefined) {
+      if (!validLevels.includes(input.thinking.level)) {
+        return {
+          ok: false,
+          error: { kind: 'invalid_thinking_level', received: input.thinking.level },
+        };
+      }
+      thinkingConfig = { thinkingLevel: input.thinking.level };
+    } else if (input.thinking.budgetTokens !== undefined) {
+      const raw = input.thinking.budgetTokens;
+      const budget = Number(raw);
+      if (!Number.isFinite(budget) || budget < 0) {
+        return {
+          ok: false,
+          error: { kind: 'invalid_thinking_budget', received: raw },
+        };
+      }
+      thinkingConfig = { thinkingBudget: Math.floor(budget) };
     }
-    thinkingConfig = {
-      thinkingBudget: Math.floor(budget),
-    };
-    if (input.thinking.includeThoughts === true) {
+    if (thinkingConfig && input.thinking.includeThoughts === true) {
       thinkingConfig.includeThoughts = true;
     }
   }

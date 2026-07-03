@@ -133,8 +133,10 @@ describe('LaunchAiService', () => {
       expect(request.systemPrompt).toContain('Arquitecto de Ventas');
       expect(request.userPrompt).toContain('LáserTrack');
       expect(request.userPrompt).toContain('Guía láser para costura');
+      expect(request.model).toBe('gemini-3.1-pro-preview');
       expect(request.temperature).toBe(0.7);
-      expect(request.maxTokens).toBe(4096);
+      expect(request.thinking).toEqual({ level: 'low' });
+      expect(request.maxTokens).toBe(12000);
     });
 
     it('rellena el prompt de covers y adjunta imágenes de referencia', async () => {
@@ -285,7 +287,7 @@ describe('LaunchAiService', () => {
 - **Ángulo:** No vendas una plancha, vende tiempo de calidad con tu familia
 `;
 
-    it('loads the mercado prompt and calls the provider with gemini-3.1-thinking at 0.7', async () => {
+    it('loads the mercado prompt and calls the provider with gemini-3.1-pro-preview at 0.7', async () => {
       (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
         content: marketReport
       });
@@ -296,28 +298,32 @@ describe('LaunchAiService', () => {
       const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
         .calls[0][0];
       expect(request.systemPrompt).toContain('Arquitecto de Ventas');
-      expect(request.model).toBe('gemini-3.1-thinking');
+      expect(request.model).toBe('gemini-3.1-pro-preview');
       expect(request.temperature).toBe(0.7);
+      expect(request.thinking).toEqual({ level: 'low' });
+      expect(request.maxTokens).toBe(12000);
+      expect(request.images?.length ?? 0).toBeLessThanOrEqual(2);
       expect(request.userPrompt).toContain('LáserTrack');
       expect(request.userPrompt).toContain('Guía láser para costura');
     });
 
-    it('parses and returns MarketInsight with marketAngle', async () => {
+    it('parses and returns content plus MarketInsight with marketAngle', async () => {
       (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
         content: marketReport
       });
 
       const service = new LaunchAiService(mockProvider);
-      const insight = await service.generateMarketStudy(launch, analysis);
+      const result = await service.generateMarketStudy(launch, analysis);
 
-      expect(insight.marketAngle).toBe(
+      expect(result.content).toBe(marketReport);
+      expect(result.insight.marketAngle).toBe(
         'No vendas una plancha, vende tiempo de calidad con tu familia'
       );
-      expect(insight.sellingAngle).toBe(insight.marketAngle);
-      expect(insight.painPoint).toContain('Frustración');
-      expect(insight.dreamOutcome).toContain('Paz mental');
-      expect(insight.buyerAvatar).toBe('Madre costurera amateur, 35-50');
-      expect(insight.verdict).toBe('Viable');
+      expect(result.insight.sellingAngle).toBe(result.insight.marketAngle);
+      expect(result.insight.painPoint).toContain('Frustración');
+      expect(result.insight.dreamOutcome).toContain('Paz mental');
+      expect(result.insight.buyerAvatar).toBe('Madre costurera amateur, 35-50');
+      expect(result.insight.verdict).toBe('Viable');
     });
 
     it('throws AiValidationError when marketAngle is missing', async () => {
@@ -384,7 +390,7 @@ No hay ángulo aquí.`
 4. ProAlign™ - Guía tu costura con precisión
 5. TrueStitch™ - Costuras rectas sin complicaciones`;
 
-    it('loads the naming prompt and calls the provider with gemini-3.1-thinking at 0.7', async () => {
+    it('loads the naming prompt and calls the provider with gemini-3.1-pro-preview at 0.7', async () => {
       (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
         content: namingReport
       });
@@ -395,8 +401,9 @@ No hay ángulo aquí.`
       const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
         .calls[0][0];
       expect(request.systemPrompt).toContain('Arquitecto de Ventas');
-      expect(request.model).toBe('gemini-3.1-thinking');
+      expect(request.model).toBe('gemini-3.1-pro-preview');
       expect(request.temperature).toBe(0.7);
+      expect(request.thinking).toEqual({ level: 'high' });
       expect(request.userPrompt).toContain('LáserTrack');
     });
 
@@ -491,7 +498,7 @@ Tono cálido.
 ## Guión
 [emotion] Funcionó.`;
 
-    it('loads the assets prompt and calls the provider with gemini-3.1-thinking at 0.7', async () => {
+    it('loads the assets prompt and calls the provider with gemini-3.1-pro-preview at 0.7', async () => {
       (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
         content: assetsReport
       });
@@ -502,8 +509,9 @@ Tono cálido.
       const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
         .calls[0][0];
       expect(request.systemPrompt).toContain('Arquitecto de Ventas');
-      expect(request.model).toBe('gemini-3.1-thinking');
+      expect(request.model).toBe('gemini-3.1-pro-preview');
       expect(request.temperature).toBe(0.7);
+      expect(request.thinking).toEqual({ level: 'high' });
     });
 
     it('fills chosenName, chosenPromise and marketInsight variables in the prompt', async () => {
@@ -627,7 +635,7 @@ Tono cálido.
 - **FAQ 1:** ¿Llega rápido?
 `;
 
-    it('loads the landing prompt and calls the provider with gemini-3.1-thinking at 0.7', async () => {
+    it('loads the landing prompt and calls the provider with gemini-3.1-pro-preview at 0.7', async () => {
       (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
         content: landingReport
       });
@@ -638,8 +646,9 @@ Tono cálido.
       const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
         .calls[0][0];
       expect(request.systemPrompt).toContain('Arquitecto de Ventas');
-      expect(request.model).toBe('gemini-3.1-thinking');
+      expect(request.model).toBe('gemini-3.1-pro-preview');
       expect(request.temperature).toBe(0.7);
+      expect(request.thinking).toEqual({ level: 'high' });
     });
 
     it('fills chosenName, chosenPromise and marketInsight variables in the prompt', async () => {
@@ -807,7 +816,7 @@ Badge dorado junto a guía láser, estrellas de review flotando.
 **Prompt para generar la imagen (EN):**
 Golden badge next to laser guide, floating review stars.`;
 
-    it('loads the covers prompt and calls the provider with gemini-3.1-thinking at 0.7', async () => {
+    it('loads the covers prompt and calls the provider with gemini-3.1-pro-preview at 0.7', async () => {
       (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
         content: coversReport
       });
@@ -818,8 +827,9 @@ Golden badge next to laser guide, floating review stars.`;
       const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
         .calls[0][0];
       expect(request.systemPrompt).toContain('Arquitecto de Ventas');
-      expect(request.model).toBe('gemini-3.1-thinking');
+      expect(request.model).toBe('gemini-3.1-pro-preview');
       expect(request.temperature).toBe(0.7);
+      expect(request.thinking).toEqual({ level: 'high' });
     });
 
     it('fills chosenName, chosenPromise, marketInsight and marketAngle variables in the prompt', async () => {
@@ -1035,7 +1045,7 @@ Golden badge next to laser guide, floating review stars.`;
 
       expect(request.responseFormat).toBe('json');
       expect(request.thinking).toEqual({
-        budgetTokens: 4096,
+        level: 'high',
         includeThoughts: true
       });
       expect(request.temperature).toBe(0.4);
@@ -1235,7 +1245,7 @@ Golden badge next to laser guide, floating review stars.`;
       ).rejects.toThrow(/no existe/);
     });
 
-    it('calls the provider with JSON mode, gemini-3.1-thinking and temperature 0.7', async () => {
+    it('calls the provider with JSON mode, gemini-3.1-pro-preview and temperature 0.7', async () => {
       const launchWithStudio = { ...launch, studio: JSON.parse(buildStudioJson()) };
       (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
         content: JSON.stringify({
@@ -1253,9 +1263,10 @@ Golden badge next to laser guide, floating review stars.`;
       const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
         .calls[0][0];
       expect(request.responseFormat).toBe('json');
-      expect(request.model).toBe('gemini-3.1-thinking');
+      expect(request.model).toBe('gemini-3.1-pro-preview');
       expect(request.temperature).toBe(0.7);
-      expect(request.thinking).toBeUndefined();
+      expect(request.thinking).toEqual({ level: 'high' });
+      expect(request.thinking).toEqual({ level: 'high' });
       expect(request.maxTokens).toBe(1024);
     });
 

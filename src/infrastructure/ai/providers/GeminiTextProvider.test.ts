@@ -16,7 +16,7 @@ describe('GeminiTextProvider', () => {
     });
   });
 
-  it('defaults to gemini-3.1-thinking and temperature 0.7 when caller omits them', async () => {
+  it('defaults to gemini-3.1-pro-preview and temperature 0.7 when caller omits them', async () => {
     const provider = new GeminiTextProvider(baseUrl);
     await provider.generate({
       systemPrompt: 'system',
@@ -24,7 +24,7 @@ describe('GeminiTextProvider', () => {
     });
 
     const body = JSON.parse((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
-    expect(body.model).toBe('gemini-3.1-thinking');
+    expect(body.model).toBe('gemini-3.1-pro-preview');
     expect(body.temperature).toBe(0.7);
   });
 
@@ -59,12 +59,12 @@ describe('GeminiTextProvider', () => {
       systemPrompt: 'system',
       userPrompt: 'user',
       responseFormat: 'json',
-      thinking: { budgetTokens: 1024, includeThoughts: true },
+      thinking: { level: 'high', includeThoughts: true },
     });
 
     const body = JSON.parse((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
     expect(body.responseFormat).toBe('json');
-    expect(body.thinking).toEqual({ budgetTokens: 1024, includeThoughts: true });
+    expect(body.thinking).toEqual({ level: 'high', includeThoughts: true });
   });
 
   it('returns the parsed response including thoughts when provided', async () => {

@@ -27,7 +27,7 @@ export class GeminiTextProvider implements AiProvider {
       images: request.images,
       temperature: request.temperature ?? 0.7,
       maxTokens: request.maxTokens ?? 4096,
-      model: request.model ?? 'gemini-3.1-thinking',
+      model: request.model ?? 'gemini-3.1-pro-preview',
       responseFormat: request.responseFormat,
       thinking: request.thinking,
     };

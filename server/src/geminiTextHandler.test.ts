@@ -164,7 +164,50 @@ describe('buildGeminiTextRequestBody', () => {
   });
 
   describe('thinking config', () => {
-    it('sets thinkingConfig with thinkingBudget when provided', () => {
+    it('sets thinkingConfig with thinkingLevel when level is provided', () => {
+      const result = buildGeminiTextRequestBody(
+        {
+          userPrompt: 'Pensá profundo',
+          thinking: { level: 'high', includeThoughts: true },
+        },
+        FAKE_KEY
+      );
+      assert.equal(result.ok, true);
+      if (!result.ok) return;
+      assert.deepEqual(result.body.generationConfig.thinkingConfig, {
+        thinkingLevel: 'high',
+        includeThoughts: true,
+      });
+    });
+
+    it('prefers thinkingLevel over legacy thinkingBudget when both are provided', () => {
+      const result = buildGeminiTextRequestBody(
+        {
+          userPrompt: 'x',
+          thinking: { level: 'medium', budgetTokens: 4096 },
+        },
+        FAKE_KEY
+      );
+      assert.equal(result.ok, true);
+      if (!result.ok) return;
+      assert.deepEqual(result.body.generationConfig.thinkingConfig, {
+        thinkingLevel: 'medium',
+      });
+    });
+
+    it('rejects invalid thinkingLevel values', () => {
+      const result = buildGeminiTextRequestBody(
+        // @ts-expect-error testing invalid value
+        { userPrompt: 'x', thinking: { level: 'extreme' } },
+        FAKE_KEY
+      );
+      assert.equal(result.ok, false);
+      if (result.ok) return;
+      assert.equal(result.error.kind, 'invalid_thinking_level');
+      assert.equal(result.error.received, 'extreme');
+    });
+
+    it('sets thinkingConfig with thinkingBudget when legacy budgetTokens is provided', () => {
       const result = buildGeminiTextRequestBody(
         {
           userPrompt: 'Pensá profundo',
@@ -247,7 +290,7 @@ describe('buildGeminiTextRequestBody', () => {
           userPrompt: 'Estudio completo',
           systemPrompt: 'Sos el Sistema Maestro',
           responseFormat: 'json',
-          thinking: { budgetTokens: 4096, includeThoughts: true },
+          thinking: { level: 'high', includeThoughts: true },
           temperature: 0.4,
           maxTokens: 16000,
         },
@@ -262,7 +305,7 @@ describe('buildGeminiTextRequestBody', () => {
       assert.equal(gc.maxOutputTokens, 16000);
       assert.equal(gc.responseMimeType, 'application/json');
       assert.deepEqual(gc.thinkingConfig, {
-        thinkingBudget: 4096,
+        thinkingLevel: 'high',
         includeThoughts: true,
       });
 

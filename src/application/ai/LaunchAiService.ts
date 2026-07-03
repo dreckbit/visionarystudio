@@ -132,8 +132,10 @@ export class LaunchAiService {
         'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
       userPrompt,
       images: images.length > 0 ? images : undefined,
+      model: 'gemini-3.1-pro-preview',
       temperature: 0.7,
-      maxTokens: stage === 'covers' ? 12000 : 4096
+      maxTokens: stage === 'mercado' || stage === 'covers' ? 12000 : 4096,
+      thinking: { level: stage === 'mercado' ? 'low' : 'high' },
     };
 
     const response = await this.provider.generate(request);
@@ -166,7 +168,7 @@ export class LaunchAiService {
     launch: ProductLaunch,
     analysis: Partial<Analysis>,
     onProgress?: (subProgress: number, message: string) => void
-  ): Promise<MarketInsight> {
+  ): Promise<{ content: string; insight: MarketInsight }> {
     onProgress?.(5, 'Cargando prompt de mercado...');
     const promptTemplate = await loadPrompt('mercado');
 
@@ -175,7 +177,7 @@ export class LaunchAiService {
 
     const images = (analysis.referenceImages ?? [])
       .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
-      .slice(0, 4)
+      .slice(0, 2)
       .map((img) => ImageFormatAdapter.fromDataUrl(img));
 
     onProgress?.(40, 'Esperando respuesta...');
@@ -185,9 +187,10 @@ export class LaunchAiService {
         'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
       userPrompt,
       images: images.length > 0 ? images : undefined,
-      model: 'gemini-3.1-thinking',
+      model: 'gemini-3.1-pro-preview',
       temperature: 0.7,
-      maxTokens: 4096,
+      maxTokens: 12000,
+      thinking: { level: 'low' },
     };
 
     const response = await this.provider.generate(request);
@@ -203,7 +206,7 @@ export class LaunchAiService {
     }
 
     onProgress?.(100, 'Estudio de mercado completado');
-    return marketInsight;
+    return { content: response.content, insight: marketInsight };
   }
 
   /**
@@ -230,9 +233,10 @@ export class LaunchAiService {
       systemPrompt:
         'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
       userPrompt,
-      model: 'gemini-3.1-thinking',
+      model: 'gemini-3.1-pro-preview',
       temperature: 0.7,
       maxTokens: 4096,
+      thinking: { level: 'high' },
     };
 
     const response = await this.provider.generate(request);
@@ -283,9 +287,10 @@ export class LaunchAiService {
         'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
       userPrompt,
       images: images.length > 0 ? images : undefined,
-      model: 'gemini-3.1-thinking',
+      model: 'gemini-3.1-pro-preview',
       temperature: 0.7,
       maxTokens: 4096,
+      thinking: { level: 'high' },
     };
 
     const response = await this.provider.generate(request);
@@ -335,9 +340,10 @@ export class LaunchAiService {
         'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
       userPrompt,
       images: images.length > 0 ? images : undefined,
-      model: 'gemini-3.1-thinking',
+      model: 'gemini-3.1-pro-preview',
       temperature: 0.7,
       maxTokens: 4096,
+      thinking: { level: 'high' },
     };
 
     const response = await this.provider.generate(request);
@@ -388,9 +394,10 @@ export class LaunchAiService {
         'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
       userPrompt,
       images: images.length > 0 ? images : undefined,
-      model: 'gemini-3.1-thinking',
+      model: 'gemini-3.1-pro-preview',
       temperature: 0.7,
       maxTokens: 12000,
+      thinking: { level: 'high' },
     };
 
     const response = await this.provider.generate(request);
@@ -513,7 +520,7 @@ export class LaunchAiService {
       temperature: 0.4,
       maxTokens: 16000,
       responseFormat: 'json',
-      thinking: { budgetTokens: 4096, includeThoughts: true },
+      thinking: { level: 'high', includeThoughts: true },
     };
 
     const response = await this.provider.generate(request);
@@ -573,10 +580,11 @@ export class LaunchAiService {
       systemPrompt:
         'Sos el Sistema Maestro de Ventas. Devolvé EXCLUSIVAMENTE un objeto JSON válido con SOLO la pieza que te piden regenerar. Sin prosa, sin markdown, sin saludos. Mantené el mismo `angle` o `section` que ya tiene la pieza original.',
       userPrompt,
-      model: 'gemini-3.1-thinking',
+      model: 'gemini-3.1-pro-preview',
       temperature: 0.7,
       maxTokens: 1024,
       responseFormat: 'json',
+      thinking: { level: 'high' },
     };
 
     const response = await this.provider.generate(request);

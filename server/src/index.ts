@@ -18,6 +18,8 @@ function formatBuildError(error: GeminiRequestBuildError): string {
       return 'responseFormat inválido. Valores válidos: json';
     case 'invalid_thinking_budget':
       return 'thinking.budgetTokens debe ser un número >= 0';
+    case 'invalid_thinking_level':
+      return "thinking.level inválido. Valores válidos: 'minimal', 'low', 'medium', 'high'";
     default: {
       const _exhaustive: never = error;
       return 'Solicitud inválida';
@@ -241,7 +243,7 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
   }
 
   const { body } = built;
-  const model = input.model ?? 'gemini-2.5-flash';
+  const model = input.model ?? 'gemini-3.1-pro-preview';
 
   try {
     logger.info('[Gemini Text] Request:', {
@@ -250,6 +252,7 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
       systemPromptLength: input.systemPrompt?.length ?? 0,
       imageCount: input.images?.length ?? 0,
       responseFormat: input.responseFormat ?? 'none',
+      thinkingLevel: body.generationConfig.thinkingConfig?.thinkingLevel ?? null,
       thinkingBudget: body.generationConfig.thinkingConfig?.thinkingBudget ?? 0,
       includeThoughts: body.generationConfig.thinkingConfig?.includeThoughts ?? false,
     });
@@ -263,6 +266,7 @@ app.post('/api/ai/gemini-text/generate', async (req: Request, res: Response) => 
           'x-goog-api-key': apiKey,
         },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(120000),
       }
     );
 

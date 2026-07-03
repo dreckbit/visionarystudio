@@ -11,13 +11,18 @@ export type AiImageInput =
 export type AiResponseFormat = 'json';
 
 /**
- * Extended thinking configuration for models that support it (e.g. Gemini 2.5
- * `thinkingConfig.thinkingBudget`). When provided, the model spends additional
- * reasoning tokens before producing the final response.
+ * Extended thinking configuration for models that support it.
+ *
+ * Gemini 3.1+ uses `thinkingConfig.thinkingLevel` with values 'minimal',
+ * 'low', 'medium', 'high'. Older Gemini 2.5 calls used
+ * `thinkingConfig.thinkingBudget`. Providers should prefer `level` when
+ * present and fall back to `budgetTokens` for legacy callers.
  */
 export interface AiThinkingConfig {
-  /** Token budget reserved for the thinking phase. */
-  budgetTokens: number;
+  /** Reasoning depth level (Gemini 3.1+ preferred). */
+  level?: 'minimal' | 'low' | 'medium' | 'high';
+  /** Token budget reserved for the thinking phase (legacy Gemini 2.5). */
+  budgetTokens?: number;
   /** When true, the provider should also return the thinking trace. */
   includeThoughts?: boolean;
 }
