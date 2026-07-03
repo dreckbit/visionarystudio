@@ -440,10 +440,14 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
           initial={{ opacity: 0, scale: 0.95, y: 10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 10 }}
-          className="w-full max-w-6xl max-h-[90vh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden pointer-events-auto"
+          className="w-full max-w-6xl h-[92vh] max-h-[92vh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden pointer-events-auto"
         >
           <div className="px-5 py-3 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                Resultados IA
+              </h2>
               {hasStudio && (
                 <span className="px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-full bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
                   Estudio Unificado
@@ -477,14 +481,6 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
 
           <div className="flex flex-1 overflow-hidden">
             <aside className="w-60 shrink-0 bg-zinc-50 dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800 flex flex-col">
-              <div className="p-4 border-b border-zinc-200 dark:border-zinc-800">
-                <div className="flex items-center gap-2 text-zinc-500 dark:text-zinc-400">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span className="text-[10px] font-bold uppercase tracking-wider">
-                    Resultados IA
-                  </span>
-                </div>
-              </div>
               <nav className="flex-1 overflow-y-auto p-2 space-y-1">
                 {SIDEBAR_SECTIONS.map(section => {
                   const isDropdownOpen =
