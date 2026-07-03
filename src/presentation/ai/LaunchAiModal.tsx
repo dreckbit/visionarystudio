@@ -119,23 +119,6 @@ function findStageItemsByDescription(
   return items.filter(item => normalizeMatch(item.description) === target);
 }
 
-function parseCoverHeadline(content: string): string {
-  const match = content.match(/\*\*Titular sugerido:\*\*\s*(.+)$/m);
-  return match?.[1]?.trim() ?? '';
-}
-
-function parseCoverEnPrompt(content: string): string {
-  const bilingualMatch = content.match(
-    /\*\*Prompt para generar la imagen \(EN\):\*\*\s*\n?([\s\S]*?)(?=\n\*\*|\n---|\n\n## |\n\n### |$)/i
-  );
-  if (bilingualMatch?.[1]?.trim()) return bilingualMatch[1].trim();
-
-  const legacyMatch = content.match(
-    /\*\*Prompt para generar la imagen:\*\*\s*\n?([\s\S]*?)(?=\n\*\*|\n---|\n\n## |\n\n### |$)/i
-  );
-  return legacyMatch?.[1]?.trim() ?? '';
-}
-
 function stripSectionHeader(content: string): string {
   return content.replace(/^###\s+.*\n?/, '').trim();
 }
@@ -201,41 +184,27 @@ const AssetItemView: React.FC<{ item: LaunchStageItem }> = ({ item }) => {
 };
 
 const CoverItemView: React.FC<{ item: LaunchStageItem }> = ({ item }) => {
-  const headline = parseCoverHeadline(item.aiContent || '');
-  const enPrompt = parseCoverEnPrompt(item.aiContent || '');
-
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 h-full flex flex-col">
       <h2 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
         {item.description}
       </h2>
-      <div className="p-4 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-900 space-y-4">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            Titular (ES)
-          </span>
-          <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-            {headline || 'Sin titular'}
-          </p>
+      <div className="flex-1 min-h-0">
+        <div className="w-full h-full p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 overflow-y-auto">
+          <pre className="text-xs leading-relaxed text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap font-sans">
+            {item.aiContent || 'Sin contenido.'}
+          </pre>
         </div>
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            Prompt de imagen (EN)
-          </span>
-          <p className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap">
-            {enPrompt || 'Sin prompt'}
-          </p>
-        </div>
-        {item.imageUrl && (
-          <div className="pt-2">
-            <img
-              src={item.imageUrl}
-              alt={item.description}
-              className="max-w-full h-auto rounded-lg border border-zinc-200 dark:border-zinc-800"
-            />
-          </div>
-        )}
       </div>
+      {item.imageUrl && (
+        <div className="pt-2">
+          <img
+            src={item.imageUrl}
+            alt={item.description}
+            className="max-w-full h-auto rounded-lg border border-zinc-200 dark:border-zinc-800"
+          />
+        </div>
+      )}
     </div>
   );
 };
