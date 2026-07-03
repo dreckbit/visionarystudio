@@ -70,6 +70,7 @@ import {
   landingResultToItems,
   namingResultToItems,
   mergeAiItems,
+  normalizeTitle,
   parseMarketInsight,
   applyStudioToLaunch,
   applyStudioPatch,
@@ -394,7 +395,9 @@ function coversToItems(covers: GeneratedCoverSpec[]): LaunchStageItem[] {
       description: cover.angle,
       completed: false,
       source: 'ai' as const,
-      aiContent: content
+      aiContent: content,
+      imagePrompt: cover.imagePrompt,
+      imagePromptEn: cover.imagePromptEn,
     };
   });
 }
@@ -2822,6 +2825,8 @@ export default function ProductLaunchPanel({
         },
       };
       // Ensure each cover item only stores its own aiContent, not the full stage content.
+      // Match by normalized angle name because default items use "Cover - [Ángulo]" while
+      // generated specs use just "[Ángulo]".
       const generatedCoverItems = covers.map(cover => coversToItems([cover])[0]);
       updated = {
         ...updated,
@@ -2830,18 +2835,22 @@ export default function ProductLaunchPanel({
             ? stage
             : {
                 ...stage,
-                items: stage.items.map(item =>
-                  item.source === 'ai'
+                items: stage.items.map(item => {
+                  if (item.source !== 'ai') return item;
+                  const itemTitle = normalizeTitle(item.description);
+                  const generated = generatedCoverItems.find(g => {
+                    const gTitle = normalizeTitle(g.description);
+                    return gTitle === itemTitle || itemTitle.includes(gTitle) || gTitle.includes(itemTitle);
+                  });
+                  return generated
                     ? {
                         ...item,
-                        aiContent:
-                          generatedCoverItems.find(
-                            generated =>
-                              generated.description === item.description
-                          )?.aiContent || item.aiContent,
+                        aiContent: generated.aiContent || item.aiContent,
+                        imagePrompt: generated.imagePrompt,
+                        imagePromptEn: generated.imagePromptEn,
                       }
-                    : item
-                ),
+                    : item;
+                }),
               }
         ),
       };

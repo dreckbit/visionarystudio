@@ -224,6 +224,23 @@ describe('coversResultToItems', () => {
     expect(items[0].aiContent).toContain('Diseño A');
     expect(items[0].aiContent).toContain('Diseño B');
   });
+
+  it('extrae imagePrompt e imagePromptEn cuando el contenido es bilingüe', () => {
+    const content = `### 🖼️ Cover - Beneficio Específico
+
+**Prompt para generar la imagen (ES):**
+Primer plano del producto.
+
+**Prompt para generar la imagen (EN):**
+Close-up of the product.`;
+
+    const items = coversResultToItems(content);
+
+    expect(items).toHaveLength(1);
+    expect(items[0].description).toBe('Beneficio Específico');
+    expect(items[0].imagePrompt).toContain('Primer plano del producto');
+    expect(items[0].imagePromptEn).toContain('Close-up of the product');
+  });
 });
 
 describe('parseCoversOutput', () => {
@@ -801,17 +818,19 @@ describe('studioCoversToItems', () => {
     expect(items[0].aiContent).toContain('**Prompt para generar la imagen:**');
     expect(items[0].aiContent).toContain('p1');
     expect(items[0].aiContent).toContain('Estilo de composición:** A');
+    expect(items[0].imagePrompt).toBe('p1');
 
     for (let i = 0; i < items.length; i += 1) {
       expect(items[i].description).toBe(COVER_ANGLES[i]);
     }
   });
 
-  it('includes the EN translation when imagePromptEn is present', () => {
+  it('includes the EN translation as imagePromptEn when present', () => {
     const studio = buildStudio();
     studio.covers[0].imagePromptEn = 'English prompt here';
     const items = studioCoversToItems(studio);
     expect(items[0].aiContent).toContain('English prompt here');
+    expect(items[0].imagePromptEn).toBe('English prompt here');
   });
 });
 

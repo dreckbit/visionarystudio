@@ -631,6 +631,10 @@ describe('ProductLaunchPanel four-stage pipeline', () => {
     const coversStage = updated.stages.find(s => s.type === 'covers')!;
     expect(coversStage.items).toHaveLength(5);
     expect(coversStage.items[0]?.aiContent).toContain('(EN)');
+    coversStage.items.forEach((item, idx) => {
+      expect(item.imagePrompt).toBe(generatedCovers[idx]?.imagePrompt);
+      expect(item.imagePromptEn).toBe(generatedCovers[idx]?.imagePromptEn);
+    });
   });
 
   it('stores only the generated aiContent on each cover item', async () => {
@@ -662,6 +666,8 @@ describe('ProductLaunchPanel four-stage pipeline', () => {
     expect(coverItem?.aiContent).toContain('es prompt');
     expect(coverItem?.aiContent).toContain('en prompt');
     expect(coverItem?.aiContent).not.toContain('stale concatenated content');
+    expect(coverItem?.imagePrompt).toBe('es prompt');
+    expect(coverItem?.imagePromptEn).toBe('en prompt');
     expect(updated.aiResults?.covers).toContain('es prompt');
   });
 

@@ -71,11 +71,34 @@ Legacy prompt.`;
     it('returns null when no prompt block is found', () => {
       expect(extractImagePrompt('No prompt here.')).toBeNull();
     });
+
+    it('tolerates the EN) variant without opening parenthesis', () => {
+      const content = `### 🖼️ Cover
+**Prompt para generar la imagen EN):**
+English prompt with EN).`;
+
+      expect(extractImagePrompt(content)).toBe('English prompt with EN).');
+    });
+
+    it('tolerates the Prompt EN same-line format', () => {
+      const content = `### 🖼️ Cover
+**Prompt EN:** Same-line English prompt.`;
+
+      expect(extractImagePrompt(content)).toBe('Same-line English prompt.');
+    });
+
+    it('falls back to the ES block when no EN block is present', () => {
+      const content = `### 🖼️ Cover
+**Prompt para generar la imagen (ES):**
+Spanish fallback prompt.`;
+
+      expect(extractImagePrompt(content)).toBe('Spanish fallback prompt.');
+    });
   });
 
-  it('uses the EN prompt for covers when displayed in the modal', () => {
-    const itemWithBilingualPrompt = {
-      id: 'cover-1',
+  it('prefers the typed imagePromptEn field over aiContent extraction', () => {
+    const itemWithTypedPrompt = {
+      id: 'cover-typed',
       description: 'Cover principal',
       completed: false,
       aiContent: `### 🖼️ Cover - Beneficio Específico
@@ -83,18 +106,62 @@ Legacy prompt.`;
 Prompt en español.
 
 **Prompt para generar la imagen (EN):**
-English prompt for the cover image.`,
+English prompt from aiContent.`,
+      imagePrompt: 'Spanish typed prompt',
+      imagePromptEn: 'English typed prompt',
     };
 
     render(
-      <ImageGenerationModal {...baseProps} items={[itemWithBilingualPrompt]} />
+      <ImageGenerationModal {...baseProps} items={[itemWithTypedPrompt]} />
     );
 
     const toggle = screen.getByText(/Ver prompt/i);
     fireEvent.click(toggle);
 
-    expect(screen.getByText(/English prompt for the cover image/i)).toBeTruthy();
-    expect(screen.queryByText(/Prompt en español/i)).toBeNull();
+    expect(screen.getByText(/English typed prompt/i)).toBeTruthy();
+    expect(screen.queryByText(/English prompt from aiContent/i)).toBeNull();
+  });
+
+  it('falls back to the typed imagePrompt field when imagePromptEn is missing', () => {
+    const itemWithEsOnly = {
+      id: 'cover-es',
+      description: 'Cover principal',
+      completed: false,
+      aiContent: 'legacy content',
+      imagePrompt: 'Spanish typed prompt only',
+    };
+
+    render(
+      <ImageGenerationModal {...baseProps} items={[itemWithEsOnly]} />
+    );
+
+    const toggle = screen.getByText(/Ver prompt/i);
+    fireEvent.click(toggle);
+
+    expect(screen.getByText(/Spanish typed prompt only/i)).toBeTruthy();
+  });
+
+  it('still falls back to regex extraction when no typed fields are present', () => {
+    const itemWithAiContent = {
+      id: 'cover-regex',
+      description: 'Cover principal',
+      completed: false,
+      aiContent: `### 🖼️ Cover - Beneficio Específico
+**Prompt para generar la imagen (ES):**
+Prompt en español.
+
+**Prompt para generar la imagen (EN):**
+English prompt extracted by regex.`,
+    };
+
+    render(
+      <ImageGenerationModal {...baseProps} items={[itemWithAiContent]} />
+    );
+
+    const toggle = screen.getByText(/Ver prompt/i);
+    fireEvent.click(toggle);
+
+    expect(screen.getByText(/English prompt extracted by regex/i)).toBeTruthy();
   });
 
   it('renders a generated image preview inside the expanded accordion before confirming', async () => {

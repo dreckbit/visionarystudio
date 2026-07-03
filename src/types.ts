@@ -216,6 +216,10 @@ export interface LaunchStageItem {
   music?: string;
   /** Assets Creativos: discrimina ítems de ángulo de venta de tareas de control */
   itemType?: 'angle' | 'checklist';
+  /** Cover/Landing: explicit image generation prompt (preferred over regex extraction from aiContent). */
+  imagePrompt?: string;
+  /** Cover: English version of the image generation prompt. */
+  imagePromptEn?: string;
 }
 
 export interface LaunchStage {

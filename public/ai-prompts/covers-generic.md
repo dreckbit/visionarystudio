@@ -116,24 +116,36 @@ Cada cover debe sentirse coherente con el **ángulo de mercado consolidado** (`{
 - **Gatillo:** Problema-solución
 - **Estilo:** A
 - **Titular:** "Cose recto ya"
-- **Prompt ES:** Primer plano de manos de mujer guiando una tela por una máquina de coser, línea recta perfecta marcada sobre la tela, luz cálida lateral, fondo negro mate, titular en amarillo brillante arriba a la izquierda, sin mostrar marcas.
-- **Prompt EN:** Close-up of a woman's hands guiding fabric through a sewing machine, a perfectly straight line marked on the fabric, warm side light, matte black background, bright yellow headline at the top left, no brands visible.
+
+**Prompt para generar la imagen (ES):**
+Primer plano de manos de mujer guiando una tela por una máquina de coser, línea recta perfecta marcada sobre la tela, luz cálida lateral, fondo negro mate, titular en amarillo brillante arriba a la izquierda, sin mostrar marcas.
+
+**Prompt para generar la imagen (EN):**
+Close-up of a woman's hands guiding fabric through a sewing machine, a perfectly straight line marked on the fabric, warm side light, matte black background, bright yellow headline at the top left, no brands visible.
 
 ### EJEMPLO 2 — Cover Emocional para peluche nutria que respira
 - **Ángulo:** Emocional
 - **Gatillo:** Vínculo afectivo
 - **Estilo:** C
 - **Titular:** "Noches de calma"
-- **Prompt ES:** Bebé dormido abrazando una peluche suave en una cuna blanca, luz cálida y tenue, ambiente hogareño tranquilo, expresión de paz, titular blanco con contorno negro arriba, sin mostrar rostros de adultos.
-- **Prompt EN:** Sleeping baby hugging a soft plush toy in a white crib, warm dim light, calm home atmosphere, peaceful expression, white headline with black outline at the top, no adult faces visible.
+
+**Prompt para generar la imagen (ES):**
+Bebé dormido abrazando una peluche suave en una cuna blanca, luz cálida y tenue, ambiente hogareño tranquilo, expresión de paz, titular blanco con contorno negro arriba, sin mostrar rostros de adultos.
+
+**Prompt para generar la imagen (EN):**
+Sleeping baby hugging a soft plush toy in a white crib, warm dim light, calm home atmosphere, peaceful expression, white headline with black outline at the top, no adult faces visible.
 
 ### EJEMPLO 3 — Cover de Validación para ganchero ahorrador de espacio
 - **Ángulo:** Validación
 - **Gatillo:** Prueba social
 - **Estilo:** B
 - **Titular:** "100 mil closets ordenados"
-- **Prompt ES:** Closet moderno ordenado con perchas negras sobre fondo gris, badge dorado de "más vendido" flotando cerca, estrellas de review pequeñas, titular en amarillo arriba, estética premium.
-- **Prompt EN:** Modern organized closet with black hangers on a gray background, floating golden "best seller" badge, small review stars, yellow headline at the top, premium aesthetic.
+
+**Prompt para generar la imagen (ES):**
+Closet moderno ordenado con perchas negras sobre fondo gris, badge dorado de "más vendido" flotando cerca, estrellas de review pequeñas, titular en amarillo arriba, estética premium.
+
+**Prompt para generar la imagen (EN):**
+Modern organized closet with black hangers on a gray background, floating golden "best seller" badge, small review stars, yellow headline at the top, premium aesthetic.
 
 ---
 

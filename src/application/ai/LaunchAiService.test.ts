@@ -903,6 +903,7 @@ Golden badge next to laser guide, floating review stars.`;
       expect(covers).toHaveLength(5);
       expect(covers[0].angle).toBe('Beneficio Específico');
       expect(covers[0].headline).toBe('Cose recto ya');
+      expect(covers[0].imagePrompt).toContain('Primer plano de guía láser');
       expect(covers[0].imagePromptEn).toContain('Close-up of laser guide');
       expect(covers[4].angle).toBe('Validación');
       expect(covers[4].imagePromptEn).toContain('Golden badge');

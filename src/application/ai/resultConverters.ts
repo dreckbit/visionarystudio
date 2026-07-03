@@ -266,7 +266,8 @@ export function coversResultToItems(content: string): LaunchStageItem[] {
       // Derive a clean description from the header for the UI list.
       const headerMatch = s.match(/^### \uD83D\uDDBC\uFE0F\s+Cover\s+-\s+(.+)$/m);
       const description = headerMatch?.[1]?.trim() ?? base.description;
-      return { ...base, description };
+      const { es: imagePrompt, en: imagePromptEn } = parseBilingualPrompt(s);
+      return { ...base, description, imagePrompt, imagePromptEn };
     });
   }
 
@@ -497,6 +498,8 @@ export function studioCoversToItems(studio: UnifiedStudio): LaunchStageItem[] {
     return {
       ...createAiItem(block),
       description: cover.angle,
+      imagePrompt: cover.imagePrompt,
+      imagePromptEn: cover.imagePromptEn,
     };
   });
 }
