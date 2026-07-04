@@ -1,10 +1,39 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import ImageGenerationModal, { extractImagePrompt } from './ImageGenerationModal';
 import { ImageGenerationService } from '../../../application/ai-image/ImageGenerationService';
 import { AiImageProvider } from '../../../domain/ai-image/ports/AiImageProvider';
 
+const defaultCoversTemplate = `# SISTEMA MAESTRO — COVERS
+
+- **Nombre elegido:** {{chosenName}}
+- **Promesa elegida:** {{chosenPromise}}
+- **Dolor del cliente:** {{painPoint}}
+
+## 🖼️ Análisis visual
+`;
+
+function mockFetchWithTemplate(template = defaultCoversTemplate) {
+  global.fetch = vi.fn().mockResolvedValue({
+    ok: true,
+    text: async () => template,
+  });
+}
+
+function mockFetchFailing() {
+  global.fetch = vi.fn().mockResolvedValue({
+    ok: false,
+    status: 404,
+    statusText: 'Not Found',
+    text: async () => '',
+  });
+}
+
 describe('ImageGenerationModal', () => {
+  beforeEach(() => {
+    mockFetchWithTemplate();
+  });
+
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -97,7 +126,7 @@ Spanish fallback prompt.`;
     });
   });
 
-  it('prefers the typed imagePromptEn field over aiContent extraction', () => {
+  it('prefers the typed imagePromptEn field over aiContent extraction', async () => {
     const itemWithTypedPrompt = {
       id: 'cover-typed',
       description: 'Cover principal',
@@ -119,11 +148,13 @@ English prompt from aiContent.`,
     const toggle = screen.getByText(/Ver prompt/i);
     fireEvent.click(toggle);
 
-    expect(screen.getByText(/English typed prompt/i)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText(/English typed prompt/i)).toBeTruthy();
+    });
     expect(screen.queryByText(/English prompt from aiContent/i)).toBeNull();
   });
 
-  it('falls back to the typed imagePrompt field when imagePromptEn is missing', () => {
+  it('falls back to the typed imagePrompt field when imagePromptEn is missing', async () => {
     const itemWithEsOnly = {
       id: 'cover-es',
       description: 'Cover principal',
@@ -139,10 +170,12 @@ English prompt from aiContent.`,
     const toggle = screen.getByText(/Ver prompt/i);
     fireEvent.click(toggle);
 
-    expect(screen.getByText(/Spanish typed prompt only/i)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText(/Spanish typed prompt only/i)).toBeTruthy();
+    });
   });
 
-  it('falls back to launch.aiResults when item has no prompt fields or aiContent', () => {
+  it('falls back to launch.aiResults when item has no prompt fields or aiContent', async () => {
     const launchWithAiResults = {
       aiResults: {
         naming: '',
@@ -166,10 +199,12 @@ English prompt from aiContent.`,
     const toggle = screen.getByText(/Ver prompt/i);
     fireEvent.click(toggle);
 
-    expect(screen.getByText(/English prompt from aiResults/i)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText(/English prompt from aiResults/i)).toBeTruthy();
+    });
   });
 
-  it('reconstructs stage content from stage items when aiResults is missing', () => {
+  it('reconstructs stage content from stage items when aiResults is missing', async () => {
     const launchWithStageItems = {
       stages: [
         {
@@ -199,10 +234,12 @@ English prompt from aiContent.`,
     const toggle = screen.getByText(/Ver prompt/i);
     fireEvent.click(toggle);
 
-    expect(screen.getByText(/English prompt reconstructed from stage items/i)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText(/English prompt reconstructed from stage items/i)).toBeTruthy();
+    });
   });
 
-  it('still falls back to regex extraction when no typed fields are present', () => {
+  it('still falls back to regex extraction when no typed fields are present', async () => {
     const itemWithAiContent = {
       id: 'cover-regex',
       description: 'Cover principal',
@@ -222,7 +259,40 @@ English prompt extracted by regex.`,
     const toggle = screen.getByText(/Ver prompt/i);
     fireEvent.click(toggle);
 
-    expect(screen.getByText(/English prompt extracted by regex/i)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText(/English prompt extracted by regex/i)).toBeTruthy();
+    });
+  });
+
+  it('loads the covers master prompt when no specific prompt is available', async () => {
+    mockFetchWithTemplate('# Master covers prompt\nNombre: {{chosenName}}\n');
+
+    render(
+      <ImageGenerationModal
+        {...baseProps}
+        analysis={{ productName: 'Test Product', chosenName: 'Mi Producto' } as any}
+      />
+    );
+
+    fireEvent.click(screen.getByText(/Ver prompt/i));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Master covers prompt/i)).toBeTruthy();
+    });
+  });
+
+  it('falls back to the generic one-line prompt when the master prompt cannot be loaded', async () => {
+    mockFetchFailing();
+
+    render(
+      <ImageGenerationModal {...baseProps} />
+    );
+
+    fireEvent.click(screen.getByText(/Ver prompt/i));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Genera una miniatura vertical 4:5 para Meta Ads del ángulo: Cover principal/i)).toBeTruthy();
+    });
   });
 
   it('renders a generated image preview inside the expanded accordion before confirming', async () => {
@@ -233,6 +303,10 @@ English prompt extracted by regex.`,
     });
 
     render(<ImageGenerationModal {...baseProps} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/SISTEMA MAESTRO — COVERS/i)).toBeTruthy();
+    });
 
     fireEvent.click(screen.getByText(/Generar todas/i));
 
@@ -255,6 +329,10 @@ English prompt extracted by regex.`,
     });
 
     render(<ImageGenerationModal {...baseProps} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/SISTEMA MAESTRO — COVERS/i)).toBeTruthy();
+    });
 
     fireEvent.click(screen.getByText(/Generar todas/i));
 

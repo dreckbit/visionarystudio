@@ -4,6 +4,8 @@ import { Sparkles, Check, X, Image as ImageIcon, Loader2, ChevronDown, ChevronUp
 import CustomSelect from '../../../components/CustomSelect';
 import { ImageGenerationService, ImageGenerationProgress } from '../../../application/ai-image/ImageGenerationService';
 import { ImageEffort, AspectRatio } from '../../../domain/ai-image/models/AiImageRequest';
+import { loadPrompt } from '../../../application/ai/promptLoaders';
+import { fillCoversPrompt } from '../../../application/ai/coversPromptFiller';
 import { LaunchStageItem, Analysis, LaunchAiStage, MarketInsight, ProductLaunch } from '../../../types';
 
 interface ImageGenResult {
@@ -205,12 +207,28 @@ function buildFinalPrompt(
   item: LaunchStageItem,
   stage: LaunchAiStage,
   compositionStyle?: string,
-  launch?: ProductLaunch
+  launch?: ProductLaunch,
+  coverMasterPrompt?: string | null
 ): string {
   if (stage === 'covers') {
     const visualPrompt = getImagePrompt(item, stage, launch);
+    const isGenericFallback = visualPrompt.startsWith('Genera una miniatura vertical');
     const stylePrefix = getCompositionStylePrefix(compositionStyle ?? '');
-    return `${stylePrefix}${visualPrompt}`;
+
+    if (!isGenericFallback) {
+      return `${stylePrefix}${visualPrompt}`;
+    }
+
+    // Fallback: use the full master prompt from covers-generic.md filled with
+    // product context. Gemini Image accepts large instructions, and this is the
+    // "real" prompt the user wants instead of the one-line generic fallback.
+    if (coverMasterPrompt) {
+      const angle = item.description.replace(/^Cover\s+-\s+/, '').trim();
+      const finalInstruction = `\n\n---\n\n## 🎯 Instrucción final\n\nGenerá UNA SOLA miniatura vertical 4:5 para Meta Ads para el ángulo: "${angle}".`;
+      return `${stylePrefix}${coverMasterPrompt}${finalInstruction}`;
+    }
+
+    return `${stylePrefix}Genera una miniatura vertical 4:5 para Meta Ads del ángulo: ${item.description}.`;
   }
 
   if (stage === 'landing') {
@@ -228,6 +246,9 @@ export default function ImageGenerationModal({
   items,
   stage,
   analysis,
+  marketInsight,
+  chosenName,
+  chosenPromise,
   imageService,
   onConfirm,
   launch,
@@ -251,10 +272,25 @@ export default function ImageGenerationModal({
   const [progress, setProgress] = useState<ImageGenerationProgress | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [eachProgress, setEachProgress] = useState<Record<string, string>>({});
+  const [coverMasterPrompt, setCoverMasterPrompt] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      // DEBUG: log what the modal received so we can verify prompts arrive here.
+    if (!isOpen) return;
+
+    const prepare = async () => {
+      let masterPrompt: string | null = null;
+      if (stage === 'covers') {
+        try {
+          const template = await loadPrompt('covers');
+          masterPrompt = fillCoversPrompt(template, analysis || {}, marketInsight, launch);
+          setCoverMasterPrompt(masterPrompt);
+          console.log('[ImageGenerationModal] loaded covers master prompt, length:', masterPrompt.length);
+        } catch (e) {
+          console.error('[ImageGenerationModal] failed to load covers master prompt', e);
+          setCoverMasterPrompt(null);
+        }
+      }
+
       console.log('[ImageGenerationModal] opened with items:', items.map(item => ({
         id: item.id,
         description: item.description,
@@ -262,10 +298,11 @@ export default function ImageGenerationModal({
         imagePromptEn: item.imagePromptEn,
         aiContentPreview: item.aiContent?.slice(0, 200),
       })));
+
       const prompts: Record<string, string> = {};
       items.forEach(item => {
-        prompts[item.id] = buildFinalPrompt(item, stage, compositionStyle, launch);
-        console.log('[ImageGenerationModal] built prompt for', item.description, ':', prompts[item.id]);
+        prompts[item.id] = buildFinalPrompt(item, stage, compositionStyle, launch, masterPrompt);
+        console.log('[ImageGenerationModal] built prompt for', item.description, ':', prompts[item.id]?.slice(0, 200));
       });
       setItemPrompts(prompts);
       setGeneratedResults({});
@@ -277,8 +314,10 @@ export default function ImageGenerationModal({
       setConfirmed(false);
       setEachProgress({});
       setSelectedRefs(new Set(allReferenceImages.map((_, i) => i)));
-    }
-  }, [isOpen, items, stage, allReferenceImages.length, compositionStyle, launch]);
+    };
+
+    prepare();
+  }, [isOpen, items, stage, allReferenceImages.length, compositionStyle, launch, analysis, marketInsight]);
 
   const togglePromptExpanded = useCallback((itemId: string) => {
     setExpandedPrompts(prev => {
