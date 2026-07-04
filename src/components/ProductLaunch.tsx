@@ -2812,6 +2812,8 @@ export default function ProductLaunchPanel({
         setAiProgress({ stage: 'covers', message, progress: subProgress });
       });
 
+      console.log('[ProductLaunch] generated covers:', covers.map(c => ({ angle: c.angle, imagePrompt: c.imagePrompt, imagePromptEn: c.imagePromptEn })));
+
       let updated = applyCoversToLaunch(launch, covers);
       const aiContent = covers.map(cover => {
         const item = coversToItems([cover])[0];
@@ -2855,6 +2857,16 @@ export default function ProductLaunchPanel({
         ),
       };
       updated = addLogEntry(updated, 'IA generada: Covers', 'covers');
+
+      const finalCoversStage = updated.stages.find(s => s.type === 'covers');
+      console.log('[ProductLaunch] saved covers stage items:', finalCoversStage?.items.map(i => ({
+        id: i.id,
+        description: i.description,
+        source: i.source,
+        imagePrompt: i.imagePrompt,
+        imagePromptEn: i.imagePromptEn,
+        aiContentPreview: i.aiContent?.slice(0, 100),
+      })));
 
       await saveLaunch(updated);
       setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
@@ -2933,6 +2945,13 @@ export default function ProductLaunchPanel({
     }
     const stageObj = launch.stages.find(s => s.type === stage);
     const items = stageObj?.items.filter(i => i.description) ?? [];
+    console.log('[ProductLaunch] opening batch image modal for stage', stage, 'with items:', items.map(i => ({
+      id: i.id,
+      description: i.description,
+      imagePrompt: i.imagePrompt,
+      imagePromptEn: i.imagePromptEn,
+      aiContentPreview: i.aiContent?.slice(0, 100),
+    })));
     if (items.length === 0) {
       onShowToast?.('No hay items con descripción para generar imágenes', 'error');
       return;
@@ -2942,6 +2961,13 @@ export default function ProductLaunchPanel({
 
   // Open image generation modal - SINGLE mode (one item)
   const handleGenerateImageItem = useCallback((launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => {
+    console.log('[ProductLaunch] opening single image modal for item:', {
+      id: item.id,
+      description: item.description,
+      imagePrompt: item.imagePrompt,
+      imagePromptEn: item.imagePromptEn,
+      aiContentPreview: item.aiContent?.slice(0, 100),
+    });
     setImageGenModal({ mode: 'single', launch, stage, items: [item] });
   }, []);
 
@@ -3380,6 +3406,7 @@ export default function ProductLaunchPanel({
             chosenPromise={imageGenModal.launch.chosenPromise}
             imageService={imageGenService!}
             onConfirm={handleImageConfirm}
+            launch={imageGenModal.launch}
           />
         )}
       </AnimatePresence>

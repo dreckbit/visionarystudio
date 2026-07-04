@@ -7,6 +7,7 @@ import { AiImageProvider } from '../../../domain/ai-image/ports/AiImageProvider'
 describe('ImageGenerationModal', () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
   });
 
   const mockProvider: AiImageProvider = {
@@ -139,6 +140,33 @@ English prompt from aiContent.`,
     fireEvent.click(toggle);
 
     expect(screen.getByText(/Spanish typed prompt only/i)).toBeTruthy();
+  });
+
+  it('falls back to launch.aiResults when item has no prompt fields or aiContent', () => {
+    const launchWithAiResults = {
+      aiResults: {
+        naming: '',
+        mercado: '',
+        assets: '',
+        covers: `### 🖼️ Cover - Comparación\n\n**Gatillo elegido:** contraste\n**Estilo de composición:** C\n**Titular sugerido:** Antes y ahora\n\n**Prompt para generar la imagen (ES):**\nPrompt en español.\n\n**Prompt para generar la imagen (EN):**\nEnglish prompt from aiResults.`,
+        landing: '',
+      },
+    };
+
+    const legacyItem = {
+      id: 'cover-legacy',
+      description: 'Cover - Comparación',
+      completed: false,
+    };
+
+    render(
+      <ImageGenerationModal {...baseProps} items={[legacyItem]} launch={launchWithAiResults as any} />
+    );
+
+    const toggle = screen.getByText(/Ver prompt/i);
+    fireEvent.click(toggle);
+
+    expect(screen.getByText(/English prompt from aiResults/i)).toBeTruthy();
   });
 
   it('still falls back to regex extraction when no typed fields are present', () => {

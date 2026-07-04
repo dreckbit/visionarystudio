@@ -4,7 +4,7 @@ import { Sparkles, Check, X, Image as ImageIcon, Loader2, ChevronDown, ChevronUp
 import CustomSelect from '../../../components/CustomSelect';
 import { ImageGenerationService, ImageGenerationProgress } from '../../../application/ai-image/ImageGenerationService';
 import { ImageEffort, AspectRatio } from '../../../domain/ai-image/models/AiImageRequest';
-import { LaunchStageItem, Analysis, LaunchAiStage, MarketInsight } from '../../../types';
+import { LaunchStageItem, Analysis, LaunchAiStage, MarketInsight, ProductLaunch } from '../../../types';
 
 interface ImageGenResult {
   itemId: string;
@@ -24,6 +24,7 @@ interface ImageGenerationModalProps {
   chosenPromise?: string;
   imageService: ImageGenerationService;
   onConfirm: (results: ImageGenResult[]) => Promise<void>;
+  launch?: ProductLaunch;
 }
 
 const EFFORT_OPTIONS = [
@@ -86,11 +87,58 @@ export function extractImagePrompt(aiContent: string): string | null {
   return legacyMatch?.[1]?.trim() || null;
 }
 
-function getImagePrompt(item: LaunchStageItem): string {
+function findPromptInStageResults(
+  item: LaunchStageItem,
+  stage: LaunchAiStage,
+  launch?: ProductLaunch
+): string | null {
+  if (!launch?.aiResults) {
+    console.log('[ImageGenerationModal] findPromptInStageResults: no aiResults in launch');
+    return null;
+  }
+  const stageContent = launch.aiResults[stage];
+  if (!stageContent) {
+    console.log('[ImageGenerationModal] findPromptInStageResults: no content for stage', stage);
+    return null;
+  }
+
+  const candidates = [
+    item.description.trim(),
+    item.description.replace(/^Cover\s+-\s+/, '').trim(),
+  ].filter(Boolean);
+
+  console.log('[ImageGenerationModal] findPromptInStageResults: looking for', candidates, 'in stage', stage);
+
+  const sections = stageContent.split(/(?=^###\s+.+$)/m).filter(Boolean);
+  console.log('[ImageGenerationModal] findPromptInStageResults: found', sections.length, 'sections');
+
+  for (const section of sections) {
+    const header = section.split('\n')[0] || '';
+    const normalizedHeader = header.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const matches = candidates.some(c => {
+      const normalizedCandidate = c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      return normalizedHeader.includes(normalizedCandidate);
+    });
+    if (matches) {
+      const extracted = extractImagePrompt(section);
+      console.log('[ImageGenerationModal] findPromptInStageResults: matched header', header, 'extracted', extracted?.slice(0, 100));
+      if (extracted) return extracted;
+    }
+  }
+  console.log('[ImageGenerationModal] findPromptInStageResults: no prompt found in stage results');
+  return null;
+}
+
+function getImagePrompt(item: LaunchStageItem, stage: LaunchAiStage, launch?: ProductLaunch): string {
   if (item.imagePromptEn) return item.imagePromptEn;
   if (item.imagePrompt) return item.imagePrompt;
+
+  const fromStageResults = findPromptInStageResults(item, stage, launch);
+  if (fromStageResults) return fromStageResults;
+
   const extracted = item.aiContent ? extractImagePrompt(item.aiContent) : null;
   if (extracted) return extracted;
+
   return `Genera una miniatura vertical 4:5 para Meta Ads del ángulo: ${item.description}.`;
 }
 
@@ -116,10 +164,11 @@ function getCompositionStylePrefix(style: string): string {
 function buildFinalPrompt(
   item: LaunchStageItem,
   stage: LaunchAiStage,
-  compositionStyle?: string
+  compositionStyle?: string,
+  launch?: ProductLaunch
 ): string {
   if (stage === 'covers') {
-    const visualPrompt = getImagePrompt(item);
+    const visualPrompt = getImagePrompt(item, stage, launch);
     const stylePrefix = getCompositionStylePrefix(compositionStyle ?? '');
     return `${stylePrefix}${visualPrompt}`;
   }
@@ -141,6 +190,7 @@ export default function ImageGenerationModal({
   analysis,
   imageService,
   onConfirm,
+  launch,
 }: ImageGenerationModalProps) {
   const allReferenceImages = (analysis?.referenceImages ?? [])
     .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'));
@@ -164,9 +214,18 @@ export default function ImageGenerationModal({
 
   useEffect(() => {
     if (isOpen) {
+      // DEBUG: log what the modal received so we can verify prompts arrive here.
+      console.log('[ImageGenerationModal] opened with items:', items.map(item => ({
+        id: item.id,
+        description: item.description,
+        imagePrompt: item.imagePrompt,
+        imagePromptEn: item.imagePromptEn,
+        aiContentPreview: item.aiContent?.slice(0, 200),
+      })));
       const prompts: Record<string, string> = {};
       items.forEach(item => {
-        prompts[item.id] = buildFinalPrompt(item, stage, compositionStyle);
+        prompts[item.id] = buildFinalPrompt(item, stage, compositionStyle, launch);
+        console.log('[ImageGenerationModal] built prompt for', item.description, ':', prompts[item.id]);
       });
       setItemPrompts(prompts);
       setGeneratedResults({});
@@ -179,7 +238,7 @@ export default function ImageGenerationModal({
       setEachProgress({});
       setSelectedRefs(new Set(allReferenceImages.map((_, i) => i)));
     }
-  }, [isOpen, items, stage, allReferenceImages.length, compositionStyle]);
+  }, [isOpen, items, stage, allReferenceImages.length, compositionStyle, launch]);
 
   const togglePromptExpanded = useCallback((itemId: string) => {
     setExpandedPrompts(prev => {
@@ -206,6 +265,7 @@ export default function ImageGenerationModal({
     const refImages = allReferenceImages.filter((_, i) => selectedRefs.has(i));
 
     try {
+      console.log('[ImageGenerationModal] calling imageService.generate with prompt:', prompt);
       const response = await imageService.generate(
         {
           prompt,
