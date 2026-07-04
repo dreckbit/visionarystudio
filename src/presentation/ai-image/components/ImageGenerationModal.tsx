@@ -87,20 +87,50 @@ export function extractImagePrompt(aiContent: string): string | null {
   return legacyMatch?.[1]?.trim() || null;
 }
 
+function getStageContent(
+  item: LaunchStageItem,
+  stage: LaunchAiStage,
+  launch?: ProductLaunch
+): string | null {
+  if (!launch) return null;
+
+  // Prefer the cached aiResults string.
+  const cached = launch.aiResults?.[stage];
+  if (cached) {
+    console.log('[ImageGenerationModal] getStageContent: using cached aiResults for stage', stage);
+    return cached;
+  }
+
+  // Fallback: reconstruct from the stage items' aiContent.
+  const stageObj = launch.stages?.find(s => s.type === stage);
+  if (!stageObj || stageObj.items.length === 0) {
+    console.log('[ImageGenerationModal] getStageContent: no stage or items for stage', stage);
+    return null;
+  }
+
+  const reconstructed = stageObj.items
+    .filter(i => i.aiContent?.trim())
+    .map(i => i.aiContent)
+    .join('\n\n---\n\n');
+
+  if (!reconstructed.trim()) {
+    console.log('[ImageGenerationModal] getStageContent: no aiContent in stage items for stage', stage);
+    return null;
+  }
+
+  console.log('[ImageGenerationModal] getStageContent: reconstructed stage content from', stageObj.items.length, 'items');
+  return reconstructed;
+}
+
 function findPromptInStageResults(
   item: LaunchStageItem,
   stage: LaunchAiStage,
   launch?: ProductLaunch
 ): string | null {
-  if (!launch?.aiResults) {
-    console.log('[ImageGenerationModal] findPromptInStageResults: no aiResults in launch');
-    return null;
-  }
-  const stageContent = launch.aiResults[stage];
-  if (!stageContent) {
-    console.log('[ImageGenerationModal] findPromptInStageResults: no content for stage', stage);
-    return null;
-  }
+  const stageContent = getStageContent(item, stage, launch);
+  if (!stageContent) return null;
+
+  console.log('[ImageGenerationModal] findPromptInStageResults: stage content length', stageContent.length);
 
   const candidates = [
     item.description.trim(),
@@ -130,15 +160,25 @@ function findPromptInStageResults(
 }
 
 function getImagePrompt(item: LaunchStageItem, stage: LaunchAiStage, launch?: ProductLaunch): string {
-  if (item.imagePromptEn) return item.imagePromptEn;
-  if (item.imagePrompt) return item.imagePrompt;
+  if (item.imagePromptEn) {
+    console.log('[ImageGenerationModal] getImagePrompt: using item.imagePromptEn');
+    return item.imagePromptEn;
+  }
+  if (item.imagePrompt) {
+    console.log('[ImageGenerationModal] getImagePrompt: using item.imagePrompt');
+    return item.imagePrompt;
+  }
 
   const fromStageResults = findPromptInStageResults(item, stage, launch);
   if (fromStageResults) return fromStageResults;
 
   const extracted = item.aiContent ? extractImagePrompt(item.aiContent) : null;
-  if (extracted) return extracted;
+  if (extracted) {
+    console.log('[ImageGenerationModal] getImagePrompt: extracted from item.aiContent');
+    return extracted;
+  }
 
+  console.log('[ImageGenerationModal] getImagePrompt: using generic fallback');
   return `Genera una miniatura vertical 4:5 para Meta Ads del ángulo: ${item.description}.`;
 }
 

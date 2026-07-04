@@ -169,6 +169,39 @@ English prompt from aiContent.`,
     expect(screen.getByText(/English prompt from aiResults/i)).toBeTruthy();
   });
 
+  it('reconstructs stage content from stage items when aiResults is missing', () => {
+    const launchWithStageItems = {
+      stages: [
+        {
+          type: 'covers',
+          items: [
+            {
+              id: 'cover-comparacion',
+              description: 'Cover - Comparación',
+              completed: false,
+              aiContent: `### 🖼️ Cover - Comparación\n\n**Gatillo elegido:** contraste\n**Estilo de composición:** C\n**Titular sugerido:** Antes y ahora\n\n**Prompt para generar la imagen (ES):**\nPrompt en español.\n\n**Prompt para generar la imagen (EN):**\nEnglish prompt reconstructed from stage items.`,
+            },
+          ],
+        },
+      ],
+    };
+
+    const legacyItem = {
+      id: 'cover-comparacion',
+      description: 'Cover - Comparación',
+      completed: false,
+    };
+
+    render(
+      <ImageGenerationModal {...baseProps} items={[legacyItem]} launch={launchWithStageItems as any} />
+    );
+
+    const toggle = screen.getByText(/Ver prompt/i);
+    fireEvent.click(toggle);
+
+    expect(screen.getByText(/English prompt reconstructed from stage items/i)).toBeTruthy();
+  });
+
   it('still falls back to regex extraction when no typed fields are present', () => {
     const itemWithAiContent = {
       id: 'cover-regex',
