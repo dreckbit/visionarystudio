@@ -5,6 +5,7 @@ import {
   coversResultToItems,
   landingResultToItems,
   namingResultToItems,
+  copyResultToItems,
   parseNamingOptions,
   parseLandingOutput,
   parseCoversOutput,
@@ -16,6 +17,7 @@ import {
   studioNamingToItems,
   studioAssetsToItems,
   studioCoversToItems,
+  studioAdCopyToItems,
   studioLandingToItems,
   applyStudioToLaunch,
   applyStudioPatch,
@@ -240,6 +242,84 @@ Close-up of the product.`;
     expect(items[0].description).toBe('Beneficio Específico');
     expect(items[0].imagePrompt).toContain('Primer plano del producto');
     expect(items[0].imagePromptEn).toContain('Close-up of the product');
+  });
+});
+
+describe('copyResultToItems', () => {
+  it('parses five canonical angles with metaCopy, tiktokCopy and raw aiContent', () => {
+    const content = `### 📝 Copy - Beneficio Específico
+
+**Meta:**
+Meta copy para feed.
+
+**TikTok:**
+TikTok copy corto.
+
+### 📝 Copy - Emocional
+
+**Meta:**
+Emocional meta.
+
+**TikTok:**
+Emocional tiktok.
+
+### 📝 Copy - Comparación
+
+**Meta:**
+Comparación meta.
+
+**TikTok:**
+Comparación tiktok.
+
+### 📝 Copy - Validación
+
+**Meta:**
+Validación meta.
+
+**TikTok:**
+Validación tiktok.
+
+### 📝 Copy - Testimonio
+
+**Meta:**
+Testimonio meta.
+
+**TikTok:**
+Testimonio tiktok.`;
+
+    const items = copyResultToItems(content);
+
+    expect(items).toHaveLength(5);
+    expect(items[0].description).toBe('Beneficio Específico');
+    expect(items[0].metaCopy).toBe('Meta copy para feed.');
+    expect(items[0].tiktokCopy).toBe('TikTok copy corto.');
+    expect(items[0].aiContent).toContain('### 📝 Copy - Beneficio Específico');
+    expect(items[0].aiContent).toContain('**Meta:**');
+    expect(items[0].source).toBe('ai');
+
+    expect(items[4].description).toBe('Testimonio');
+    expect(items[4].metaCopy).toBe('Testimonio meta.');
+    expect(items[4].tiktokCopy).toBe('Testimonio tiktok.');
+  });
+
+  it('returns an empty array for malformed or empty input', () => {
+    expect(copyResultToItems('')).toEqual([]);
+    expect(copyResultToItems('Texto libre sin headers.')).toEqual([]);
+    expect(copyResultToItems('### 📝 Copy - Inventado\n\n**Meta:** x\n\n**TikTok:** y')).toEqual([]);
+  });
+
+  it('matches canonical angles case-insensitively and normalizes description', () => {
+    const content = `### 📝 Copy - BENEFICIO ESPECÍFICO
+
+**Meta:** m
+
+**TikTok:** t`;
+
+    const items = copyResultToItems(content);
+    expect(items).toHaveLength(1);
+    expect(items[0].description).toBe('Beneficio Específico');
+    expect(items[0].metaCopy).toBe('m');
+    expect(items[0].tiktokCopy).toBe('t');
   });
 });
 
@@ -713,6 +793,13 @@ function buildStudio(): UnifiedStudio {
       { angle: 'Validación', scene: 's4', sampleContext: 'c4', script: 'p4' },
       { angle: 'Testimonio', scene: 's5', sampleContext: 'c5', script: 'p5' },
     ],
+    adCopy: [
+      { angle: 'Beneficio Específico', metaCopy: 'm1', tiktokCopy: 't1' },
+      { angle: 'Emocional', metaCopy: 'm2', tiktokCopy: 't2' },
+      { angle: 'Comparación', metaCopy: 'm3', tiktokCopy: 't3' },
+      { angle: 'Validación', metaCopy: 'm4', tiktokCopy: 't4' },
+      { angle: 'Testimonio', metaCopy: 'm5', tiktokCopy: 't5' },
+    ],
     covers: [
       { angle: 'Beneficio Específico', trigger: 't1', composition: 'A', headline: 'uno dos', imagePrompt: 'p1' },
       { angle: 'Emocional', trigger: 't2', composition: 'B', headline: 'uno dos', imagePrompt: 'p2' },
@@ -747,8 +834,9 @@ function buildLaunch(stages: LaunchStage[] = []): ProductLaunch {
       { id: 's-mercado', type: 'mercado', name: 'Mercado', order: 0, items: [], completed: false },
       { id: 's-naming', type: 'naming', name: 'Naming', order: 1, items: [], completed: false },
       { id: 's-assets', type: 'assets', name: 'Assets', order: 2, items: [], completed: false },
-      { id: 's-covers', type: 'covers', name: 'Covers', order: 3, items: [], completed: false },
-      { id: 's-landing', type: 'landing', name: 'Landing', order: 4, items: [], completed: false },
+      { id: 's-copy', type: 'copy', name: 'Ad Copy', order: 3, items: [], completed: false },
+      { id: 's-covers', type: 'covers', name: 'Covers', order: 4, items: [], completed: false },
+      { id: 's-landing', type: 'landing', name: 'Landing', order: 5, items: [], completed: false },
     ],
     totalCost: 0,
     country: 'Colombia',
@@ -831,6 +919,27 @@ describe('studioCoversToItems', () => {
     const items = studioCoversToItems(studio);
     expect(items[0].aiContent).toContain('English prompt here');
     expect(items[0].imagePromptEn).toBe('English prompt here');
+  });
+});
+
+describe('studioAdCopyToItems', () => {
+  it('returns 5 items, one per angle, with metaCopy and tiktokCopy', () => {
+    const items = studioAdCopyToItems(buildStudio());
+    expect(items).toHaveLength(5);
+
+    expect(items[0].description).toBe('Beneficio Específico');
+    expect(items[0].metaCopy).toBe('m1');
+    expect(items[0].tiktokCopy).toBe('t1');
+    expect(items[0].aiContent).toContain('### 📝 Copy - Beneficio Específico');
+    expect(items[0].aiContent).toContain('**Meta:**');
+    expect(items[0].aiContent).toContain('m1');
+    expect(items[0].aiContent).toContain('**TikTok:**');
+    expect(items[0].aiContent).toContain('t1');
+    expect(items[0].source).toBe('ai');
+
+    for (let i = 0; i < items.length; i += 1) {
+      expect(items[i].description).toBe(COVER_ANGLES[i]);
+    }
   });
 });
 
@@ -917,6 +1026,17 @@ describe('applyStudioToLaunch — stage distribution', () => {
     expect(assets?.items).toHaveLength(5);
     expect(assets?.items[0].itemType).toBe('angle');
     expect(assets?.items[0].scene).toBe('s1');
+  });
+
+  it('populates copy with 5 items, one per angle, with metaCopy and tiktokCopy', () => {
+    const launch = applyStudioToLaunch(buildLaunch(), buildStudio());
+    const copy = launch.stages.find((s) => s.type === 'copy');
+    expect(copy?.items).toHaveLength(5);
+    expect(copy?.items[0].description).toBe('Beneficio Específico');
+    expect(copy?.items[0].metaCopy).toBe('m1');
+    expect(copy?.items[0].tiktokCopy).toBe('t1');
+    expect(copy?.items[0].aiContent).toContain('**Meta:**');
+    expect(copy?.items[0].aiContent).toContain('m1');
   });
 
   it('populates covers with 5 items, one per angle, with imagePrompt in aiContent', () => {
