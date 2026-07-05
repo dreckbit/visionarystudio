@@ -10,12 +10,14 @@
  */
 
 import {
+  COPY_ANGLES,
   COVER_ANGLES,
   LANDING_SECTIONS,
   type CompositionStyle,
   type CoverAngle,
   type LandingSectionKey,
   type MarketInsight,
+  type StudioAdCopyAngle,
   type StudioAssetAngle,
   type StudioCoverSpec,
   type StudioLandingSection,
@@ -116,6 +118,9 @@ export function validateStudio(root: unknown): StudioValidationResult {
   const assets = validateAssets(r.assets);
   if (isFieldError(assets)) return fail(assets.error);
 
+  const adCopy = validateAdCopy(r.adCopy);
+  if (isFieldError(adCopy)) return fail(adCopy.error);
+
   const covers = validateCovers(r.covers);
   if (isFieldError(covers)) return fail(covers.error);
 
@@ -129,6 +134,7 @@ export function validateStudio(root: unknown): StudioValidationResult {
       product: product.value,
       market: market.value,
       assets: assets.value,
+      adCopy: adCopy.value,
       covers: covers.value,
       landing: landing.value,
     },
@@ -308,6 +314,56 @@ function validateAssets(raw: unknown): FieldResult<UnifiedStudio['assets']> {
       scene: scene.value,
       sampleContext: sampleContext.value,
       script: script.value,
+    });
+  }
+  return { ok: true, value: out };
+}
+
+/** Receives the raw `adCopy` value and validates it as an array of 5 canonical angles. */
+export function validateAdCopy(raw: unknown): FieldResult<UnifiedStudio['adCopy']> {
+  const arrResult = expectArray(raw, 'adCopy', 5);
+  if (isFieldError(arrResult)) return arrResult;
+  const out: UnifiedStudio['adCopy'] = [];
+  const seenAngles = new Set<CoverAngle>();
+  for (let i = 0; i < arrResult.value.length; i += 1) {
+    const item = arrResult.value[i];
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return {
+        ok: false,
+        error: { kind: 'wrong_type', path: `adCopy[${i}]`, expected: 'object', got: typeOf(item) },
+      };
+    }
+    const angle = needString(item, 'angle');
+    if (isFieldError(angle)) return { ok: false, error: prefixPath(angle.error, `adCopy[${i}]`) };
+    if (!COPY_ANGLES.includes(angle.value as CoverAngle)) {
+      return {
+        ok: false,
+        error: {
+          kind: 'invalid_enum',
+          path: `adCopy[${i}].angle`,
+          value: angle.value,
+          allowed: [...COPY_ANGLES],
+        },
+      };
+    }
+    const typedAngle = angle.value as CoverAngle;
+    if (seenAngles.has(typedAngle)) {
+      return {
+        ok: false,
+        error: { kind: 'wrong_count', path: `adCopy[${i}].angle`, got: 2, expected: 1 },
+      };
+    }
+    seenAngles.add(typedAngle);
+
+    const metaCopy = needString(item, 'metaCopy');
+    if (isFieldError(metaCopy)) return { ok: false, error: prefixPath(metaCopy.error, `adCopy[${i}]`) };
+    const tiktokCopy = needString(item, 'tiktokCopy');
+    if (isFieldError(tiktokCopy)) return { ok: false, error: prefixPath(tiktokCopy.error, `adCopy[${i}]`) };
+
+    out.push({
+      angle: typedAngle,
+      metaCopy: metaCopy.value,
+      tiktokCopy: tiktokCopy.value,
     });
   }
   return { ok: true, value: out };
