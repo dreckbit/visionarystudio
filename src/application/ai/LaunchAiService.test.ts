@@ -1012,6 +1012,13 @@ Golden badge next to laser guide, floating review stars.`;
           { angle: 'Validación', trigger: 't', composition: 'D', headline: 'uno dos', imagePrompt: 'p' },
           { angle: 'Testimonio', trigger: 't', composition: 'E', headline: 'uno dos', imagePrompt: 'p' }
         ],
+        adCopy: [
+          { angle: 'Beneficio Específico', metaCopy: 'm1', tiktokCopy: 't1' },
+          { angle: 'Emocional', metaCopy: 'm2', tiktokCopy: 't2' },
+          { angle: 'Comparación', metaCopy: 'm3', tiktokCopy: 't3' },
+          { angle: 'Validación', metaCopy: 'm4', tiktokCopy: 't4' },
+          { angle: 'Testimonio', metaCopy: 'm5', tiktokCopy: 't5' }
+        ],
         landing: [
           { section: 'Above the Fold', copy: 'c', visualSuggestion: 'v' },
           { section: 'Agitación del Dolor', copy: 'c', visualSuggestion: 'v' },
@@ -1218,6 +1225,13 @@ Golden badge next to laser guide, floating review stars.`;
           { angle: 'Comparación', trigger: 't', composition: 'C', headline: 'uno dos', imagePrompt: 'p' },
           { angle: 'Validación', trigger: 't', composition: 'D', headline: 'uno dos', imagePrompt: 'p' },
           { angle: 'Testimonio', trigger: 't', composition: 'E', headline: 'uno dos', imagePrompt: 'p' }
+        ],
+        adCopy: [
+          { angle: 'Beneficio Específico', metaCopy: 'm1', tiktokCopy: 't1' },
+          { angle: 'Emocional', metaCopy: 'm2', tiktokCopy: 't2' },
+          { angle: 'Comparación', metaCopy: 'm3', tiktokCopy: 't3' },
+          { angle: 'Validación', metaCopy: 'm4', tiktokCopy: 't4' },
+          { angle: 'Testimonio', metaCopy: 'm5', tiktokCopy: 't5' }
         ],
         landing: [
           { section: 'Above the Fold', copy: 'c', visualSuggestion: 'v' },
