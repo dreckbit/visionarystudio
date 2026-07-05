@@ -110,7 +110,7 @@ export interface KeywordTrackingEntry {
    ═══════════════════════════════════════════════════════ */
 
 export type LaunchStatus = 'en_desarrollo' | 'pausado' | 'lanzado' | 'cancelado';
-export type LaunchStageType = 'mercado' | 'naming' | 'assets' | 'covers' | 'landing' | 'checkout' | 'campaign';
+export type LaunchStageType = 'mercado' | 'naming' | 'assets' | 'copy' | 'covers' | 'landing' | 'checkout' | 'campaign';
 
 export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number; defaultItems: string[] }[] = [
   {
@@ -142,9 +142,21 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
     ]
   },
   {
+    type: 'copy',
+    name: 'Ad Copy',
+    order: 3,
+    defaultItems: [
+      'Beneficio Específico',
+      'Emocional',
+      'Comparación',
+      'Validación',
+      'Testimonio'
+    ]
+  },
+  {
     type: 'covers',
     name: 'Covers',
-    order: 3,
+    order: 4,
     defaultItems: [
       'Cover - Beneficio Específico',
       'Cover - Emocional',
@@ -156,7 +168,7 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
   {
     type: 'landing',
     name: 'Landing Page',
-    order: 4,
+    order: 5,
     defaultItems: [
       'Above the fold con oferta clara',
       'GIF / imagen principal',
@@ -169,7 +181,7 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
   {
     type: 'checkout',
     name: 'Checkout / Releaf',
-    order: 5,
+    order: 6,
     defaultItems: [
       'Ofertas de cantidad configuradas',
       'Descuento al cerrar ventana',
@@ -180,7 +192,7 @@ export const LAUNCH_STAGES: { type: LaunchStageType; name: string; order: number
   {
     type: 'campaign',
     name: 'Campaña',
-    order: 6,
+    order: 7,
     defaultItems: [
       'Facebook Ads configurado',
       'TikTok Ads configurado',
@@ -220,6 +232,10 @@ export interface LaunchStageItem {
   imagePrompt?: string;
   /** Cover: English version of the image generation prompt. */
   imagePromptEn?: string;
+  /** Ad Copy: editable Meta copy for this angle. */
+  metaCopy?: string;
+  /** Ad Copy: editable TikTok copy for this angle. */
+  tiktokCopy?: string;
 }
 
 export interface LaunchStage {
@@ -243,6 +259,8 @@ export interface AiGeneratedContent {
   naming: string;
   mercado: string;
   assets: string;
+  /** Ad Copy stage raw AI result (optional until PR2 wires generation). */
+  copy?: string;
   covers: string;
   landing: string;
 }
@@ -349,6 +367,15 @@ export interface StoreTrackingEntry {
 export type CompositionStyle = 'A' | 'B' | 'C' | 'D' | 'E';
 
 /** Los 5 ángulos canónicos del flujo de covers/ads. */
+export const COPY_ANGLES = [
+  'Beneficio Específico',
+  'Emocional',
+  'Comparación',
+  'Validación',
+  'Testimonio',
+] as const;
+
+/** Los 5 ángulos canónicos del flujo de covers/ads. */
 export const COVER_ANGLES = [
   'Beneficio Específico',
   'Emocional',
@@ -398,6 +425,13 @@ export interface StudioAssetAngle {
   script: string;
 }
 
+/** Un ángulo de ad copy con versiones para Meta y TikTok. */
+export interface StudioAdCopyAngle {
+  angle: CoverAngle;
+  metaCopy: string;
+  tiktokCopy: string;
+}
+
 /** Una especificación de cover (ads) con el prompt de imagen curado. */
 export interface StudioCoverSpec {
   angle: CoverAngle;
@@ -431,6 +465,8 @@ export interface UnifiedStudio {
   product: StudioProduct;
   market: StudioMarket;
   assets: StudioAssetAngle[];
+  /** Ad Copy angles (optional until PR2 wires generation). */
+  adCopy?: StudioAdCopyAngle[];
   covers: StudioCoverSpec[];
   landing: StudioLandingSection[];
 }
