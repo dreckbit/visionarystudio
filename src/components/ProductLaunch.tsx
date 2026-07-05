@@ -69,6 +69,7 @@ import {
   coversResultToItems,
   landingResultToItems,
   namingResultToItems,
+  copyResultToItems,
   mergeAiItems,
   normalizeTitle,
   parseMarketInsight,
@@ -143,6 +144,7 @@ const STAGE_LABELS: Record<LaunchAiStage, string> = {
   naming: 'Naming & Promesa',
   mercado: 'Estudio de Mercado',
   assets: 'Assets Creativos',
+  copy: 'Ad Copy',
   covers: 'Covers',
   landing: 'Landing Page'
 };
@@ -163,6 +165,8 @@ function resultToItems(stage: LaunchAiStage, content: string): LaunchStageItem[]
       return marketResultToItems(content);
     case 'assets':
       return assetsResultToItems(content);
+    case 'copy':
+      return copyResultToItems(content);
     case 'covers':
       return coversResultToItems(content);
     case 'landing':
@@ -2592,7 +2596,7 @@ export default function ProductLaunchPanel({
       updated = {
         ...updated,
         aiResults: {
-          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
           mercado: marketInsightToContent(insight, launch.productName),
         },
       };
@@ -2637,7 +2641,7 @@ export default function ProductLaunchPanel({
       updated = {
         ...updated,
         aiResults: {
-          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
           naming: aiContent,
         },
       };
@@ -2682,7 +2686,7 @@ export default function ProductLaunchPanel({
       updated = {
         ...updated,
         aiResults: {
-          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
           assets: aiContent,
         },
       };
@@ -2750,7 +2754,7 @@ export default function ProductLaunchPanel({
       updated = {
         ...updated,
         aiResults: {
-          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
           landing: aiContent,
         },
       };
@@ -2823,7 +2827,7 @@ export default function ProductLaunchPanel({
       updated = {
         ...updated,
         aiResults: {
-          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
           covers: aiContent,
         },
       };
@@ -3002,7 +3006,7 @@ export default function ProductLaunchPanel({
   // Save edited AI content from modal
   const handleSaveAiContent = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage, content: string) => {
     const results: AiGeneratedContent = {
-      ...(launch.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+      ...(launch.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
       [stage]: content
     };
 

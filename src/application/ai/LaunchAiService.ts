@@ -29,6 +29,7 @@ import {
   parseMarketInsight,
   parseNamingOptions,
   assetsResultToItems,
+  copyResultToItems,
   parseLandingOutput,
   parseCoversOutput,
 } from './resultConverters';
@@ -39,12 +40,13 @@ export interface LaunchAiProgress {
   progress: number;
 }
 
-const STAGES: LaunchAiStage[] = ['naming', 'mercado', 'assets', 'covers', 'landing'];
+const STAGES: LaunchAiStage[] = ['naming', 'mercado', 'assets', 'copy', 'covers', 'landing'];
 
 const STAGE_LABELS: Record<LaunchAiStage, string> = {
   naming: 'Naming & Promesa',
   mercado: 'Estudio de Mercado',
   assets: 'Assets Creativos',
+  copy: 'Ad Copy',
   covers: 'Covers',
   landing: 'Landing Page'
 };
@@ -53,6 +55,7 @@ const STAGE_PROGRESS_LABELS: Record<LaunchAiStage, string> = {
   naming: 'Naming',
   mercado: 'Mercado',
   assets: 'Assets',
+  copy: 'Copy',
   covers: 'Covers',
   landing: 'Landing'
 };
@@ -78,10 +81,10 @@ export class LaunchAiService {
       const stage = STAGES[i];
 
       const report = (subProgress: number, message: string) => {
-        const totalProgress = Math.round(i * 20 + subProgress * 0.2);
+        const totalProgress = Math.round((i * 100 + subProgress) / STAGES.length);
         onProgress?.({
           stage,
-          message: `Etapa ${i + 1}/5: ${STAGE_PROGRESS_LABELS[stage]} — ${message}`,
+          message: `Etapa ${i + 1}/${STAGES.length}: ${STAGE_PROGRESS_LABELS[stage]} — ${message}`,
           progress: totalProgress
         });
       };
@@ -309,6 +312,53 @@ export class LaunchAiService {
   }
 
   /**
+   * Generate the copy stage.
+   *
+   * Loads the `copy` prompt, calls Gemini with the upgraded creative
+   * model/temperature, and parses the markdown output into `LaunchStageItem[]`
+   * using `copyResultToItems`. Validates that exactly 5 canonical angles are
+   * returned. Throws `AiValidationError` when the model returns empty or
+   * malformed output.
+   */
+  async generateCopy(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<LaunchStageItem[]> {
+    onProgress?.(5, 'Cargando prompt de copy...');
+    const promptTemplate = await loadPrompt('copy');
+
+    onProgress?.(15, 'Enviando solicitud...');
+    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis, 'copy');
+
+    onProgress?.(40, 'Esperando respuesta...');
+
+    const request: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
+      userPrompt,
+      model: 'gemini-3.1-pro-preview',
+      temperature: 0.7,
+      maxTokens: 4096,
+      thinking: { level: 'high' },
+    };
+
+    const response = await this.provider.generate(request);
+
+    onProgress?.(75, 'Procesando resultado...');
+    const items = copyResultToItems(response.content);
+
+    if (items.length !== 5) {
+      throw new AiValidationError(
+        'El resultado de copy no es válido: se requieren 5 ángulos.'
+      );
+    }
+
+    onProgress?.(100, 'Copy completado');
+    return items;
+  }
+
+  /**
    * Generate the landing stage.
    *
    * Loads the `landing` prompt, calls Gemini with the upgraded creative
@@ -422,6 +472,8 @@ export class LaunchAiService {
         return `Generá el reporte para el item: "${item.description}".`;
       case 'assets':
         return `Generá ÚNICAMENTE el ángulo "${item.description}". Incluí Scene, Sample Context y Guión. No generes otros ángulos ni la sección de música.`;
+      case 'copy':
+        return `Generá ÚNICAMENTE el copy para el ángulo "${item.description}". Devolvé las secciones Meta y TikTok. No generes otros ángulos.`;
       case 'landing':
         return `Generá ÚNICAMENTE la sección "${item.description}". No generes otras secciones.`;
       case 'covers':
@@ -433,7 +485,7 @@ export class LaunchAiService {
 
   private shouldIncludeImages(stage?: LaunchAiStage): boolean {
     // Reference images help the model understand the product visually.
-    // Include them in all stages except naming, which is text-only.
+    // Include them in all stages except naming and copy, which are text-only.
     return stage === 'mercado' || stage === 'covers' || stage === 'landing' || stage === 'assets';
   }
 

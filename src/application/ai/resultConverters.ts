@@ -7,6 +7,7 @@ import {
   ProductLaunch,
   StudioPiecePatch,
   UnifiedStudio,
+  COPY_ANGLES,
   COVER_ANGLES,
   type CoverAngle,
   type CompositionStyle,
@@ -283,6 +284,42 @@ export function landingResultToItems(content: string): LaunchStageItem[] {
   return createSingleItem(content);
 }
 
+function normalizeAngle(raw: string): CoverAngle | null {
+  const normalized = normalizeTitle(raw);
+  return COPY_ANGLES.find((angle) => normalizeTitle(angle) === normalized) ?? null;
+}
+
+export function copyResultToItems(content: string): LaunchStageItem[] {
+  const sections = content
+    .split(/(?=^###\s*📝\s*Copy\s*-\s+.+$)/m)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const valid = sections.filter((s) => /^###\s*📝\s*Copy\s*-\s+/m.test(s));
+  if (valid.length === 0) return [];
+
+  const items: LaunchStageItem[] = [];
+  for (const section of valid) {
+    const headerMatch = section.match(/^###\s*📝\s*Copy\s*-\s+(.+)$/m);
+    const rawAngle = headerMatch?.[1]?.trim() ?? '';
+    const angle = normalizeAngle(rawAngle);
+    if (!angle) continue;
+
+    const metaCopy = extractFieldBlock(section, 'Meta');
+    const tiktokCopy = extractFieldBlock(section, 'TikTok');
+    if (!metaCopy || !tiktokCopy) continue;
+
+    items.push({
+      ...createAiItem(section),
+      description: angle,
+      metaCopy,
+      tiktokCopy,
+    });
+  }
+
+  return items;
+}
+
 export function namingResultToItems(content: string): LaunchStageItem[] {
   const lines = content.split('\n');
   const options: LaunchStageItem[] = [];
@@ -504,6 +541,27 @@ export function studioCoversToItems(studio: UnifiedStudio): LaunchStageItem[] {
   });
 }
 
+/** Five items for the `copy` stage, with `metaCopy` and `tiktokCopy` filled. */
+export function studioAdCopyToItems(studio: UnifiedStudio): LaunchStageItem[] {
+  return studio.adCopy.map((angle) => {
+    const block = [
+      `### 📝 Copy - ${angle.angle}`,
+      '',
+      '**Meta:**',
+      angle.metaCopy,
+      '',
+      '**TikTok:**',
+      angle.tiktokCopy,
+    ].join('\n');
+    return {
+      ...createAiItem(block),
+      description: angle.angle,
+      metaCopy: angle.metaCopy,
+      tiktokCopy: angle.tiktokCopy,
+    };
+  });
+}
+
 /** Seven items for the `landing` stage, one per section, with `copy` and `visualSuggestion`. */
 export function studioLandingToItems(studio: UnifiedStudio): LaunchStageItem[] {
   return studio.landing.map((section) => {
@@ -609,6 +667,13 @@ function fillStageFromStudio(
     return {
       ...stage,
       items: mergeAiItems(stage.items, generated, { stage: 'assets' }),
+    };
+  }
+  if (stage.type === 'copy') {
+    const generated = studioAdCopyToItems(studio);
+    return {
+      ...stage,
+      items: mergeAiItems(stage.items, generated, { stage: 'copy' }),
     };
   }
   if (stage.type === 'covers') {
