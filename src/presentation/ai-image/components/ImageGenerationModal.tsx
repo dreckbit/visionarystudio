@@ -288,12 +288,13 @@ function buildFinalPrompt(
   return item.aiContent || item.description || 'Genera una imagen profesional y atractiva.';
 }
 
-/** Hard safety cap: Gemini Image handles prompts poorly above ~8k characters. */
-const MAX_IMAGE_PROMPT_LENGTH = 4000;
+/** Hard safety cap: keep image prompts well below the length where Gemini Image
+ *  starts returning empty responses. 4000 chars is a conservative margin. */
+export const MAX_IMAGE_PROMPT_LENGTH = 4000;
 
 function truncateImagePrompt(prompt: string): string {
   if (prompt.length <= MAX_IMAGE_PROMPT_LENGTH) return prompt;
-  return prompt.slice(0, MAX_IMAGE_PROMPT_LENGTH) + '\n[continúa el prompt truncado por límite de longitud]';
+  return prompt.slice(0, MAX_IMAGE_PROMPT_LENGTH);
 }
 
 export default function ImageGenerationModal({
