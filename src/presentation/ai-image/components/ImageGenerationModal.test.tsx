@@ -1,39 +1,10 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
-import ImageGenerationModal, { extractImagePrompt } from './ImageGenerationModal';
+import ImageGenerationModal, { extractImagePrompt, MAX_IMAGE_PROMPT_LENGTH } from './ImageGenerationModal';
 import { ImageGenerationService } from '../../../application/ai-image/ImageGenerationService';
 import { AiImageProvider } from '../../../domain/ai-image/ports/AiImageProvider';
 
-const defaultCoversTemplate = `# SISTEMA MAESTRO — COVERS
-
-- **Nombre elegido:** {{chosenName}}
-- **Promesa elegida:** {{chosenPromise}}
-- **Dolor del cliente:** {{painPoint}}
-
-## 🖼️ Análisis visual
-`;
-
-function mockFetchWithTemplate(template = defaultCoversTemplate) {
-  global.fetch = vi.fn().mockResolvedValue({
-    ok: true,
-    text: async () => template,
-  });
-}
-
-function mockFetchFailing() {
-  global.fetch = vi.fn().mockResolvedValue({
-    ok: false,
-    status: 404,
-    statusText: 'Not Found',
-    text: async () => '',
-  });
-}
-
 describe('ImageGenerationModal', () => {
-  beforeEach(() => {
-    mockFetchWithTemplate();
-  });
-
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -79,6 +50,34 @@ describe('ImageGenerationModal', () => {
   });
 
   describe('extractImagePrompt', () => {
+    it('supports the inline (EN): format used by the unified studio', () => {
+      const content = `### 🖼️ Cover - Beneficio Específico
+
+**Gatillo elegido:** contraste
+**Estilo de composición:** A
+**Titular sugerido:** Cose recto ya
+
+**Prompt para generar la imagen:**
+Primer plano de manos.
+
+(EN): Close-up of hands guiding fabric.`;
+
+      expect(extractImagePrompt(content)).toBe('Close-up of hands guiding fabric.');
+    });
+
+    it('supports the inline (ES): format', () => {
+      const content = `### 🖼️ Cover - Beneficio Específico
+
+**Prompt para generar la imagen:**
+Primer plano de manos.
+
+(ES): Primer plano de manos guiando tela.
+
+(EN): Close-up of hands guiding fabric.`;
+
+      expect(extractImagePrompt(content)).toBe('Close-up of hands guiding fabric.');
+    });
+
     it('returns the EN prompt when bilingual ES/EN blocks are present', () => {
       const content = `### 🖼️ Cover - Beneficio Específico
 **Prompt para generar la imagen (ES):**
@@ -264,26 +263,26 @@ English prompt extracted by regex.`,
     });
   });
 
-  it('loads the covers master prompt when no specific prompt is available', async () => {
-    mockFetchWithTemplate('# Master covers prompt\nNombre: {{chosenName}}\n');
-
+  it('builds a concise product-context fallback when no specific prompt is available', async () => {
     render(
       <ImageGenerationModal
         {...baseProps}
-        analysis={{ productName: 'Test Product', chosenName: 'Mi Producto' } as any}
+        chosenName="Mi Producto"
+        chosenPromise="Ahorrá tiempo"
+        analysis={{ productName: 'Test Product' }}
       />
     );
 
     fireEvent.click(screen.getByText(/Ver prompt/i));
 
     await waitFor(() => {
-      expect(screen.getByText(/Master covers prompt/i)).toBeTruthy();
+      expect(screen.getByText(/Vertical 4:5 Meta Ads thumbnail for "Mi Producto"/i)).toBeTruthy();
     });
+    // The full master prompt must NOT be sent to the image model.
+    expect(screen.queryByText(/Master covers prompt/i)).toBeNull();
   });
 
-  it('falls back to the generic one-line prompt when the master prompt cannot be loaded', async () => {
-    mockFetchFailing();
-
+  it('falls back to the generic one-line prompt when no product context exists', async () => {
     render(
       <ImageGenerationModal {...baseProps} />
     );
@@ -305,7 +304,7 @@ English prompt extracted by regex.`,
     render(<ImageGenerationModal {...baseProps} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/SISTEMA MAESTRO — COVERS/i)).toBeTruthy();
+      expect(screen.getByText(/Genera una miniatura vertical 4:5 para Meta Ads del ángulo: Cover principal/i)).toBeTruthy();
     });
 
     fireEvent.click(screen.getByText(/Generar todas/i));
@@ -321,34 +320,18 @@ English prompt extracted by regex.`,
     expect(img.getAttribute('src')).toContain(imageData);
   });
 
-  it('shows a per-item regenerate button that triggers a new generation', async () => {
-    const imageData = 'first-image-data';
-    mockProvider.generateImage = vi.fn().mockResolvedValue({
-      imageData,
-      mimeType: 'image/png',
-    });
-
-    render(<ImageGenerationModal {...baseProps} />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/SISTEMA MAESTRO — COVERS/i)).toBeTruthy();
-    });
-
-    fireEvent.click(screen.getByText(/Generar todas/i));
-
-    await waitFor(() => {
-      expect(screen.getByText(/Generada/i)).toBeTruthy();
-    });
+  it('truncates prompts longer than MAX_IMAGE_PROMPT_LENGTH before rendering or sending', async () => {
+    const longPrompt = 'A'.repeat(MAX_IMAGE_PROMPT_LENGTH + 1000);
+    render(
+      <ImageGenerationModal
+        {...baseProps}
+        items={[{ id: 'item-1', description: 'Cover principal', imagePromptEn: longPrompt, completed: false }]}
+      />
+    );
 
     fireEvent.click(screen.getByText(/Ver prompt/i));
 
-    const regenerateButton = await screen.findByText(/Regenerar este/i);
-    expect(regenerateButton).toBeTruthy();
-
-    fireEvent.click(regenerateButton);
-
-    await waitFor(() => {
-      expect(mockProvider.generateImage).toHaveBeenCalledTimes(2);
-    });
+    const promptDiv = await screen.findByText('A'.repeat(MAX_IMAGE_PROMPT_LENGTH));
+    expect(promptDiv).toBeTruthy();
   });
 });
