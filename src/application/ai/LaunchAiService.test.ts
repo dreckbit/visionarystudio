@@ -60,6 +60,13 @@ describe('LaunchAiService', () => {
             'Producto: {{productName}}\nNombre elegido: {{chosenName}}\nPromesa elegida: {{chosenPromise}}\nDolor: {{painPoint}}\nÁngulo de mercado: {{marketAngle}}\nResultado soñado: {{dreamOutcome}}'
         };
       }
+      if (url.includes('ad-copy')) {
+        return {
+          ok: true,
+          text: async () =>
+            'Producto: {{productName}}\nDesc: {{devDescription}}\nNombre elegido: {{chosenName}}\nPromesa elegida: {{chosenPromise}}\nDolor: {{painPoint}}\nÁngulo de mercado: {{marketAngle}}\nResultado soñado: {{dreamOutcome}}'
+        };
+      }
       if (url.includes('landing-page')) {
         return {
           ok: true,
@@ -115,6 +122,14 @@ describe('LaunchAiService', () => {
       const text = await loadPrompt('covers');
       console.log('loaded covers template:', text);
       expect(text).toContain('{{referenceImages}}');
+    });
+
+    it('loads the copy prompt', async () => {
+      const { loadPrompt } = await import('./promptLoaders');
+      const text = await loadPrompt('copy');
+      expect(text).toContain('{{productName}}');
+      expect(text).toContain('{{chosenName}}');
+      expect(text).toContain('{{chosenPromise}}');
     });
 
     it('llama al provider con el request correcto', async () => {
@@ -189,11 +204,12 @@ describe('LaunchAiService', () => {
   });
 
   describe('generateAll', () => {
-    it('genera naming primero y luego las demás etapas', async () => {
+    it('genera naming primero y luego las demás etapas incluyendo copy', async () => {
       (mockProvider.generate as ReturnType<typeof vi.fn>)
         .mockResolvedValueOnce({ content: 'naming result' })
         .mockResolvedValueOnce({ content: 'mercado result' })
         .mockResolvedValueOnce({ content: 'assets result' })
+        .mockResolvedValueOnce({ content: 'copy result' })
         .mockResolvedValueOnce({ content: 'covers result' })
         .mockResolvedValueOnce({ content: 'landing result' });
 
@@ -203,9 +219,10 @@ describe('LaunchAiService', () => {
       expect(results.naming).toBe('naming result');
       expect(results.mercado).toBe('mercado result');
       expect(results.assets).toBe('assets result');
+      expect(results.copy).toBe('copy result');
       expect(results.covers).toBe('covers result');
       expect(results.landing).toBe('landing result');
-      expect(mockProvider.generate).toHaveBeenCalledTimes(5);
+      expect(mockProvider.generate).toHaveBeenCalledTimes(6);
     });
   });
 
@@ -263,6 +280,34 @@ describe('LaunchAiService', () => {
         .calls[0][0];
       expect(request.userPrompt).toContain('Estudio de Mercado');
       expect(request.userPrompt).toContain('Generá el reporte para el item');
+    });
+
+    it('appends an item-scoping instruction for copy', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: 'Copy generado'
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const item: LaunchStageItem = {
+        id: 'item-copy',
+        description: 'Emocional',
+        completed: false
+      };
+
+      const result = await service.generateStageItem(
+        'copy',
+        item,
+        launch,
+        analysis
+      );
+
+      expect(result).toBe('Copy generado');
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.userPrompt).toContain('LáserTrack');
+      expect(request.userPrompt).toContain('Emocional');
+      expect(request.userPrompt).toContain('ÚNICAMENTE el copy');
+      expect(request.images).toBeUndefined();
     });
   });
 
@@ -578,6 +623,116 @@ Tono cálido.
       const service = new LaunchAiService(mockProvider);
       const onProgress = vi.fn();
       await service.generateAssets(launch, analysis, onProgress);
+
+      const messages = onProgress.mock.calls.map((c) => c[1]);
+      expect(messages).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/Cargando prompt/),
+          expect.stringMatching(/Enviando solicitud/),
+          expect.stringMatching(/Esperando respuesta/),
+          expect.stringMatching(/Procesando resultado/)
+        ])
+      );
+      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
+      expect(lastCall[0]).toBe(100);
+    });
+  });
+
+  describe('generateCopy', () => {
+    const copyReport = `### 📝 Copy - Beneficio Específico
+
+**Meta:**
+Beneficio meta copy.
+
+**TikTok:**
+Beneficio tiktok copy.
+
+### 📝 Copy - Emocional
+
+**Meta:**
+Emocional meta copy.
+
+**TikTok:**
+Emocional tiktok copy.
+
+### 📝 Copy - Comparación
+
+**Meta:**
+Comparación meta copy.
+
+**TikTok:**
+Comparación tiktok copy.
+
+### 📝 Copy - Validación
+
+**Meta:**
+Validación meta copy.
+
+**TikTok:**
+Validación tiktok copy.
+
+### 📝 Copy - Testimonio
+
+**Meta:**
+Testimonio meta copy.
+
+**TikTok:**
+Testimonio tiktok copy.`;
+
+    it('loads the copy prompt and calls the provider with gemini-3.1-pro-preview at 0.7', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: copyReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateCopy(launch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.systemPrompt).toContain('Arquitecto de Ventas');
+      expect(request.model).toBe('gemini-3.1-pro-preview');
+      expect(request.temperature).toBe(0.7);
+      expect(request.thinking).toEqual({ level: 'high' });
+      expect(request.maxTokens).toBe(4096);
+      expect(request.images).toBeUndefined();
+      expect(request.userPrompt).toContain('LáserTrack');
+      expect(request.userPrompt).toContain('Guía láser para costura');
+    });
+
+    it('parses the response into 5 LaunchStageItem with metaCopy and tiktokCopy', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: copyReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const items = await service.generateCopy(launch, analysis);
+
+      expect(items).toHaveLength(5);
+      expect(items[0].description).toBe('Beneficio Específico');
+      expect(items[0].metaCopy).toContain('Beneficio meta copy');
+      expect(items[0].tiktokCopy).toContain('Beneficio tiktok copy');
+      expect(items[4].description).toBe('Testimonio');
+    });
+
+    it('throws AiValidationError when the response produces no items', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: ''
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateCopy(launch, analysis)).rejects.toThrow(
+        /El resultado de copy no es válido/
+      );
+    });
+
+    it('emits progress events during the call', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: copyReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const onProgress = vi.fn();
+      await service.generateCopy(launch, analysis, onProgress);
 
       const messages = onProgress.mock.calls.map((c) => c[1]);
       expect(messages).toEqual(
