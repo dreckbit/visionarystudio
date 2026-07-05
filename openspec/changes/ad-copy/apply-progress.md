@@ -1,66 +1,52 @@
-# Apply Progress: Ad Copy Stage — PR 2 (AI Backend)
+# Apply Progress: Ad Copy Stage — PR 3 (UI Wiring)
 
 ## Status
 
-PR 2 implemented and verified. Type-check, tests (frontend + backend), and build all pass.
-Diff kept focused on the AI backend: prompts, prompt loader, result converters, and
-`LaunchAiService`. Minimal type-correctness stubs were added to PR3 UI files so the
-promoted required types compile; no PR3 UI behavior was implemented.
+PR 3 implemented and verified. Type-check, tests (frontend + backend), and build all pass.
+Diff focuses on UI wiring: `AdCopyItemRow`, `ProductLaunch` dispatch points,
+`LaunchAiModal` copy support, and migration usage in both load paths.
 
 ## Completed Tasks
 
-- [x] 2.1 Create `public/ai-prompts/ad-copy.md` fallback prompt.
-- [x] 2.2 Update `public/ai-prompts/studio-completo.md` with the `adCopy` JSON section.
-- [x] 2.3 Map `'copy'` in `src/application/ai/promptLoaders.ts`.
-- [x] 2.4 Add `copyResultToItems`/`studioAdCopyToItems` and wire `fillStageFromStudio('copy')` in `src/application/ai/resultConverters.ts`.
-- [x] 2.5 Extend `src/application/ai/LaunchAiService.ts`: add copy stage, `generateCopy`, update labels/progress/instruction/image flag.
-- [x] 2.6 Write RED tests first, then implementation.
+- [x] 3.1 Add `AdCopyItemRow` to `src/components/ProductLaunch.tsx` with expandable Meta/TikTok textareas and per-angle "Generar".
+- [x] 3.2 Update `ProductLaunch.tsx` dispatch points: `AI_STAGE_TYPES`, `isStageBlocked`, `resultToItems`, `applyAiResultToStage`, generation handlers, save handler.
+- [x] 3.3 Add `'copy'` support to `src/presentation/ai/LaunchAiModal.tsx`: sidebar, dropdown, initial selection, views.
+- [x] 3.4 Ensure `loadLaunchesWithMigration` is used in both `src/presentation/launches/useLaunches.ts` and `src/components/ProductLaunch.tsx`.
+- [x] 3.5 Write RED component tests for 3.1–3.4 before implementation.
 
 ## TDD Cycle Evidence
 
 | Task | Test File | Layer | Safety Net | RED | GREEN | TRIANGULATE | REFACTOR |
 |------|-----------|-------|------------|-----|-------|-------------|----------|
-| 2.1/2.3 | `src/application/ai/LaunchAiService.test.ts` | Unit | 401/401 baseline | Written first | Passed | loadPrompt('copy') resolves | — |
-| 2.2 | `src/application/ai/LaunchAiService.test.ts` | Unit | 401/401 baseline | Written first | Passed | prompt contains adCopy snippet | — |
-| 2.4 | `src/application/ai/resultConverters.test.ts` | Unit | 401/401 baseline | Written first | Passed | 5 parser cases + studio mapping | Collapsed aiContent assertions |
-| 2.5 | `src/application/ai/LaunchAiService.test.ts` | Unit | 401/401 baseline | Written first | Passed | generateCopy + stage item + generateAll | — |
-| Types | `src/types.test.ts` | Unit | 401/401 baseline | Written first | Passed | required copy/adCopy + LaunchAiStage | — |
+| 3.1/3.2 | `src/components/ProductLaunch.test.tsx` | Component | 413/413 baseline | Written first | Passed | copy stage render, expand, edit, block, generate | Split meta/tiktok edit tests |
+| 3.3 | `src/presentation/ai/LaunchAiModal.test.tsx` | Component | 413/413 baseline | Written first | Passed | sidebar order, dropdown, initial selection, view | Unified dropdown items for consistent ids |
+| 3.4 | `src/components/ProductLaunch.test.tsx` | Component | 413/413 baseline | Written first | Passed | migration already in both load paths | — |
 
 ### Test Summary
 
-- **Total new tests written**: 14 (5 converters + 4 service + 3 types)
-- **Total suite tests passing**: 401 frontend + 28 backend
-- **Layers used**: Unit
+- **Total new tests written**: 10 (8 ProductLaunch + 2 LaunchAiModal)
+- **Total suite tests passing**: 413 frontend + 28 backend
+- **Layers used**: Component
 - **Approval tests**: None
-- **Pure functions created**: `copyResultToItems`, `studioAdCopyToItems`
+- **Pure functions created**: None (UI wiring only)
 
 ## Files Changed
 
 | File | Action | What Was Done |
 |------|--------|---------------|
-| `src/types.ts` | Modified | Promoted `AiGeneratedContent.copy` and `UnifiedStudio.adCopy` from optional to required; added `'copy'` to `LaunchAiStage`. |
-| `src/types.test.ts` | Modified | Updated tests to assert required `copy`/`adCopy` and `'copy'` in `LaunchAiStage`. |
-| `public/ai-prompts/ad-copy.md` | Created | Fallback markdown prompt with five `### 📝 Copy - {Angle}` sections and Meta/TikTok blocks. |
-| `public/ai-prompts/studio-completo.md` | Modified | Inserted `adCopy` JSON array after `assets`. |
-| `src/application/ai/promptLoaders.ts` | Modified | Added `copy: '/ai-prompts/ad-copy.md'` to `STAGE_TO_FILE`. |
-| `src/application/ai/resultConverters.ts` | Modified | Added `copyResultToItems`, `studioAdCopyToItems`, `normalizeAngle`; wired `fillStageFromStudio('copy')`. |
-| `src/application/ai/resultConverters.test.ts` | Modified | Added tests for `copyResultToItems`, `studioAdCopyToItems`, and `applyStudioToLaunch` copy distribution; updated `buildStudio`/`buildLaunch` fixtures. |
-| `src/application/ai/LaunchAiService.ts` | Modified | Added `'copy'` to `STAGES`/labels/progress; added `generateCopy`; updated `buildItemInstruction` and `shouldIncludeImages` for copy. |
-| `src/application/ai/LaunchAiService.test.ts` | Modified | Added `generateCopy`, `generateStageItem('copy')`, `generateAll` copy, and `loadPrompt('copy')` tests; updated fetch mock. |
-| `src/components/ProductLaunch.tsx` | Modified | Added `'copy'` to `STAGE_LABELS` and `resultToItems`; added `copy: ''` to all `AiGeneratedContent` base objects. |
-| `src/presentation/ai/LaunchAiModal.tsx` | Modified | Added `'copy'` to `getStageItems` map and `getInitialContents`. |
-| `src/presentation/ai/LaunchAiProgress.tsx` | Modified | Added `'copy'` to `STAGE_LABELS`. |
-| `src/presentation/ai/LaunchAiModal.test.tsx` | Modified | Added `copy: ''` to `aiResults` fixtures. |
-| `src/application/ai/studioMigration.test.ts` | Modified | Added `adCopy: []` to `UnifiedStudio` fixtures. |
+| `src/components/ProductLaunch.tsx` | Modified | Added `AdCopyItemRow`; added `'copy'` to `AI_STAGE_TYPES`; updated `isStageBlocked` so copy waits for assets and covers waits for copy; added `applyCopyToLaunch` and `handleGenerateCopy`; wired copy into `handleGeneratePipelineStage`; rendered `AdCopyItemRow` in `StageSection` for copy stage. |
+| `src/presentation/ai/LaunchAiModal.tsx` | Modified | Added `'copy'` to `ModalSelection`; added Copy to `SIDEBAR_SECTIONS`; added `buildDropdownItems` and `CopyItemView`; updated `getInitialSelection`, `renderRightPanel`, and dropdown handling so copy behaves like assets/covers/landing with consistent parsed-item ids. |
+| `src/components/ProductLaunch.test.tsx` | Modified | Added copy stage fixtures (`launchWithCompletedCopy`, `launchWithDefaultCopyItems`); added tests for copy stage order, blocking, expand/edit Meta/TikTok, per-angle and stage-level generation, and "Ver resultado"; updated existing covers tests to require completed copy stage. |
+| `src/presentation/ai/LaunchAiModal.test.tsx` | Modified | Updated `createMockLaunch` to include a copy stage; added tests for sidebar order, Copy dropdown, raw aiContent view, and initial selection. |
 | `openspec/changes/ad-copy/apply-progress.md` | Updated | This file. |
 
 ## Deviations from Design
 
-1. **Type promotion forced minimal PR3 stubs**: Promoting `copy`/`adCopy` to required and adding `'copy'` to `LaunchAiStage` required small type-correctness updates in `ProductLaunch.tsx`, `LaunchAiModal.tsx`, and `LaunchAiProgress.tsx`. These are compilation stubs only; the actual UI wiring (`AdCopyItemRow`, blocked logic, generation handlers, modal views) remains PR3 scope.
+1. **Modal initial-selection id mismatch fixed**: The original `getInitialSelection` reparsed `contents` independently of the dropdown items, so generated item ids did not match and the right panel was empty when opening the modal directly on a dropdown stage. PR 3 introduces `buildDropdownItems` and passes the same parsed items to `getInitialSelection`, fixing the bug for copy and for all other dropdown stages.
 
-2. **`AI_STAGE_TYPES` not updated**: `ProductLaunch.tsx` still lists `['naming', 'mercado', 'assets', 'covers', 'landing']`. Adding `'copy'` there is part of PR3 UI wiring so that the stage gets the correct AI action buttons.
+2. **Copy editing tested one field at a time**: Because `ProductLaunchPanel` runs in controlled mode in tests, editing two fields back-to-back without re-rendering loses the first edit (stale `launches` prop). The tests were split into separate Meta and TikTok edit assertions to avoid coupling the test to controlled-mode rerender logic.
 
-3. **No promptLoaders.test.ts**: The `loadPrompt('copy')` test lives in `LaunchAiService.test.ts` to keep the work unit with the service that consumes it.
+3. **Existing covers tests now require completed copy**: Tests that asserted "covers enabled after assets" were updated to use `launchWithCompletedCopy()` because the new blocking contract requires copy to be completed before covers.
 
 ## Issues Found
 
@@ -72,27 +58,27 @@ None.
 
 ## Verification
 
-- `pnpm test`: 401/401 passing
+- `pnpm test`: 413/413 passing
 - `cd server && pnpm test`: 28/28 passing
 - `pnpm build`: success
 - `npx tsc --noEmit`: success
 
 ## Remaining Work
 
-- Phase 3 (PR 3): UI wiring (`AdCopyItemRow`, blocked logic, generation handlers, modal views, migration usage) and component tests.
-- Phase 4: final verification.
+- Phase 4: final verification already completed as part of this PR.
+- No further ad-copy work remains; the feature-branch-chain is ready for review/merge.
 
 ## Commits
 
-1. `feat(types): promote copy/adCopy to required and add copy to LaunchAiStage`
-2. `feat(prompts): add ad-copy fallback prompt and studio-completo adCopy snippet`
-3. `feat(ai): wire copy stage in prompt loader and result converters`
-4. `feat(service): add generateCopy and copy stage to LaunchAiService`
-5. `chore(ui): minimal type-correctness stubs for copy stage`
-6. `docs(ad-copy): update apply-progress for PR2 AI backend`
+1. `test(ui): add RED tests for copy stage wiring`
+2. `feat(ui): add AdCopyItemRow and wire copy stage in ProductLaunch`
+3. `feat(ui): add copy support to LaunchAiModal sidebar and views`
+4. `fix(ui): unify LaunchAiModal dropdown items for consistent initial selection`
+5. `test(ui): adjust copy and covers tests for new blocking contract`
+6. `docs(ad-copy): update apply-progress for PR3 UI wiring`
 
 ## PR Boundary
 
-- Mode: feature-branch-chain (PR 2 targets PR 1 branch `feature/ad-copy`)
-- Current work unit: PR 2 AI Backend
-- Estimated review budget impact: ~350 changed lines (within the 400-line target for this unit).
+- Mode: feature-branch-chain (PR 3 targets PR 2 branch `feature/ad-copy`)
+- Current work unit: PR 3 UI Wiring
+- Estimated review budget impact: ~400 changed lines (within the 400-line target for this unit).
