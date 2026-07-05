@@ -54,7 +54,7 @@ import {
   GeneratedCoverSpec,
   MarketInsight
 } from '../types';
-import { getLaunches, saveLaunch, deleteLaunch, getNextLaunchId } from '../db';
+import { saveLaunch, deleteLaunch, getNextLaunchId } from '../db';
 import CustomSelect from './CustomSelect';
 
 import { AppContainer } from '@/infrastructure/container';
@@ -75,7 +75,7 @@ import {
   applyStudioToLaunch,
   applyStudioPatch,
 } from '@/application/ai/resultConverters';
-import { migrateLegacyAiResults } from '@/application/ai/studioMigration';
+import { migrateLegacyAiResults, loadLaunchesWithMigration } from '@/application/ai/studioMigration';
 import ImageGenerationModal from '@/presentation/ai-image/components/ImageGenerationModal';
 import { COMPOSITION_STYLE_OPTIONS } from '@/presentation/ai-image/components/ImageGenerationModal';
 import { ImageGenerationService } from '@/application/ai-image/ImageGenerationService';
@@ -2296,7 +2296,8 @@ export default function ProductLaunchPanel({
 
     setInternalLoading(true);
     try {
-      const data = await getLaunches();
+      // Normalize stage ordering (ad-copy insertion) on every uncontrolled load.
+      const data = await loadLaunchesWithMigration();
       setInternalLaunches(data);
     } catch (err) {
       console.error('Error loading launches:', err);

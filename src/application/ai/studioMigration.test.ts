@@ -5,9 +5,14 @@
  * throws.
  */
 
-import { describe, expect, it } from 'vitest';
-import { migrateLegacyAiResults } from './studioMigration';
-import type { AiGeneratedContent, ProductLaunch } from '@/types';
+import { describe, expect, it, vi } from 'vitest';
+import { migrateLegacyAiResults, migrateLaunchStages, loadLaunchesWithMigration } from './studioMigration';
+import type { AiGeneratedContent, ProductLaunch, LaunchStage } from '@/types';
+import * as db from '@/db';
+
+vi.mock('@/db', () => ({
+  getLaunches: vi.fn(),
+}));
 
 function buildLaunch(overrides: Partial<ProductLaunch> = {}): ProductLaunch {
   return {
@@ -35,6 +40,7 @@ function buildAiResults(overrides: Partial<AiGeneratedContent> = {}): AiGenerate
     naming: '',
     mercado: '',
     assets: '',
+    copy: '',
     covers: '',
     landing: '',
     ...overrides,
@@ -237,5 +243,113 @@ describe('migrateLegacyAiResults — combined legacy data', () => {
     expect(result.marketInsight?.painPoint).toBe('Batidos con grumos');
     expect(result.marketInsight?.sellingAngle).toBe('textura perfecta');
     expect(result.log).toHaveLength(1);
+  });
+});
+
+/* ═══════════════════════════════════════════════════════
+   STAGE MIGRATION (ad-copy stage insertion)
+   ═══════════════════════════════════════════════════════ */
+
+function buildLegacyStage(type: LaunchStage['type'], order: number, items: LaunchStage['items'] = []): LaunchStage {
+  return {
+    id: `stage-${type}`,
+    type,
+    name: type,
+    order,
+    items,
+    completed: false,
+  };
+}
+
+function buildLegacyLaunch(overrides: Partial<ProductLaunch> = {}): ProductLaunch {
+  return buildLaunch({
+    stages: [
+      buildLegacyStage('mercado', 0),
+      buildLegacyStage('naming', 1),
+      buildLegacyStage('assets', 2, [
+        { id: 'item-assets-0', description: 'Ángulo de Beneficio Específico', completed: true },
+        { id: 'item-assets-1', description: 'Ángulo Emocional', completed: false },
+      ]),
+      buildLegacyStage('covers', 3, [
+        { id: 'item-covers-0', description: 'Cover - Beneficio Específico', completed: false, cost: 100, notes: 'nota', aiContent: 'raw' },
+      ]),
+      buildLegacyStage('landing', 4),
+      buildLegacyStage('checkout', 5),
+      buildLegacyStage('campaign', 6),
+    ],
+    ...overrides,
+  });
+}
+
+describe('migrateLaunchStages', () => {
+  it('inserts copy at order 3 and renumbers downstream stages', () => {
+    const result = migrateLaunchStages(buildLegacyLaunch());
+    const types = result.stages.map(s => s.type);
+
+    expect(types).toEqual(['mercado', 'naming', 'assets', 'copy', 'covers', 'landing', 'checkout', 'campaign']);
+    expect(result.stages.find(s => s.type === 'copy')!.order).toBe(3);
+    expect(result.stages.find(s => s.type === 'copy')!.items).toHaveLength(5);
+    expect(result.stages.find(s => s.type === 'covers')!.order).toBe(4);
+    expect(result.stages.find(s => s.type === 'landing')!.order).toBe(5);
+  });
+
+  it('preserves existing ids, completion, costs, notes and aiContent', () => {
+    const result = migrateLaunchStages(buildLegacyLaunch());
+
+    expect(result.stages.find(s => s.type === 'assets')!.id).toBe('stage-assets');
+    expect(result.stages.find(s => s.type === 'assets')!.items[0].completed).toBe(true);
+
+    const covers = result.stages.find(s => s.type === 'covers')!;
+    expect(covers.id).toBe('stage-covers');
+    expect(covers.items[0].id).toBe('item-covers-0');
+    expect(covers.items[0].cost).toBe(100);
+    expect(covers.items[0].notes).toBe('nota');
+    expect(covers.items[0].aiContent).toBe('raw');
+  });
+
+  it('does not overwrite aiResults or studio fields', () => {
+    const studio = {
+      schemaVersion: 1 as const,
+      product: { name: 'x', chosenName: 'y', chosenPromise: 'z' },
+      market: {} as never,
+      assets: [],
+      covers: [],
+      landing: [],
+    };
+    const aiResults = buildAiResults({ naming: 'n', mercado: 'm' });
+    const launch = buildLegacyLaunch({ aiResults, studio });
+    const result = migrateLaunchStages(launch);
+
+    expect(result.aiResults).toBe(aiResults);
+    expect(result.studio).toBe(studio);
+  });
+
+  it('is idempotent', () => {
+    const launch = buildLegacyLaunch();
+    const first = migrateLaunchStages(launch);
+    const second = migrateLaunchStages(first);
+
+    expect(second.stages).toEqual(first.stages);
+    expect(second.stages.find(s => s.type === 'copy')!.items).toHaveLength(5);
+  });
+});
+
+describe('loadLaunchesWithMigration', () => {
+  it('migrates every launch returned by getLaunches', async () => {
+    vi.mocked(db.getLaunches).mockResolvedValue([
+      buildLegacyLaunch({ id: 1 }),
+      buildLegacyLaunch({ id: 2 }),
+    ]);
+
+    const result = await loadLaunchesWithMigration();
+
+    expect(result).toHaveLength(2);
+    expect(result[0].stages.find(s => s.type === 'copy')).toBeDefined();
+    expect(result[0].stages.find(s => s.type === 'covers')!.order).toBe(4);
+  });
+
+  it('returns an empty array when no launches exist', async () => {
+    vi.mocked(db.getLaunches).mockResolvedValue([]);
+    expect(await loadLaunchesWithMigration()).toEqual([]);
   });
 });
