@@ -79,6 +79,34 @@ describe('ImageGenerationModal', () => {
   });
 
   describe('extractImagePrompt', () => {
+    it('supports the inline (EN): format used by the unified studio', () => {
+      const content = `### 🖼️ Cover - Beneficio Específico
+
+**Gatillo elegido:** contraste
+**Estilo de composición:** A
+**Titular sugerido:** Cose recto ya
+
+**Prompt para generar la imagen:**
+Primer plano de manos.
+
+(EN): Close-up of hands guiding fabric.`;
+
+      expect(extractImagePrompt(content)).toBe('Close-up of hands guiding fabric.');
+    });
+
+    it('supports the inline (ES): format', () => {
+      const content = `### 🖼️ Cover - Beneficio Específico
+
+**Prompt para generar la imagen:**
+Primer plano de manos.
+
+(ES): Primer plano de manos guiando tela.
+
+(EN): Close-up of hands guiding fabric.`;
+
+      expect(extractImagePrompt(content)).toBe('Close-up of hands guiding fabric.');
+    });
+
     it('returns the EN prompt when bilingual ES/EN blocks are present', () => {
       const content = `### 🖼️ Cover - Beneficio Específico
 **Prompt para generar la imagen (ES):**
@@ -264,21 +292,23 @@ English prompt extracted by regex.`,
     });
   });
 
-  it('loads the covers master prompt when no specific prompt is available', async () => {
+  it('builds a concise product-context fallback when no specific prompt is available', async () => {
     mockFetchWithTemplate('# Master covers prompt\nNombre: {{chosenName}}\n');
 
     render(
       <ImageGenerationModal
         {...baseProps}
-        analysis={{ productName: 'Test Product', chosenName: 'Mi Producto' } as any}
+        analysis={{ productName: 'Test Product', chosenName: 'Mi Producto', sellingAngle: 'Ahorrá tiempo' } as any}
       />
     );
 
     fireEvent.click(screen.getByText(/Ver prompt/i));
 
     await waitFor(() => {
-      expect(screen.getByText(/Master covers prompt/i)).toBeTruthy();
+      expect(screen.getByText(/Vertical 4:5 Meta Ads thumbnail for "Mi Producto"/i)).toBeTruthy();
     });
+    // The full master prompt must NOT be sent to the image model.
+    expect(screen.queryByText(/Master covers prompt/i)).toBeNull();
   });
 
   it('falls back to the generic one-line prompt when the master prompt cannot be loaded', async () => {
@@ -305,7 +335,7 @@ English prompt extracted by regex.`,
     render(<ImageGenerationModal {...baseProps} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/SISTEMA MAESTRO — COVERS/i)).toBeTruthy();
+      expect(screen.getByText(/Genera una miniatura vertical 4:5 para Meta Ads del ángulo: Cover principal/i)).toBeTruthy();
     });
 
     fireEvent.click(screen.getByText(/Generar todas/i));
@@ -331,7 +361,7 @@ English prompt extracted by regex.`,
     render(<ImageGenerationModal {...baseProps} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/SISTEMA MAESTRO — COVERS/i)).toBeTruthy();
+      expect(screen.getByText(/Genera una miniatura vertical 4:5 para Meta Ads del ángulo: Cover principal/i)).toBeTruthy();
     });
 
     fireEvent.click(screen.getByText(/Generar todas/i));
