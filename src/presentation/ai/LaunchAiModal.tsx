@@ -77,6 +77,7 @@ function getStageItems(
     naming: [],
     mercado: [],
     assets: [],
+    copy: [],
     covers: [],
     landing: [],
   };
@@ -98,6 +99,7 @@ function getInitialContents(launch: ProductLaunch): AiGeneratedContent {
     naming: launch.aiResults?.naming || '',
     mercado: stageItems.mercado[0]?.aiContent || launch.aiResults?.mercado || '',
     assets: buildStageContent(stageItems.assets) || launch.aiResults?.assets || '',
+    copy: buildStageContent(stageItems.copy) || launch.aiResults?.copy || '',
     covers: buildStageContent(stageItems.covers) || launch.aiResults?.covers || '',
     landing: buildStageContent(stageItems.landing) || launch.aiResults?.landing || '',
   };

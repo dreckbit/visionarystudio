@@ -8,6 +8,7 @@ import {
   COPY_ANGLES,
   COVER_ANGLES,
   type LaunchStageType,
+  type LaunchAiStage,
   type AiGeneratedContent,
   type UnifiedStudio,
   type LaunchStageItem,
@@ -46,8 +47,13 @@ describe('Ad-copy type shapes', () => {
     expect(stage).toBe('copy');
   });
 
-  it('allows optional copy in AiGeneratedContent', () => {
-    const withCopy: AiGeneratedContent = {
+  it('includes copy in LaunchAiStage union', () => {
+    const stage: LaunchAiStage = 'copy';
+    expect(stage).toBe('copy');
+  });
+
+  it('requires copy in AiGeneratedContent', () => {
+    const content: AiGeneratedContent = {
       naming: '',
       mercado: '',
       assets: '',
@@ -55,15 +61,7 @@ describe('Ad-copy type shapes', () => {
       covers: '',
       landing: '',
     };
-    const withoutCopy: AiGeneratedContent = {
-      naming: '',
-      mercado: '',
-      assets: '',
-      covers: '',
-      landing: '',
-    };
-    expect(withCopy.copy).toBe('');
-    expect(withoutCopy.copy).toBeUndefined();
+    expect(content.copy).toBe('');
   });
 
   it('includes metaCopy and tiktokCopy in LaunchStageItem', () => {
@@ -78,7 +76,7 @@ describe('Ad-copy type shapes', () => {
     expect(item.tiktokCopy).toBe('TikTok copy');
   });
 
-  it('allows optional adCopy in UnifiedStudio', () => {
+  it('requires adCopy in UnifiedStudio', () => {
     const studio: UnifiedStudio = {
       schemaVersion: 1,
       product: { name: 'x', chosenName: 'y', chosenPromise: 'z' },
@@ -94,16 +92,11 @@ describe('Ad-copy type shapes', () => {
         verdict: 'v',
       },
       assets: [],
+      adCopy: [{ angle: 'Beneficio Específico', metaCopy: 'm1', tiktokCopy: 't1' }],
       covers: [],
       landing: [],
     };
-    expect(studio.adCopy).toBeUndefined();
-
-    const withAdCopy: UnifiedStudio = {
-      ...studio,
-      adCopy: [{ angle: 'Beneficio Específico', metaCopy: 'm1', tiktokCopy: 't1' }],
-    };
-    expect(withAdCopy.adCopy).toHaveLength(1);
+    expect(studio.adCopy).toHaveLength(1);
   });
 
   it('uses CoverAngle for StudioAdCopyAngle.angle', () => {

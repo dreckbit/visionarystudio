@@ -259,13 +259,13 @@ export interface AiGeneratedContent {
   naming: string;
   mercado: string;
   assets: string;
-  /** Ad Copy stage raw AI result (optional until PR2 wires generation). */
-  copy?: string;
+  /** Ad Copy stage raw AI result. */
+  copy: string;
   covers: string;
   landing: string;
 }
 
-export type LaunchAiStage = 'naming' | 'mercado' | 'assets' | 'covers' | 'landing';
+export type LaunchAiStage = 'naming' | 'mercado' | 'assets' | 'copy' | 'covers' | 'landing';
 
 /** Una opción de naming generada por IA. */
 export interface NamingOption {
@@ -465,8 +465,8 @@ export interface UnifiedStudio {
   product: StudioProduct;
   market: StudioMarket;
   assets: StudioAssetAngle[];
-  /** Ad Copy angles (optional until PR2 wires generation). */
-  adCopy?: StudioAdCopyAngle[];
+  /** Ad Copy angles for the copy stage. */
+  adCopy: StudioAdCopyAngle[];
   covers: StudioCoverSpec[];
   landing: StudioLandingSection[];
 }

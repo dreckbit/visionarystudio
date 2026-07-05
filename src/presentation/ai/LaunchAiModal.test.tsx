@@ -32,7 +32,8 @@ function createMockLaunch(): ProductLaunch {
     aiResults: {
       naming: '',
       mercado: '## BUYER PERSONA\n**Avatar:** Test avatar',
-      assets: `### \uD83C\uDFAC \u00c1ngulo de Beneficio Espec\u00edfico\n\n## Scene\nEscena de prueba.\n\n## Sample Context\nContexto de prueba.\n\n## Gui\u00f3n\nGui\u00f3n de prueba.`,
+      assets: `### 🎬 Ángulo de Beneficio Específico\n\n## Scene\nEscena de prueba.\n\n## Sample Context\nContexto de prueba.\n\n## Guión\nGuión de prueba.`,
+      copy: '',
       covers: '',
       landing: '',
     },
@@ -76,7 +77,7 @@ describe('LaunchAiModal', () => {
   it('renders the market-study content from stage items when aiResults is empty', () => {
     const launch: ProductLaunch = {
       ...createMockLaunch(),
-      aiResults: { naming: '', mercado: '', assets: '', covers: '', landing: '' },
+      aiResults: { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' },
       stages: [
         {
           id: 'stage-mercado',
@@ -126,6 +127,7 @@ describe('LaunchAiModal', () => {
         naming: '',
         mercado: '',
         assets: '',
+        copy: '',
         covers: '### 🖼️ Cover - Beneficio Específico\n\n**Titular sugerido:** Headline',
         landing: '### 🎯 Hero\n\nCopy de landing',
       },
