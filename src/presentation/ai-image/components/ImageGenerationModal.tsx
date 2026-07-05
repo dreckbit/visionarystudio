@@ -89,7 +89,6 @@ export function extractImagePrompt(aiContent: string): string | null {
 }
 
 function getStageContent(
-  item: LaunchStageItem,
   stage: LaunchAiStage,
   launch?: ProductLaunch
 ): string | null {
@@ -128,7 +127,7 @@ function findPromptInStageResults(
   stage: LaunchAiStage,
   launch?: ProductLaunch
 ): string | null {
-  const stageContent = getStageContent(item, stage, launch);
+  const stageContent = getStageContent(stage, launch);
   if (!stageContent) return null;
 
   console.log('[ImageGenerationModal] findPromptInStageResults: stage content length', stageContent.length);
@@ -210,12 +209,9 @@ function buildCoverFallbackPrompt(
   chosenPromiseProp?: string
 ): string {
   const angle = item.description.replace(/^Cover\s+-\s+/, '').trim() || item.description;
-  // The unified studio passes chosenName/chosenPromise through analysis in some tests.
-  const analysisChosenName = (analysis as Partial<Analysis> & { chosenName?: string } | null)?.chosenName;
-  const analysisChosenPromise = (analysis as Partial<Analysis> & { chosenPromise?: string } | null)?.chosenPromise;
-  const chosenName = chosenNameProp || analysisChosenName || launch?.chosenName || analysis?.productName || launch?.productName || 'Producto';
+  const chosenName = chosenNameProp || launch?.chosenName || analysis?.productName || launch?.productName || 'Producto';
   const productName = analysis?.productName || launch?.productName || chosenName;
-  const chosenPromise = chosenPromiseProp || analysisChosenPromise || launch?.chosenPromise || analysis?.sellingAngle || '';
+  const chosenPromise = chosenPromiseProp || launch?.chosenPromise || analysis?.sellingAngle || '';
   const devDescription = analysis?.devDescription || '';
   const country = analysis?.country || launch?.country || 'Colombia';
 
@@ -267,7 +263,6 @@ function buildFinalPrompt(
     const hasProductContext = Boolean(
       chosenName ||
       launch?.chosenName ||
-      (analysis as Partial<Analysis> & { chosenName?: string } | null)?.chosenName ||
       analysis?.productName ||
       launch?.productName
     );

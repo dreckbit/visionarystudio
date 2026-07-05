@@ -267,7 +267,9 @@ English prompt extracted by regex.`,
     render(
       <ImageGenerationModal
         {...baseProps}
-        analysis={{ productName: 'Test Product', chosenName: 'Mi Producto', sellingAngle: 'Ahorrá tiempo' } as any}
+        chosenName="Mi Producto"
+        chosenPromise="Ahorrá tiempo"
+        analysis={{ productName: 'Test Product' }}
       />
     );
 
