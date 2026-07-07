@@ -32,6 +32,7 @@ import {
 } from './visualIdentitySchema';
 import {
   parseMarketInsight,
+  parseMarketInsightFromJson,
   parseNamingOptions,
   assetsResultToItems,
   copyResultToItems,
@@ -39,6 +40,7 @@ import {
   parseCoversOutput,
 } from './resultConverters';
 import { PromptVariableResolver } from './PromptVariableResolver';
+import { normalizeTitle } from './resultConverters';
 
 export interface LaunchAiProgress {
   stage: LaunchAiStage;
@@ -205,7 +207,9 @@ export class LaunchAiService {
     const response = await this.provider.generate(request);
 
     onProgress?.(75, 'Procesando resultado...');
-    const marketInsight = parseMarketInsight(response.content);
+    const marketInsight =
+      parseMarketInsightFromJson(response.content) ??
+      parseMarketInsight(response.content);
 
     const validation = validateMarketStudyOutput(marketInsight);
     if (validation.ok === false) {
@@ -545,6 +549,31 @@ export class LaunchAiService {
     return stage === 'mercado' || stage === 'covers' || stage === 'landing' || stage === 'assets';
   }
 
+  private buildAssetsContext(launch: ProductLaunch): Record<string, { hook?: string; rationale?: string }> {
+    if (!launch.stages) return {};
+    const assetsStage = launch.stages.find((s) => s.type === 'assets');
+    if (!assetsStage) return {};
+
+    const angleKeyByTitle: Record<string, string> = {
+      [normalizeTitle('Beneficio Específico')]: 'benefit',
+      [normalizeTitle('Testimonio')]: 'testimonio',
+      [normalizeTitle('Emocional')]: 'emocional',
+      [normalizeTitle('Comparación')]: 'comparacion',
+      [normalizeTitle('Validación')]: 'validacion',
+    };
+
+    const angles: Record<string, { hook?: string; rationale?: string }> = {};
+    for (const item of assetsStage.items) {
+      const key = angleKeyByTitle[normalizeTitle(item.description)];
+      if (!key) continue;
+      angles[key] = {
+        hook: item.hook || '',
+        rationale: item.rationale || '',
+      };
+    }
+    return { angles };
+  }
+
   private fillPrompt(
     template: string,
     launch: ProductLaunch,
@@ -564,6 +593,7 @@ export class LaunchAiService {
       offerDetails: analysis.offerDetails || '',
       sellingAngle: analysis.sellingAngle || '',
       sellPrice: formatCOP(analysis.sellPrice),
+      competitorPrice: formatCOP(analysis.competitorPrice),
       aov: analysis.aov || '',
       store: analysis.store || launch.store || '',
       collection: analysis.collection || '',
@@ -583,6 +613,7 @@ export class LaunchAiService {
       productDescription: analysis.devDescription || analysis.productName || '',
       adScript: analysis.sellingAngle || '',
       referenceImages: analysis.referenceImages?.length ? '[Imágenes de referencia adjuntas]' : '',
+      assets: this.buildAssetsContext(launch),
     };
 
     let result = new PromptVariableResolver().resolve(template, context);

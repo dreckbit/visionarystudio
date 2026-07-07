@@ -14,6 +14,16 @@ import {
   type GeneratedCoverSpec,
 } from '@/types';
 
+const ANGLE_SPANISH_TO_CANONICAL: Record<string, CoverAngle> = {
+  beneficio: 'Beneficio Específico',
+  testimonio: 'Testimonio',
+  emocional: 'Emocional',
+  comparacion: 'Comparación',
+  validacion: 'Validación',
+};
+
+const COPY_ANGLE_KEYS = Object.keys(ANGLE_SPANISH_TO_CANONICAL);
+
 export function normalizeTitle(title: string): string {
   return title
     .toLowerCase()
@@ -27,6 +37,123 @@ export function normalizeTitle(title: string): string {
 
 function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function extractJsonObject(content: string): string | undefined {
+  const start = content.indexOf('{');
+  const end = content.lastIndexOf('}');
+  if (start === -1 || end === -1 || end <= start) {
+    return undefined;
+  }
+  return content.slice(start, end + 1);
+}
+
+function createAssetItemFromJson(
+  spanishKey: string,
+  data: unknown
+): LaunchStageItem | null {
+  const angle = ANGLE_SPANISH_TO_CANONICAL[spanishKey];
+  if (!angle || !data || typeof data !== 'object' || Array.isArray(data)) {
+    return null;
+  }
+  const d = data as Record<string, unknown>;
+  const copyFb = String(d.copy_fb ?? '');
+  const copyTiktok = String(d.copy_tiktok ?? '');
+  const guion = String(d.guion_video ?? '');
+  const gancho = String(d.gancho ?? '');
+  const razon = String(d.razon ?? '');
+  const aiContent = [
+    `### 🎬 ${angle}`,
+    '',
+    `**Gancho:** ${gancho}`,
+    `**Razón:** ${razon}`,
+    '',
+    '**Meta:**',
+    copyFb,
+    '',
+    '**TikTok:**',
+    copyTiktok,
+    '',
+    '**Guión:**',
+    guion,
+  ].join('\n');
+
+  return {
+    id: generateId(),
+    description: angle,
+    completed: false,
+    source: 'ai',
+    aiContent,
+    metaCopy: copyFb,
+    tiktokCopy: copyTiktok,
+    script: guion,
+    hook: gancho,
+    rationale: razon,
+    itemType: 'angle',
+  };
+}
+
+function createCopyItemFromJson(
+  spanishKey: string,
+  metaData: unknown,
+  tiktokData: unknown
+): LaunchStageItem | null {
+  const angle = ANGLE_SPANISH_TO_CANONICAL[spanishKey];
+  if (
+    !angle ||
+    !metaData ||
+    typeof metaData !== 'object' ||
+    Array.isArray(metaData) ||
+    !tiktokData ||
+    typeof tiktokData !== 'object' ||
+    Array.isArray(tiktokData)
+  ) {
+    return null;
+  }
+  const meta = metaData as Record<string, unknown>;
+  const tiktok = tiktokData as Record<string, unknown>;
+  const primaryText = String(meta.primary_text ?? '');
+  const headline = String(meta.headline ?? '');
+  const cta = String(meta.cta ?? '');
+  const caption = String(tiktok.caption ?? '');
+  const visualHook = String(tiktok.hook_visual ?? '');
+  if (!primaryText && !caption) {
+    return null;
+  }
+
+  const aiContent = [
+    `### 📝 Copy - ${angle}`,
+    '',
+    '**Primary text:**',
+    primaryText,
+    '',
+    '**Headline:**',
+    headline,
+    '',
+    '**CTA:**',
+    cta,
+    '',
+    '**Visual hook:**',
+    visualHook,
+    '',
+    '**Caption:**',
+    caption,
+  ].join('\n');
+
+  return {
+    id: generateId(),
+    description: angle,
+    completed: false,
+    source: 'ai',
+    aiContent,
+    primaryText,
+    headline,
+    cta,
+    visualHook,
+    caption,
+    metaCopy: primaryText,
+    tiktokCopy: caption,
+  };
 }
 
 function mergeItem(
@@ -214,12 +341,76 @@ export function parseMarketInsight(content: string): MarketInsight {
   return insight;
 }
 
+export function parseMarketInsightFromJson(content: string): MarketInsight | undefined {
+  const raw = extractJsonObject(content);
+  if (!raw) return undefined;
+
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return undefined;
+    }
+    const marketAngle = parsed.marketAngle ? String(parsed.marketAngle) : '';
+    if (!marketAngle.trim()) return undefined;
+
+    const insight: MarketInsight = {};
+    const setIfPresent = (key: keyof MarketInsight, value: unknown) => {
+      if (value !== undefined && value !== null && String(value).trim() !== '') {
+        insight[key] = String(value);
+      }
+    };
+
+    setIfPresent('painPoint', parsed.painPoint);
+    setIfPresent('dreamOutcome', parsed.dreamOutcome);
+    setIfPresent('buyerAvatar', parsed.buyerAvatar);
+    setIfPresent('buyerStrata', parsed.buyerStrata);
+    setIfPresent('localSlang', parsed.localSlang);
+    setIfPresent('fears', parsed.fears);
+    setIfPresent('objections', parsed.objections);
+    insight.sellingAngle = marketAngle;
+    insight.marketAngle = marketAngle;
+    setIfPresent('verdict', parsed.verdict);
+
+    return insight;
+  } catch {
+    return undefined;
+  }
+}
+
 export function marketResultToItems(content: string): LaunchStageItem[] {
   // Mercado is a single cohesive market intelligence report — don't split
   return createSingleItem(content);
 }
 
 export function assetsResultToItems(content: string): LaunchStageItem[] {
+  const raw = extractJsonObject(content);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const assetsRoot =
+        parsed.assets && typeof parsed.assets === 'object' && !Array.isArray(parsed.assets)
+          ? (parsed.assets as Record<string, unknown>)
+          : undefined;
+      const angulos = assetsRoot?.angulos;
+      if (angulos && typeof angulos === 'object' && !Array.isArray(angulos)) {
+        const items = COPY_ANGLE_KEYS.map((key) =>
+          createAssetItemFromJson(key, (angulos as Record<string, unknown>)[key])
+        ).filter((item): item is LaunchStageItem => item !== null);
+        if (items.length > 0) {
+          const nota = assetsRoot.nota_comprador;
+          if (typeof nota === 'string' && nota.trim()) {
+            items[0].notes = items[0].notes
+              ? `${items[0].notes}\n\n${nota.trim()}`
+              : nota.trim();
+          }
+          return items;
+        }
+      }
+    } catch {
+      // Fall back to the legacy markdown parser below.
+    }
+  }
+
   // Extract and strip stage-level music section before angle splitting
   // so it doesn't leak into the last angle's parsing
   const musicMatch = content.match(/^### \uD83C\uDFB5\s*M[úu]sica\s*\n([\s\S]*)$/m);
@@ -290,6 +481,39 @@ function normalizeAngle(raw: string): CoverAngle | null {
 }
 
 export function copyResultToItems(content: string): LaunchStageItem[] {
+  const raw = extractJsonObject(content);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const adCopyRoot =
+        parsed.adCopy &&
+        typeof parsed.adCopy === 'object' &&
+        !Array.isArray(parsed.adCopy)
+          ? (parsed.adCopy as Record<string, unknown>)
+          : undefined;
+      const meta =
+        adCopyRoot?.meta &&
+        typeof adCopyRoot.meta === 'object' &&
+        !Array.isArray(adCopyRoot.meta)
+          ? (adCopyRoot.meta as Record<string, unknown>)
+          : undefined;
+      const tiktok =
+        adCopyRoot?.tiktok &&
+        typeof adCopyRoot.tiktok === 'object' &&
+        !Array.isArray(adCopyRoot.tiktok)
+          ? (adCopyRoot.tiktok as Record<string, unknown>)
+          : undefined;
+      if (meta && tiktok) {
+        const items = COPY_ANGLE_KEYS.map((key) =>
+          createCopyItemFromJson(key, meta[key], tiktok[key])
+        ).filter((item): item is LaunchStageItem => item !== null);
+        if (items.length > 0) return items;
+      }
+    } catch {
+      // Fall back to the legacy markdown parser below.
+    }
+  }
+
   const sections = content
     .split(/(?=^###\s*📝\s*Copy\s*-\s+.+$)/m)
     .map((s) => s.trim())
@@ -343,6 +567,26 @@ export function namingResultToItems(content: string): LaunchStageItem[] {
 
 /** Parse naming output into structured options (name, promise, rationale). */
 export function parseNamingOptions(content: string): NamingOption[] {
+  const raw = extractJsonObject(content);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const opciones = Array.isArray(parsed.opciones) ? parsed.opciones : [];
+      if (opciones.length > 0) {
+        return opciones.slice(0, 5).map((opt: unknown) => {
+          const o = (opt && typeof opt === 'object' ? opt : {}) as Record<string, unknown>;
+          return {
+            name: String(o.marca ?? o.name ?? ''),
+            promise: String(o.promesa ?? o.promise ?? ''),
+            rationale: String(o.enfoque ?? o.rationale ?? ''),
+          };
+        });
+      }
+    } catch {
+      // Fall back to the legacy markdown parser below.
+    }
+  }
+
   const items = namingResultToItems(content);
   // If namingResultToItems fell back to a single raw-content item, there are
   // no properly numbered options; return an empty array so validation fails.

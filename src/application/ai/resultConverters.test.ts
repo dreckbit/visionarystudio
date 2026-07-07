@@ -12,6 +12,7 @@ import {
   normalizeTitle,
   mergeAiItems,
   parseMarketInsight,
+  parseMarketInsightFromJson,
   buildMarketInsightFromStudio,
   studioMercadoToItems,
   studioNamingToItems,
@@ -142,6 +143,103 @@ describe('parseMarketInsight', () => {
   });
 });
 
+describe('parseMarketInsightFromJson', () => {
+  it('parses a JSON market study into MarketInsight', () => {
+    const json = JSON.stringify({
+      painPoint: 'Coser torcido arruina la prenda',
+      dreamOutcome: 'Acabado profesional en cada costura',
+      buyerAvatar: 'Madre costurera amateur, 35-50',
+      buyerStrata: '3',
+      localSlang: '"pilas", "chévere"',
+      fears: 'Que no sirva, que sea caro',
+      objections: 'Es caro, no sé usarlo',
+      marketAngle: 'Ahorrá tiempo en cada costura',
+      verdict: 'Viable'
+    });
+
+    const insight = parseMarketInsightFromJson(json);
+
+    expect(insight).toEqual({
+      painPoint: 'Coser torcido arruina la prenda',
+      dreamOutcome: 'Acabado profesional en cada costura',
+      buyerAvatar: 'Madre costurera amateur, 35-50',
+      buyerStrata: '3',
+      localSlang: '"pilas", "chévere"',
+      fears: 'Que no sirva, que sea caro',
+      objections: 'Es caro, no sé usarlo',
+      marketAngle: 'Ahorrá tiempo en cada costura',
+      sellingAngle: 'Ahorrá tiempo en cada costura',
+      verdict: 'Viable'
+    });
+  });
+
+  it('extracts JSON from a markdown code fence', () => {
+    const json = JSON.stringify({ marketAngle: 'Vendé tiempo', verdict: 'Viable' });
+    const wrapped = `\`\`\`json\n${json}\n\`\`\``;
+
+    const insight = parseMarketInsightFromJson(wrapped);
+
+    expect(insight.marketAngle).toBe('Vendé tiempo');
+    expect(insight.verdict).toBe('Viable');
+  });
+
+  it('returns undefined when content is not valid JSON', () => {
+    expect(parseMarketInsightFromJson('Texto libre sin JSON')).toBeUndefined();
+    expect(parseMarketInsightFromJson('')).toBeUndefined();
+  });
+
+  it('returns undefined when the JSON lacks the required marketAngle', () => {
+    const json = JSON.stringify({ painPoint: 'Dolor' });
+    expect(parseMarketInsightFromJson(json)).toBeUndefined();
+  });
+});
+
+describe('parseNamingOptions', () => {
+  it('parses 5 naming options from JSON', () => {
+    const content = JSON.stringify({
+      opciones: [
+        { marca: 'LaserTrack Pro', promesa: 'Cose recto sin esfuerzo', completo: 'LaserTrack Pro - Cose recto sin esfuerzo', enfoque: 'Sonido premium' },
+        { marca: 'SewGuide', promesa: 'Líneas perfectas desde la primera costura', completo: 'SewGuide - Líneas perfectas desde la primera costura', enfoque: 'Guía visual' },
+        { marca: 'StitchLaser', promesa: 'Olvidate de las costuras torcidas', completo: 'StitchLaser - Olvidate de las costuras torcidas', enfoque: 'Tecnología' },
+        { marca: 'ProAlign', promesa: 'Guía tu costura con precisión', completo: 'ProAlign - Guía tu costura con precisión', enfoque: 'Precisión' },
+        { marca: 'TrueStitch', promesa: 'Costuras rectas sin complicaciones', completo: 'TrueStitch - Costuras rectas sin complicaciones', enfoque: 'Simplicidad' }
+      ]
+    });
+
+    const options = parseNamingOptions(content);
+
+    expect(options).toHaveLength(5);
+    expect(options[0]).toEqual({
+      name: 'LaserTrack Pro',
+      promise: 'Cose recto sin esfuerzo',
+      rationale: 'Sonido premium'
+    });
+    expect(options[4]).toEqual({
+      name: 'TrueStitch',
+      promise: 'Costuras rectas sin complicaciones',
+      rationale: 'Simplicidad'
+    });
+  });
+
+  it('falls back to markdown when JSON is not present', () => {
+    const content = `1. LaserTrack Pro - Cose recto sin esfuerzo
+2. SewGuide - Líneas perfectas desde la primera costura
+3. StitchLaser - Olvidate de las costuras torcidas
+4. ProAlign - Guía tu costura con precisión
+5. TrueStitch - Costuras rectas sin complicaciones`;
+
+    const options = parseNamingOptions(content);
+
+    expect(options).toHaveLength(5);
+    expect(options[0].name).toBe('LaserTrack Pro');
+  });
+
+  it('returns an empty array when JSON options are missing or malformed', () => {
+    expect(parseNamingOptions(JSON.stringify({}))).toEqual([]);
+    expect(parseNamingOptions('Texto libre sin numerar.\nOtra línea.')).toEqual([]);
+  });
+});
+
 describe('assetsResultToItems', () => {
   it('divide por ángulos (### 🎬) y extrae Scene/Sample Context/Guion', () => {
     const content = `### 🎬 BENEFICIO ESPECÍFICO
@@ -209,6 +307,76 @@ Tono premium.
   });
 
   it('fallback a 1 item si no hay ángulos válidos', () => {
+    const content = 'Solo texto sin estructura.';
+    const items = assetsResultToItems(content);
+    expect(items).toHaveLength(1);
+    expect(items[0].source).toBe('ai');
+  });
+
+  it('parses 5 angles from the new JSON format', () => {
+    const content = JSON.stringify({
+      assets: {
+        angulos: {
+          beneficio: {
+            copy_fb: 'Meta copy de beneficio.',
+            copy_tiktok: 'TikTok copy de beneficio.',
+            guion_video: '[intrigue] ¿Cansado?',
+            gancho: 'Resultado visible en días',
+            razon: 'Promete una transformación concreta'
+          },
+          testimonio: {
+            copy_fb: 'Meta copy de testimonio.',
+            copy_tiktok: 'TikTok copy de testimonio.',
+            guion_video: '[emotion] Funcionó.',
+            gancho: 'Yo también lo dudé',
+            razon: 'Prueba social reduce desconfianza'
+          },
+          emocional: {
+            copy_fb: 'Meta copy emocional.',
+            copy_tiktok: 'TikTok copy emocional.',
+            guion_video: '[emotion] Imaginate.',
+            gancho: 'Paz mental al coser',
+            razon: 'Conecta con el deseo de calma'
+          },
+          comparacion: {
+            copy_fb: 'Meta copy comparación.',
+            copy_tiktok: 'TikTok copy comparación.',
+            guion_video: '[information] Antes vs después.',
+            gancho: 'Antes y ahora',
+            razon: 'Contraste clarifica el valor'
+          },
+          validacion: {
+            copy_fb: 'Meta copy validación.',
+            copy_tiktok: 'TikTok copy validación.',
+            guion_video: '[confident] Más de 5 mil.',
+            gancho: 'Más de 5 mil lo usan',
+            razon: 'Autoridad genera confianza'
+          }
+        },
+        nota_comprador: 'Nota del verdadero comprador.'
+      }
+    });
+
+    const items = assetsResultToItems(content);
+
+    expect(items).toHaveLength(5);
+    expect(items[0].description).toBe('Beneficio Específico');
+    expect(items[0].metaCopy).toBe('Meta copy de beneficio.');
+    expect(items[0].tiktokCopy).toBe('TikTok copy de beneficio.');
+    expect(items[0].script).toBe('[intrigue] ¿Cansado?');
+    expect(items[0].hook).toBe('Resultado visible en días');
+    expect(items[0].rationale).toBe('Promete una transformación concreta');
+    expect(items[0].aiContent).toContain('**Gancho:**');
+
+    expect(items[1].description).toBe('Testimonio');
+    expect(items[2].description).toBe('Emocional');
+    expect(items[3].description).toBe('Comparación');
+    expect(items[4].description).toBe('Validación');
+
+    expect(items[0].notes).toContain('Nota del verdadero comprador.');
+  });
+
+  it('falls back to markdown parsing when JSON is invalid', () => {
     const content = 'Solo texto sin estructura.';
     const items = assetsResultToItems(content);
     expect(items).toHaveLength(1);
@@ -320,6 +488,49 @@ Testimonio tiktok.`;
     expect(items[0].description).toBe('Beneficio Específico');
     expect(items[0].metaCopy).toBe('m');
     expect(items[0].tiktokCopy).toBe('t');
+  });
+
+  it('parses five canonical angles from the new JSON format', () => {
+    const content = JSON.stringify({
+      adCopy: {
+        meta: {
+          beneficio: { primary_text: 'Beneficio primary text.', headline: 'Beneficio headline.', cta: 'Comprar ahora' },
+          testimonio: { primary_text: 'Testimonio primary text.', headline: 'Testimonio headline.', cta: 'Ver más' },
+          emocional: { primary_text: 'Emocional primary text.', headline: 'Emocional headline.', cta: 'Descubrí más' },
+          comparacion: { primary_text: 'Comparación primary text.', headline: 'Comparación headline.', cta: 'Comparar' },
+          validacion: { primary_text: 'Validación primary text.', headline: 'Validación headline.', cta: 'Confiar' }
+        },
+        tiktok: {
+          beneficio: { caption: 'Caption de beneficio.', hook_visual: 'Hook visual de beneficio.' },
+          testimonio: { caption: 'Caption de testimonio.', hook_visual: 'Hook visual de testimonio.' },
+          emocional: { caption: 'Caption emocional.', hook_visual: 'Hook visual emocional.' },
+          comparacion: { caption: 'Caption comparación.', hook_visual: 'Hook visual comparación.' },
+          validacion: { caption: 'Caption validación.', hook_visual: 'Hook visual validación.' }
+        }
+      }
+    });
+
+    const items = copyResultToItems(content);
+
+    expect(items).toHaveLength(5);
+    expect(items[0].description).toBe('Beneficio Específico');
+    expect(items[0].primaryText).toBe('Beneficio primary text.');
+    expect(items[0].headline).toBe('Beneficio headline.');
+    expect(items[0].cta).toBe('Comprar ahora');
+    expect(items[0].visualHook).toBe('Hook visual de beneficio.');
+    expect(items[0].caption).toBe('Caption de beneficio.');
+    expect(items[0].metaCopy).toBe('Beneficio primary text.');
+    expect(items[0].tiktokCopy).toBe('Caption de beneficio.');
+    expect(items[0].aiContent).toContain('**Headline:**');
+
+    expect(items[1].description).toBe('Testimonio');
+    expect(items[2].description).toBe('Emocional');
+    expect(items[3].description).toBe('Comparación');
+    expect(items[4].description).toBe('Validación');
+  });
+
+  it('falls back to markdown when the JSON is missing required sections', () => {
+    expect(copyResultToItems('Texto libre sin headers.')).toEqual([]);
   });
 });
 

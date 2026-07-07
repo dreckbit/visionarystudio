@@ -64,7 +64,7 @@ describe('LaunchAiService', () => {
         return {
           ok: true,
           text: async () =>
-            'Producto: {{productName}}\nDesc: {{devDescription}}\nNombre elegido: {{chosenName}}\nPromesa elegida: {{chosenPromise}}\nDolor: {{painPoint}}\nÁngulo de mercado: {{marketAngle}}\nResultado soñado: {{dreamOutcome}}'
+            'Producto: {{productName}}\nPrecio: {{sellPrice}}\nOferta: {{offerDetails}}\nNombre: {{chosenName}}\nPromesa: {{chosenPromise}}\nAvatar: {{buyerAvatar}}\nÁngulo: {{marketAngle}}\nGanchos:\n- Beneficio: {{assets.angles.benefit.hook}}\n- Testimonio: {{assets.angles.testimonio.hook}}\n- Emocional: {{assets.angles.emocional.hook}}\n- Comparación: {{assets.angles.comparacion.hook}}\n- Validación: {{assets.angles.validacion.hook}}'
         };
       }
       if (url.includes('landing-page')) {
@@ -375,6 +375,32 @@ describe('LaunchAiService', () => {
       expect(result.insight.painPoint).toContain('Frustración');
       expect(result.insight.dreamOutcome).toContain('Paz mental');
       expect(result.insight.buyerAvatar).toBe('Madre costurera amateur, 35-50');
+      expect(result.insight.verdict).toBe('Viable');
+    });
+
+    it('parses a JSON market study response when the model returns JSON', async () => {
+      const marketJson = JSON.stringify({
+        painPoint: 'Coser torcido arruina la prenda',
+        dreamOutcome: 'Acabado profesional en cada costura',
+        buyerAvatar: 'Madre costurera amateur, 35-50',
+        buyerStrata: '3',
+        localSlang: '"pilas", "chévere"',
+        fears: 'Que no sirva, que sea caro',
+        objections: 'Es caro, no sé usarlo',
+        marketAngle: 'Ahorrá tiempo en cada costura',
+        verdict: 'Viable'
+      });
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: marketJson
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const result = await service.generateMarketStudy(launch, analysis);
+
+      expect(result.content).toBe(marketJson);
+      expect(result.insight.marketAngle).toBe('Ahorrá tiempo en cada costura');
+      expect(result.insight.sellingAngle).toBe(result.insight.marketAngle);
+      expect(result.insight.painPoint).toContain('Coser torcido');
       expect(result.insight.verdict).toBe('Viable');
     });
 
@@ -703,7 +729,8 @@ Testimonio tiktok copy.`;
       expect(request.maxTokens).toBe(4096);
       expect(request.images).toBeUndefined();
       expect(request.userPrompt).toContain('LáserTrack');
-      expect(request.userPrompt).toContain('Guía láser para costura');
+      expect(request.userPrompt).toContain('129.900 COP');
+      expect(request.userPrompt).toContain('Lleva dos paga una');
     });
 
     it('parses the response into 5 LaunchStageItem with metaCopy and tiktokCopy', async () => {
@@ -752,6 +779,80 @@ Testimonio tiktok copy.`;
       );
       const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
       expect(lastCall[0]).toBe(100);
+    });
+
+    it('parses a JSON copy response into primaryText, headline, cta, visualHook and caption', async () => {
+      const copyJson = JSON.stringify({
+        adCopy: {
+          meta: {
+            beneficio: { primary_text: 'Beneficio primary text.', headline: 'Beneficio headline.', cta: 'Comprar ahora' },
+            testimonio: { primary_text: 'Testimonio primary text.', headline: 'Testimonio headline.', cta: 'Ver más' },
+            emocional: { primary_text: 'Emocional primary text.', headline: 'Emocional headline.', cta: 'Descubrí más' },
+            comparacion: { primary_text: 'Comparación primary text.', headline: 'Comparación headline.', cta: 'Comparar' },
+            validacion: { primary_text: 'Validación primary text.', headline: 'Validación headline.', cta: 'Confiar' }
+          },
+          tiktok: {
+            beneficio: { caption: 'Caption de beneficio.', hook_visual: 'Hook visual de beneficio.' },
+            testimonio: { caption: 'Caption de testimonio.', hook_visual: 'Hook visual de testimonio.' },
+            emocional: { caption: 'Caption emocional.', hook_visual: 'Hook visual emocional.' },
+            comparacion: { caption: 'Caption comparación.', hook_visual: 'Hook visual comparación.' },
+            validacion: { caption: 'Caption validación.', hook_visual: 'Hook visual validación.' }
+          }
+        }
+      });
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: copyJson
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const items = await service.generateCopy(launch, analysis);
+
+      expect(items).toHaveLength(5);
+      expect(items[0].description).toBe('Beneficio Específico');
+      expect(items[0].primaryText).toBe('Beneficio primary text.');
+      expect(items[0].headline).toBe('Beneficio headline.');
+      expect(items[0].cta).toBe('Comprar ahora');
+      expect(items[0].visualHook).toBe('Hook visual de beneficio.');
+      expect(items[0].caption).toBe('Caption de beneficio.');
+      expect(items[0].metaCopy).toBe('Beneficio primary text.');
+      expect(items[0].tiktokCopy).toBe('Caption de beneficio.');
+    });
+
+    it('injects approved asset hooks into the copy prompt via assets.angles.*.hook', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: copyReport
+      });
+
+      const launchWithAssets = {
+        ...launch,
+        stages: [
+          {
+            id: 's-assets',
+            type: 'assets',
+            name: 'Assets',
+            order: 2,
+            items: [
+              { id: 'a1', description: 'Beneficio Específico', completed: false, hook: 'Resultado visible en días', rationale: 'Transformación concreta' },
+              { id: 'a2', description: 'Testimonio', completed: false, hook: 'Yo también lo dudé', rationale: 'Prueba social' },
+              { id: 'a3', description: 'Emocional', completed: false, hook: 'Paz mental al coser', rationale: 'Calma' },
+              { id: 'a4', description: 'Comparación', completed: false, hook: 'Antes y ahora', rationale: 'Contraste' },
+              { id: 'a5', description: 'Validación', completed: false, hook: 'Más de 5 mil lo usan', rationale: 'Autoridad' }
+            ],
+            completed: false
+          }
+        ]
+      };
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateCopy(launchWithAssets as ProductLaunch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.userPrompt).toContain('Resultado visible en días');
+      expect(request.userPrompt).toContain('Yo también lo dudé');
+      expect(request.userPrompt).toContain('Paz mental al coser');
+      expect(request.userPrompt).toContain('Antes y ahora');
+      expect(request.userPrompt).toContain('Más de 5 mil lo usan');
     });
   });
 
