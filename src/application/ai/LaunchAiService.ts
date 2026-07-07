@@ -33,6 +33,7 @@ import {
   parseLandingOutput,
   parseCoversOutput,
 } from './resultConverters';
+import { PromptVariableResolver } from './PromptVariableResolver';
 
 export interface LaunchAiProgress {
   stage: LaunchAiStage;
@@ -495,7 +496,9 @@ export class LaunchAiService {
     analysis: Partial<Analysis>,
     stage?: LaunchAiStage
   ): string {
-    const replacements: Record<string, string> = {
+    const context: Record<string, unknown> = {
+      analysis,
+      launch,
       productName: analysis.productName || launch.productName || '',
       chosenName: launch.chosenName || analysis.productName || launch.productName || '',
       chosenPromise: launch.chosenPromise || analysis.sellingAngle || '',
@@ -520,15 +523,14 @@ export class LaunchAiService {
       fears: launch.marketInsight?.fears || '',
       objections: launch.marketInsight?.objections || '',
       marketAngle: launch.marketInsight?.marketAngle || launch.marketInsight?.sellingAngle || '',
-      verdict: launch.marketInsight?.verdict || ''
+      verdict: launch.marketInsight?.verdict || '',
+      visualIdentity: launch.visualIdentity,
+      productDescription: analysis.devDescription || analysis.productName || '',
+      adScript: analysis.sellingAngle || '',
+      referenceImages: analysis.referenceImages?.length ? '[Imágenes de referencia adjuntas]' : '',
     };
 
-    // Variables específicas de covers se rellenan en fillCoversPrompt.
-
-    let result = Object.entries(replacements).reduce(
-      (acc, [key, value]) => acc.replace(new RegExp(`{{${key}}}`, 'g'), value),
-      template
-    );
+    let result = new PromptVariableResolver().resolve(template, context);
 
     if (stage === 'covers') {
       result = fillCoversPrompt(result, analysis, launch.marketInsight, launch);

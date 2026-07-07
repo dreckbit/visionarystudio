@@ -13,6 +13,8 @@ import {
   type UnifiedStudio,
   type LaunchStageItem,
   type StudioAdCopyAngle,
+  type VisualIdentity,
+  type ProductLaunch,
 } from './types';
 
 describe('LAUNCH_STAGES ordering', () => {
@@ -106,5 +108,80 @@ describe('Ad-copy type shapes', () => {
       tiktokCopy: 't',
     };
     expect(angle.angle).toBe('Emocional');
+  });
+});
+
+describe('VisualIdentity type shape', () => {
+  it('has palette, typography, style and visualAvatar', () => {
+    const visualIdentity: VisualIdentity = {
+      palette: {
+        primary: '#3B82F6',
+        secondary: '#10B981',
+        accent: '#F59E0B',
+        text: '#111827',
+      },
+      typography: {
+        display: 'Montserrat',
+        body: 'Inter',
+      },
+      style: 'Clean, premium product photography with warm lighting',
+      visualAvatar: 'A smiling woman using a sewing machine with laser guide',
+    };
+
+    expect(visualIdentity.palette.primary).toBe('#3B82F6');
+    expect(visualIdentity.typography.display).toBe('Montserrat');
+    expect(visualIdentity.style).toContain('premium');
+    expect(visualIdentity.visualAvatar).toContain('woman');
+  });
+
+  it('is optional on ProductLaunch', () => {
+    const launch: ProductLaunch = {
+      id: 1,
+      productName: 'x',
+      analysisId: 0,
+      store: 's',
+      campaignName: 'c',
+      adAccount: 'a',
+      assignee: 'u',
+      startDate: '2024-01-01',
+      status: 'en_desarrollo',
+      stages: [],
+      totalCost: 0,
+      country: 'Colombia',
+      stockVerified: true,
+      supplierConfirmed: true,
+      log: [],
+    };
+
+    expect(launch.visualIdentity).toBeUndefined();
+
+    launch.visualIdentity = {
+      palette: {
+        primary: '#fff',
+        secondary: '#000',
+        accent: '#f00',
+        text: '#333',
+      },
+      typography: { display: 'D', body: 'B' },
+      style: 'minimal',
+      visualAvatar: 'avatar',
+    };
+
+    expect(launch.visualIdentity).toBeDefined();
+  });
+});
+
+describe('LaunchStageItem generated fields', () => {
+  it('accepts generatedPrompt and generatedJson', () => {
+    const item: LaunchStageItem = {
+      id: '1',
+      description: 'Cover',
+      completed: false,
+      generatedPrompt: 'Prompt for image generation',
+      generatedJson: '{"prompt":"..."}',
+    };
+
+    expect(item.generatedPrompt).toBe('Prompt for image generation');
+    expect(item.generatedJson).toBe('{"prompt":"..."}');
   });
 });
