@@ -6,7 +6,7 @@ function errorOf(result: { ok: true; visualIdentity: VisualIdentity } | { ok: fa
   return result.ok === false ? result.error : null;
 }
 
-function wrap(identity: VisualIdentity): { visualIdentity: VisualIdentity } {
+function wrap(identity: unknown): { visualIdentity: unknown } {
   return { visualIdentity: identity };
 }
 
@@ -62,7 +62,7 @@ describe('parseAndValidateVisualIdentity', () => {
   it('rejects missing palette', () => {
     const inner = { ...buildValidVisualIdentity() } as Record<string, unknown>;
     delete inner.palette;
-    const error = errorOf(parseAndValidateVisualIdentity(wrap(inner as VisualIdentity)));
+    const error = errorOf(parseAndValidateVisualIdentity(wrap(inner)));
     expect(error?.kind).toBe('missing_field');
     expect((error as { path: string }).path).toBe('palette');
   });
@@ -107,7 +107,7 @@ describe('parseAndValidateVisualIdentity', () => {
   it('rejects missing typography', () => {
     const inner = { ...buildValidVisualIdentity() } as Record<string, unknown>;
     delete inner.typography;
-    const error = errorOf(parseAndValidateVisualIdentity(wrap(inner as VisualIdentity)));
+    const error = errorOf(parseAndValidateVisualIdentity(wrap(inner)));
     expect(error?.kind).toBe('missing_field');
     expect((error as { path: string }).path).toBe('typography');
   });
@@ -145,7 +145,7 @@ describe('parseAndValidateVisualIdentity', () => {
   it('rejects non-string style', () => {
     const inner = { ...buildValidVisualIdentity() } as Record<string, unknown>;
     inner.style = 123;
-    const error = errorOf(parseAndValidateVisualIdentity(wrap(inner as VisualIdentity)));
+    const error = errorOf(parseAndValidateVisualIdentity(wrap(inner)));
     expect(error?.kind).toBe('wrong_type');
   });
 
