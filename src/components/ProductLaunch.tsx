@@ -2634,6 +2634,15 @@ export default function ProductLaunchPanel({
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
   }, [launches, expandedId, setLaunches]);
 
+  // Expanded launch
+  const expandedLaunch = useMemo(() => launches.find(l => l.id === expandedId), [launches, expandedId]);
+
+  // Resolve analysis for a launch
+  const getAnalysisForLaunch = useCallback((launch: ProductLaunch): Partial<Analysis> | null => {
+    const analysis = analyses.find(a => a.id === launch.analysisId);
+    return analysis || null;
+  }, [analyses]);
+
   // Update launch-level fields from the naming stage editor
   const handleUpdateLaunch = useCallback(async (launchId: number, updates: Partial<ProductLaunch>) => {
     const launch = launches.find(l => l.id === launchId);
@@ -2660,10 +2669,37 @@ export default function ProductLaunchPanel({
       return { ...stage, completed: namingCompleted };
     });
 
-    const updated = { ...updatedLaunch, stages: updatedStages, totalCost: calcTotalCost(updatedStages) };
+    let updated = { ...updatedLaunch, stages: updatedStages, totalCost: calcTotalCost(updatedStages) };
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
-  }, [launches, setLaunches]);
+
+    // Trigger ADN Visual automatically after naming is accepted if not already generated.
+    if (namingCompleted && !updated.visualIdentity && aiService) {
+      const analysis = getAnalysisForLaunch(updated);
+      if (analysis) {
+        setGeneratingLaunchId(updated.id);
+        setAiProgress({ stage: 'naming', message: 'Generando ADN Visual...', progress: 0 });
+
+        try {
+          const visualIdentity = await aiService.generateVisualIdentity(updated, analysis, (subProgress, message) => {
+            setAiProgress({ stage: 'naming', message, progress: subProgress });
+          });
+
+          updated = { ...updated, visualIdentity };
+          updated = addLogEntry(updated, 'Identidad visual generada');
+
+          await saveLaunch(updated);
+          setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+          onShowToast?.('Identidad visual generada correctamente');
+        } catch (err: any) {
+          onShowToast?.(err.message || 'Error al generar la identidad visual', 'error');
+        } finally {
+          setGeneratingLaunchId(null);
+          setAiProgress(null);
+        }
+      }
+    }
+  }, [launches, setLaunches, aiService, getAnalysisForLaunch, onShowToast]);
 
   // Change launch status
   const handleChangeStatus = useCallback(async (newStatus: LaunchStatus) => {
@@ -2704,15 +2740,6 @@ export default function ProductLaunchPanel({
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === launchId ? updated : l));
   }, [launches, setLaunches]);
-
-  // Expanded launch
-  const expandedLaunch = useMemo(() => launches.find(l => l.id === expandedId), [launches, expandedId]);
-
-  // Resolve analysis for a launch
-  const getAnalysisForLaunch = useCallback((launch: ProductLaunch): Partial<Analysis> | null => {
-    const analysis = analyses.find(a => a.id === launch.analysisId);
-    return analysis || null;
-  }, [analyses]);
 
   /**
    * Regenerate a single piece of the studio (one asset angle, one cover, or

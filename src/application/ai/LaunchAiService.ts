@@ -10,12 +10,13 @@ import {
   MarketInsight,
   NamingOption,
   GeneratedCoverSpec,
+  VisualIdentity,
 } from '@/types';
 import { AiProvider } from '@/domain/ai/ports/AiProvider';
 import { AiRequest } from '@/domain/ai/models/AiRequest';
 import { AiValidationError } from '@/domain/ai/errors/AiError';
 import { ImageFormatAdapter } from '@/infrastructure/ai/adapters/ImageFormatAdapter';
-import { loadPrompt, loadStudioPrompt } from './promptLoaders';
+import { loadPrompt, loadStudioPrompt, loadVisualIdentityPrompt } from './promptLoaders';
 import { fillCoversPrompt } from './coversPromptFiller';
 import {
   parseAndValidateStudio,
@@ -25,6 +26,10 @@ import {
   validateCoversOutput,
   type StudioValidationError,
 } from './studioSchema';
+import {
+  parseAndValidateVisualIdentity,
+  formatVisualIdentityError,
+} from './visualIdentitySchema';
 import {
   parseMarketInsight,
   parseNamingOptions,
@@ -465,6 +470,56 @@ export class LaunchAiService {
 
     onProgress?.(100, 'Covers completados');
     return covers;
+  }
+
+  /**
+   * Generate the visual identity (ADN Visual) for a launch.
+   *
+   * Loads the `skill-03-adn-visual` prompt, calls the provider with up to four
+   * reference images, parses the JSON response, and validates it against the
+   * `VisualIdentity` schema. Throws `AiValidationError` when validation fails.
+   */
+  async generateVisualIdentity(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<VisualIdentity> {
+    onProgress?.(5, 'Cargando prompt de ADN Visual...');
+    const promptTemplate = await loadVisualIdentityPrompt();
+
+    onProgress?.(15, 'Enviando solicitud...');
+    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis);
+
+    const images = (analysis.referenceImages ?? [])
+      .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
+      .slice(0, 4)
+      .map((img) => ImageFormatAdapter.fromDataUrl(img));
+
+    onProgress?.(40, 'Esperando respuesta...');
+
+    const request: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato solicitado.',
+      userPrompt,
+      images: images.length > 0 ? images : undefined,
+      model: 'gemini-3.1-pro-preview',
+      temperature: 0.7,
+      maxTokens: 4096,
+      thinking: { level: 'high' },
+    };
+
+    const response = await this.provider.generate(request);
+
+    onProgress?.(75, 'Procesando resultado...');
+    const validation = parseAndValidateVisualIdentity(response.content);
+    if (validation.ok === false) {
+      throw new AiValidationError(
+        `El ADN Visual no es válido: ${formatVisualIdentityError(validation.error)}`
+      );
+    }
+
+    onProgress?.(100, 'ADN Visual completado');
+    return validation.visualIdentity;
   }
 
   private buildItemInstruction(stage: LaunchAiStage, item: LaunchStageItem): string {

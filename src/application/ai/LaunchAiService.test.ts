@@ -74,6 +74,13 @@ describe('LaunchAiService', () => {
             'Producto: {{productName}}\nNombre elegido: {{chosenName}}\nPromesa elegida: {{chosenPromise}}\nDolor: {{painPoint}}\nÁngulo de mercado: {{marketAngle}}\nResultado soñado: {{dreamOutcome}}\nAvatar: {{buyerAvatar}}\nMiedos: {{fears}}\nObjeciones: {{objections}}\nVeredicto: {{verdict}}'
         };
       }
+      if (url.includes('skill-03-adn-visual')) {
+        return {
+          ok: true,
+          text: async () =>
+            'Producto: {{productName}}\nDescripción: {{productDescription}}\nPrecio: {{sellPrice}}\nKeywords: {{keywords}}\nDolor: {{painPoint}}\nAvatar: {{buyerAvatar}}\nEstrato: {{buyerStrata}}\nÁngulo: {{marketAngle}}\nNombre elegido: {{chosenName}}\nReferencias: {{referenceImages}}'
+        };
+      }
       return {
         ok: true,
         text: async () =>
@@ -1571,6 +1578,184 @@ Golden badge next to laser guide, floating review stars.`;
       await expect(
         service.regeneratePiece(launchWithStudio, analysis, { type: 'cover', index: 0 })
       ).rejects.toBe(providerError);
+    });
+  });
+
+  describe('generateVisualIdentity', () => {
+    const visualIdentityJson = {
+      visualIdentity: {
+        palette: {
+          primary: '#1E40AF',
+          secondary: '#3B82F6',
+          accent: '#F59E0B',
+          text: '#111827',
+        },
+        typography: {
+          display: 'Montserrat',
+          body: 'Inter',
+        },
+        style: 'Premium minimalista',
+        visualAvatar: 'Guía láser metálica sobre tela azul marino, luz cálida lateral, fondo limpio.',
+      },
+    };
+
+    const launchWithChoices = {
+      ...launch,
+      chosenName: 'LáserTrack Pro',
+      chosenPromise: 'Cose recto sin esfuerzo',
+      marketInsight: {
+        painPoint: 'Coser torcido arruina la prenda',
+        dreamOutcome: 'Acabado profesional en cada costura',
+        marketAngle: 'No vendas una plancha, vende tiempo de calidad con tu familia',
+        buyerAvatar: 'Madre costurera amateur, 35-50',
+        buyerStrata: 'Estrato 3',
+      },
+    };
+
+    it('loads the ADN Visual prompt and calls the provider with gemini-3.1-pro-preview', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify(visualIdentityJson),
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(request.systemPrompt).toContain('Arquitecto de Ventas');
+      expect(request.model).toBe('gemini-3.1-pro-preview');
+      expect(request.temperature).toBe(0.7);
+      expect(request.userPrompt).toContain('LáserTrack Pro');
+      expect(request.userPrompt).toContain('Coser torcido arruina la prenda');
+      expect(request.userPrompt).not.toContain('{{chosenName}}');
+    });
+
+    it('forwards up to 4 reference images', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify(visualIdentityJson),
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const analysisWithImages: Partial<Analysis> = {
+        ...analysis,
+        referenceImages: [
+          'data:image/png;base64,one',
+          'data:image/jpeg;base64,two',
+          'data:image/webp;base64,three',
+          'data:image/png;base64,four',
+          'data:image/png;base64,five',
+        ],
+      };
+
+      await service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysisWithImages);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(request.images).toHaveLength(4);
+      expect(request.images.map((img: { data: string }) => img.data)).toEqual(['one', 'two', 'three', 'four']);
+    });
+
+    it('parses and returns a validated VisualIdentity', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify(visualIdentityJson),
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const result = await service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis);
+
+      expect(result.palette.primary).toBe('#1E40AF');
+      expect(result.palette.accent).toBe('#F59E0B');
+      expect(result.typography.display).toBe('Montserrat');
+      expect(result.style).toBe('Premium minimalista');
+      expect(result.visualAvatar).toContain('Guía láser');
+    });
+
+    it('throws AiValidationError when the model returns invalid JSON', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: '{ broken',
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis)).rejects.toThrow(
+        /ADN Visual no es válido/
+      );
+    });
+
+    it('throws AiValidationError when a color is missing', async () => {
+      const invalid = {
+        visualIdentity: {
+          palette: {
+            primary: '#1E40AF',
+            secondary: '#3B82F6',
+            accent: '#F59E0B',
+          },
+          typography: { display: 'Montserrat', body: 'Inter' },
+          style: 'Premium',
+          visualAvatar: 'Avatar.',
+        },
+      };
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify(invalid),
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis)).rejects.toThrow(
+        /ADN Visual no es válido/
+      );
+    });
+
+    it('throws AiValidationError when the style has more than 3 words', async () => {
+      const invalid = {
+        visualIdentity: {
+          palette: {
+            primary: '#1E40AF',
+            secondary: '#3B82F6',
+            accent: '#F59E0B',
+            text: '#111827',
+          },
+          typography: { display: 'Montserrat', body: 'Inter' },
+          style: 'Premium minimalista con muchas palabras',
+          visualAvatar: 'Avatar.',
+        },
+      };
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify(invalid),
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis)).rejects.toThrow(
+        /ADN Visual no es válido/
+      );
+    });
+
+    it('emits progress events during the call', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify(visualIdentityJson),
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const onProgress = vi.fn();
+      await service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis, onProgress);
+
+      const messages = onProgress.mock.calls.map((c) => c[1]);
+      expect(messages).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/Cargando prompt/),
+          expect.stringMatching(/Enviando solicitud/),
+          expect.stringMatching(/Esperando respuesta/),
+          expect.stringMatching(/Procesando resultado/),
+        ])
+      );
+      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
+      expect(lastCall[0]).toBe(100);
+    });
+
+    it('propagates provider errors without modification', async () => {
+      const providerError = new Error('network down');
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockRejectedValue(providerError);
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis)).rejects.toBe(
+        providerError
+      );
     });
   });
 });

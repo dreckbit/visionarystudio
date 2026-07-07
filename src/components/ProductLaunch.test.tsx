@@ -25,6 +25,8 @@ let mockGenerateAll: ReturnType<typeof vi.fn>;
 let mockGenerateStudio: ReturnType<typeof vi.fn>;
 let mockRegeneratePiece: ReturnType<typeof vi.fn>;
 
+let mockGenerateVisualIdentity: ReturnType<typeof vi.fn>;
+
 function resetAiMocks() {
   mockGenerateMarketStudy = vi.fn();
   mockGenerateNaming = vi.fn();
@@ -37,6 +39,7 @@ function resetAiMocks() {
   mockGenerateAll = vi.fn();
   mockGenerateStudio = vi.fn();
   mockRegeneratePiece = vi.fn();
+  mockGenerateVisualIdentity = vi.fn();
   vi.mocked(LaunchAiService).mockImplementation(
     class MockLaunchAiService {
       generateMarketStudy = mockGenerateMarketStudy;
@@ -45,6 +48,7 @@ function resetAiMocks() {
       generateCopy = mockGenerateCopy;
       generateLanding = mockGenerateLanding;
       generateCovers = mockGenerateCovers;
+      generateVisualIdentity = mockGenerateVisualIdentity;
       generateStage = mockGenerateStage;
       generateStageItem = mockGenerateStageItem;
       generateAll = mockGenerateAll;
@@ -491,6 +495,51 @@ describe('ProductLaunchPanel four-stage pipeline', () => {
 
     const assetsSection = await screen.findByTestId('stage-assets');
     expectDisabled(within(assetsSection).getByRole('button', { name: 'Generar' }), false);
+  });
+
+  it('generates visual identity automatically when naming is accepted', async () => {
+    const launch = createLaunchWithNamingItems();
+    launch.stages.find(s => s.type === 'mercado')!.completed = true;
+    const onLaunchesChange = vi.fn();
+    const visualIdentity = {
+      palette: {
+        primary: '#1E40AF',
+        secondary: '#3B82F6',
+        accent: '#F59E0B',
+        text: '#111827',
+      },
+      typography: {
+        display: 'Montserrat',
+        body: 'Inter',
+      },
+      style: 'Premium minimalista',
+      visualAvatar: 'Guía láser metálica sobre tela azul marino.',
+    };
+    mockGenerateVisualIdentity.mockResolvedValue(visualIdentity);
+
+    render(<ProductLaunchPanel {...baseProps} launches={[launch]} onLaunchesChange={onLaunchesChange} />);
+    fireEvent.click(screen.getByText('LáserTrack'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Naming & Promesa')).toBeTruthy();
+    }, { timeout: 2000 });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aceptar' }));
+
+    await waitFor(() => {
+      expect(mockGenerateVisualIdentity).toHaveBeenCalledWith(
+        expect.objectContaining({ id: launch.id }),
+        expect.objectContaining({ id: 1 }),
+        expect.any(Function)
+      );
+    });
+
+    await waitFor(() => {
+      const updatedLaunches = onLaunchesChange.mock.calls.at(-1)[0] as ProductLaunch[];
+      const updated = updatedLaunches.find(l => l.id === launch.id)!;
+      expect(updated.visualIdentity).toEqual(visualIdentity);
+      expect(updated.log.some(entry => entry.action === 'Identidad visual generada')).toBe(true);
+    });
   });
 
   it('keeps landing generation disabled until covers is completed', async () => {
