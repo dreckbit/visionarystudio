@@ -160,6 +160,10 @@ function findPromptInStageResults(
 }
 
 function getImagePrompt(item: LaunchStageItem, stage: LaunchAiStage, launch?: ProductLaunch): string | null {
+  if (item.generatedPrompt) {
+    console.log('[ImageGenerationModal] getImagePrompt: using item.generatedPrompt');
+    return item.generatedPrompt;
+  }
   if (item.imagePromptEn) {
     console.log('[ImageGenerationModal] getImagePrompt: using item.imagePromptEn');
     return item.imagePromptEn;

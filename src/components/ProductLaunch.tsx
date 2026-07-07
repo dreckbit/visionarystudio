@@ -1338,6 +1338,8 @@ const StageItemRow: React.FC<{
   stageId: string;
   stageType: LaunchStageType;
   launch: ProductLaunch;
+  analysis?: Partial<Analysis>;
+  aiService?: LaunchAiService;
   onToggle: (stageId: string, itemId: string) => void;
   onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
   onDeleteItem: (stageId: string, itemId: string) => void;
@@ -1346,11 +1348,14 @@ const StageItemRow: React.FC<{
   onGenerateImage?: (item: LaunchStageItem) => void;
   onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
+  onShowToast?: (message: string, type?: 'success' | 'error') => void;
 }> = ({
   item,
   stageId,
   stageType,
   launch,
+  analysis,
+  aiService,
   onToggle,
   onUpdateItem,
   onDeleteItem,
@@ -1358,7 +1363,8 @@ const StageItemRow: React.FC<{
   autoEdit,
   onGenerateImage,
   onGenerateAi,
-  onGenerateAiItem
+  onGenerateAiItem,
+  onShowToast
 }) => {
   const [editing, setEditing] = useState<'desc' | 'cost' | 'notes' | null>(
     autoEdit ? 'desc' : null
@@ -1367,6 +1373,8 @@ const StageItemRow: React.FC<{
   const [viewingImage, setViewingImage] = useState(false);
   const [viewingAiContent, setViewingAiContent] = useState<string | null>(null);
   const [showProduction, setShowProduction] = useState(false);
+  const [showPrompt, setShowPrompt] = useState(false);
+  const [isCopyingPrompt, setIsCopyingPrompt] = useState(false);
 
   const startEdit = (field: 'desc' | 'cost' | 'notes') => {
     setEditing(field);
@@ -1385,6 +1393,70 @@ const StageItemRow: React.FC<{
     if (editing === 'notes') updates.notes = editValue;
     onUpdateItem(stageId, item.id, updates);
     setEditing(null);
+  };
+
+  const writeToClipboard = async (text: string): Promise<boolean> => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // fall through to textarea fallback
+      }
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    try {
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return ok;
+    } catch {
+      document.body.removeChild(textarea);
+      return false;
+    }
+  };
+
+  const handleCopyPrompt = async () => {
+    if (!aiService || !analysis) {
+      onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    if (!item.description) return;
+
+    setIsCopyingPrompt(true);
+    try {
+      let prompt = item.generatedPrompt;
+      if (!prompt) {
+        if (stageType === 'covers') {
+          prompt = await aiService.generateCoverPrompt(launch, analysis, item);
+        } else if (stageType === 'landing') {
+          const result = await aiService.generateLandingSectionText(launch, analysis, item);
+          prompt = result.prompt;
+        } else {
+          onShowToast?.('Copiar prompt solo está disponible para covers y landing', 'error');
+          return;
+        }
+      }
+
+      if (prompt) {
+        onUpdateItem(stageId, item.id, {
+          generatedPrompt: prompt,
+          generatedJson: item.generatedJson
+        });
+        const copied = await writeToClipboard(prompt);
+        onShowToast?.(copied ? 'Prompt copiado' : 'No se pudo copiar el prompt', copied ? 'success' : 'error');
+      }
+    } catch (err: any) {
+      onShowToast?.(err.message || 'Error al generar el prompt', 'error');
+    } finally {
+      setIsCopyingPrompt(false);
+    }
   };
 
   return (
@@ -1452,6 +1524,27 @@ const StageItemRow: React.FC<{
             {item.imageUrl ? 'Regenerar' : 'Generar Imagen'}
           </button>
           <button
+            onClick={handleCopyPrompt}
+            disabled={isCopyingPrompt}
+            className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer select-none"
+            title="Copiar prompt al portapapeles"
+          >
+            {isCopyingPrompt ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <Copy className="w-3 h-3" />
+            )}
+            Copiar prompt
+          </button>
+          <button
+            onClick={() => setShowPrompt(!showPrompt)}
+            className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition cursor-pointer select-none"
+            title={showPrompt ? 'Ocultar prompt' : 'Ver prompt generado'}
+          >
+            <Eye className="w-3 h-3" />
+            {showPrompt ? 'Ocultar' : 'Ver prompt'}
+          </button>
+          <button
             onClick={() => item.imageUrl && setViewingImage(true)}
             disabled={!item.imageUrl}
             className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded-lg transition shrink-0 select-none ${
@@ -1464,6 +1557,19 @@ const StageItemRow: React.FC<{
             <Eye className="w-3 h-3" />
             Ver imagen
           </button>
+        </div>
+      )}
+
+      {/* Prompt viewer for image stages */}
+      {showPrompt && isImageStage(stageType) && (
+        <div className="w-full my-2">
+          <textarea
+            value={item.generatedPrompt || ''}
+            readOnly
+            rows={calculateRows(item.generatedPrompt || '', 3, 12)}
+            className="w-full text-[10px] px-2 py-1 border border-zinc-200 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 font-mono resize-y"
+            placeholder="El prompt generado aparecerá aquí..."
+          />
         </div>
       )}
 
@@ -1953,6 +2059,8 @@ const AssetsAddItemDropdown: React.FC<{
 const StageSection: React.FC<{
   stage: LaunchStage;
   launch: ProductLaunch;
+  analysis?: Partial<Analysis>;
+  aiService?: LaunchAiService;
   onToggleItem: (stageId: string, itemId: string) => void;
   onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
   onDeleteItem: (stageId: string, itemId: string) => void;
@@ -1963,10 +2071,13 @@ const StageSection: React.FC<{
   onOpenAiResults?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateImage?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateImageItem?: (item: LaunchStageItem) => void;
+  onShowToast?: (message: string, type?: 'success' | 'error') => void;
   isGenerating?: boolean;
 }> = ({
   stage,
   launch,
+  analysis,
+  aiService,
   onToggleItem,
   onUpdateItem,
   onDeleteItem,
@@ -1977,6 +2088,7 @@ const StageSection: React.FC<{
   onOpenAiResults,
   onGenerateImage,
   onGenerateImageItem,
+  onShowToast,
   isGenerating
 }) => {
   const [expanded, setExpanded] = useState(true);
@@ -2245,6 +2357,8 @@ const StageSection: React.FC<{
                         stageId={stage.id}
                         launch={launch}
                         stageType={stage.type}
+                        analysis={analysis}
+                        aiService={aiService}
                         onToggle={onToggleItem}
                         onUpdateItem={onUpdateItem}
                         onDeleteItem={onDeleteItem}
@@ -2253,6 +2367,7 @@ const StageSection: React.FC<{
                         onGenerateImage={onGenerateImageItem}
                         onGenerateAi={onGenerateAi}
                         onGenerateAiItem={onGenerateAiItem}
+                        onShowToast={onShowToast}
                       />
                     )
                   )}
@@ -3607,6 +3722,8 @@ export default function ProductLaunchPanel({
                               key={stage.id}
                               stage={stage}
                               launch={expandedLaunch}
+                              analysis={getAnalysisForLaunch(expandedLaunch)}
+                              aiService={aiService ?? undefined}
                               onToggleItem={handleToggleItem}
                               onUpdateItem={handleUpdateItem}
                               onDeleteItem={handleRequestDeleteItem}
@@ -3617,6 +3734,7 @@ export default function ProductLaunchPanel({
                               onOpenAiResults={handleOpenAiResults}
                                onGenerateImage={handleGenerateImage}
                                onGenerateImageItem={(item) => handleGenerateImageItem(expandedLaunch, stage.type as LaunchAiStage, item)}
+                               onShowToast={onShowToast}
                                isGenerating={generatingLaunchId === expandedLaunch.id}
                             />
                           ))

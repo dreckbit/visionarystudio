@@ -12,8 +12,61 @@ const STAGE_TO_FILE: Record<LaunchAiStage, string> = {
 /** File name of the unified studio prompt (single-pass: naming+mercado+assets+covers+landing). */
 export const STUDIO_PROMPT_FILE = '/ai-prompts/studio-completo.md';
 
+/** File name of the dedicated cover prompt generator (skill 06A). */
+export const COVER_PROMPT_FILE = '/ai-prompts/skill-06-covers-prompt.md';
+
+/** File name of the landing copy generator (skill 06B step 1). */
+export const LANDING_COPY_PROMPT_FILE = '/ai-prompts/skill-06-landing-copy.md';
+
+/** File name of the landing image prompt generator (skill 06B step 2). */
+export const LANDING_VISUAL_PROMPT_FILE = '/ai-prompts/skill-06-landing-prompt.md';
+
 /** File name of the ADN Visual prompt (not a LaunchAiStage, so it has its own loader). */
 export const VISUAL_IDENTITY_PROMPT_FILE = '/ai-prompts/skill-03-adn-visual.md';
+
+/**
+ * Load the dedicated cover prompt generator. This prompt produces a single
+ * English image-generation prompt for one cover angle without invoking an image
+ * provider.
+ */
+export async function loadCoverPrompt(): Promise<string> {
+  const response = await fetch(COVER_PROMPT_FILE);
+  if (!response.ok) {
+    throw new Error(
+      `No se pudo cargar el prompt de cover (${response.status}: ${response.statusText})`
+    );
+  }
+  return response.text();
+}
+
+/**
+ * Load the landing copy generator. This prompt produces structured JSON copy
+ * for a single landing section.
+ */
+export async function loadLandingCopyPrompt(): Promise<string> {
+  const response = await fetch(LANDING_COPY_PROMPT_FILE);
+  if (!response.ok) {
+    throw new Error(
+      `No se pudo cargar el prompt de copy de landing (${response.status}: ${response.statusText})`
+    );
+  }
+  return response.text();
+}
+
+/**
+ * Load the landing visual prompt generator. This prompt takes the JSON copy
+ * produced by `loadLandingCopyPrompt` and outputs an English image-generation
+ * prompt for the landing section.
+ */
+export async function loadLandingVisualPrompt(): Promise<string> {
+  const response = await fetch(LANDING_VISUAL_PROMPT_FILE);
+  if (!response.ok) {
+    throw new Error(
+      `No se pudo cargar el prompt visual de landing (${response.status}: ${response.statusText})`
+    );
+  }
+  return response.text();
+}
 
 export async function loadPrompt(stage: LaunchAiStage): Promise<string> {
   const file = STAGE_TO_FILE[stage];
