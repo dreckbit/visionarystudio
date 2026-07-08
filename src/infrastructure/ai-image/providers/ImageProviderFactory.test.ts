@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ImageProviderFactory } from './ImageProviderFactory';
 import { GeminiImageProvider } from './GeminiImageProvider';
+import { ChatGPTImageProvider } from './ChatGPTImageProvider';
 import { AiConfig } from '@/domain/ai/models/AiConfig';
 
 describe('ImageProviderFactory', () => {
@@ -15,6 +16,19 @@ describe('ImageProviderFactory', () => {
 
     expect(provider).toBeInstanceOf(GeminiImageProvider);
     expect(provider.id).toBe('gemini-image');
+  });
+
+  it('creates ChatGPTImageProvider from selectedImageProvider', () => {
+    const config: AiConfig = {
+      selectedTextProvider: 'gemini-text',
+      selectedImageProvider: 'chatgpt-image',
+      providers: {}
+    };
+
+    const provider = ImageProviderFactory.create(config);
+
+    expect(provider).toBeInstanceOf(ChatGPTImageProvider);
+    expect(provider.id).toBe('chatgpt-image');
   });
 
   it('creates provider for the id passed explicitly', () => {
@@ -51,15 +65,5 @@ describe('ImageProviderFactory', () => {
     };
 
     expect(() => ImageProviderFactory.create(config, 'unsupported-image' as any)).toThrow('Image provider not supported: unsupported-image');
-  });
-
-  it('throws when selecting chatgpt-image because it is not implemented in this slice', () => {
-    const config: AiConfig = {
-      selectedTextProvider: 'gemini-text',
-      selectedImageProvider: 'chatgpt-image',
-      providers: {}
-    };
-
-    expect(() => ImageProviderFactory.create(config)).toThrow('ChatGPT Image is not implemented in this slice: chatgpt-image');
   });
 });
