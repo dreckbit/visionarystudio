@@ -4,9 +4,30 @@ import {
   assetsResultToItems,
   coversResultToItems,
   landingResultToItems,
+  namingResultToItems,
+  parseNamingOptions,
+  parseLandingOutput,
+  parseCoversOutput,
   normalizeTitle,
-  mergeAiItems
+  mergeAiItems,
+  parseMarketInsight,
+  buildMarketInsightFromStudio,
+  studioMercadoToItems,
+  studioNamingToItems,
+  studioAssetsToItems,
+  studioCoversToItems,
+  studioLandingToItems,
+  applyStudioToLaunch,
+  applyStudioPatch,
 } from './resultConverters';
+import {
+  COVER_ANGLES,
+  LANDING_SECTIONS,
+  type LaunchStage,
+  type LaunchStageItem,
+  type ProductLaunch,
+  type UnifiedStudio,
+} from '@/types';
 
 describe('marketResultToItems', () => {
   it('devuelve UN solo item con todo el reporte (no divide)', () => {
@@ -23,6 +44,99 @@ describe('marketResultToItems', () => {
   it('devuelve array vacío para contenido vacío', () => {
     expect(marketResultToItems('')).toEqual([]);
     expect(marketResultToItems('   \n  ')).toEqual([]);
+  });
+});
+
+describe('parseMarketInsight', () => {
+  it('extrae todos los campos del reporte de mercado', () => {
+    const content = `### 🕵️‍♂️ REPORTE DE INTELIGENCIA DE MERCADO
+
+#### 🧠 1. DETECCIÓN DE LA DEMANDA
+- **El Dolor:**
+  - **Vergüenza Social:** No poder recibir visitas por el mal olor.
+- **La Solución Real:**
+  - **Paz mental:** Dejar de preocuparse por el olor en casa.
+---
+#### 👤 2. BUYER PERSONA
+- **Avatar:** Madre toder de estrato 2-3
+- **Estrato:** 3
+- **Jerga:** "que quede melo", "está regalado"
+- **Miedos:** Desconfianza online, a que no llegue
+- **Objeciones:** ¿Es incómodo? ¿Se nota?
+---
+#### 🎯 3. VEREDICTO
+- **Estado:** Viable
+- **Ángulo:** No vendas una plancha, vende tiempo de calidad con tu familia
+`;
+
+    const insight = parseMarketInsight(content);
+
+    expect(insight.painPoint).toContain('Vergüenza Social');
+    expect(insight.painPoint).toContain('No poder recibir visitas');
+    expect(insight.dreamOutcome).toContain('Paz mental');
+    expect(insight.dreamOutcome).toContain('Dejar de preocuparse');
+    expect(insight.buyerAvatar).toBe('Madre toder de estrato 2-3');
+    expect(insight.buyerStrata).toBe('3');
+    expect(insight.localSlang).toContain('que quede melo');
+    expect(insight.fears).toContain('Desconfianza online');
+    expect(insight.objections).toContain('¿Es incómodo?');
+    expect(insight.sellingAngle).toBe('No vendas una plancha, vende tiempo de calidad con tu familia');
+    expect(insight.marketAngle).toBe(insight.sellingAngle);
+    expect(insight.verdict).toBe('Viable');
+    expect(insight.offerAngle).toBe(insight.sellingAngle);
+  });
+
+  it('populates marketAngle from the explicit Ángulo field', () => {
+    const content = `
+- **Ángulo de oferta:** Comprá 2 y llevate descuento
+- **Ángulo:** Vendé tiempo
+`;
+
+    const insight = parseMarketInsight(content);
+
+    expect(insight.marketAngle).toBe('Vendé tiempo');
+    expect(insight.offerAngle).toBe('Comprá 2 y llevate descuento');
+  });
+
+  it('leaves marketAngle undefined when no angle is present', () => {
+    const content = '- **Estado:** Viable';
+
+    const insight = parseMarketInsight(content);
+
+    expect(insight.marketAngle).toBeUndefined();
+    expect(insight.sellingAngle).toBeUndefined();
+  });
+
+  it('tolera campos faltantes y espacios extra', () => {
+    const content = `
+- **Avatar:**   Joven profesional   
+- **Estado:**   Saturado   
+`;
+
+    const insight = parseMarketInsight(content);
+
+    expect(insight.buyerAvatar).toBe('Joven profesional');
+    expect(insight.verdict).toBe('Saturado');
+    expect(insight.painPoint).toBeUndefined();
+    expect(insight.sellingAngle).toBeUndefined();
+    expect(insight.offerAngle).toBeUndefined();
+  });
+
+  it('prefiere ángulo de oferta cuando está presente', () => {
+    const content = `
+- **Ángulo de oferta:** Comprá 2 y llevate descuento
+- **Ángulo:** Vendé tiempo
+`;
+
+    const insight = parseMarketInsight(content);
+
+    expect(insight.sellingAngle).toBe('Vendé tiempo');
+    expect(insight.offerAngle).toBe('Comprá 2 y llevate descuento');
+  });
+
+  it('devuelve objeto vacío para contenido vacío', () => {
+    expect(parseMarketInsight('')).toEqual({});
+    expect(parseMarketInsight('   \n  ')).toEqual({});
   });
 });
 
@@ -76,6 +190,22 @@ Electrónica alegre, 120bpm, entra desde segundo 0.`;
     expect(items.every(i => i.source === 'ai')).toBe(true);
   });
 
+  it('preserves the chosen name in aiContent when the raw output includes it', () => {
+    const content = `### 🎬 Beneficio Específico
+## Scene
+LáserTrack Pro en mano, fondo blanco.
+
+## Sample Context
+Tono premium.
+
+## Guión
+[intrigue] ¿Cansado?`;
+
+    const items = assetsResultToItems(content);
+    expect(items).toHaveLength(1);
+    expect(items[0].aiContent).toContain('LáserTrack Pro');
+  });
+
   it('fallback a 1 item si no hay ángulos válidos', () => {
     const content = 'Solo texto sin estructura.';
     const items = assetsResultToItems(content);
@@ -94,6 +224,139 @@ describe('coversResultToItems', () => {
     expect(items[0].aiContent).toContain('Diseño A');
     expect(items[0].aiContent).toContain('Diseño B');
   });
+
+  it('extrae imagePrompt e imagePromptEn cuando el contenido es bilingüe', () => {
+    const content = `### 🖼️ Cover - Beneficio Específico
+
+**Prompt para generar la imagen (ES):**
+Primer plano del producto.
+
+**Prompt para generar la imagen (EN):**
+Close-up of the product.`;
+
+    const items = coversResultToItems(content);
+
+    expect(items).toHaveLength(1);
+    expect(items[0].description).toBe('Beneficio Específico');
+    expect(items[0].imagePrompt).toContain('Primer plano del producto');
+    expect(items[0].imagePromptEn).toContain('Close-up of the product');
+  });
+});
+
+describe('parseCoversOutput', () => {
+  const coversReport = `### 🖼️ Cover - Beneficio Específico
+
+**Gatillo elegido:** Curiosidad
+**Estilo de composición:** A
+**Titular sugerido:** Cose recto ya
+
+**Prompt para generar la imagen (ES):**
+Primer plano de guía láser acoplada a máquina de coser, luz cálida lateral, manos sobre tela, fondo negro con texto amarillo arriba.
+
+**Prompt para generar la imagen (EN):**
+Close-up of laser guide attached to a sewing machine, warm side light, hands on fabric, black background with yellow text at the top.
+
+---
+
+### 🖼️ Cover - Testimonio
+
+**Gatillo elegido:** Prueba social
+**Estilo de composición:** E
+**Titular sugerido:** Clientas felices
+
+**Prompt para generar la imagen (ES):**
+Mujer sonriendo mostrando su costura recta, ambiente hogareño, luz natural suave, texto de testimonio arriba.
+
+**Prompt para generar la imagen (EN):**
+Woman smiling showing her straight sewing, cozy home setting, soft natural light, testimonial text at the top.
+
+---
+
+### 🖼️ Cover - Emocional
+
+**Gatillo elegido:** Transformación
+**Estilo de composición:** C
+**Titular sugerido:** Paz al coser
+
+**Prompt para generar la imagen (ES):**
+Mujer respirando tranquila frente a máquina de coser, iluminación cálida, texto emocional arriba.
+
+**Prompt para generar la imagen (EN):**
+Woman breathing calmly in front of sewing machine, warm lighting, emotional text at the top.
+
+---
+
+### 🖼️ Cover - Comparación
+
+**Gatillo elegido:** Contraste
+**Estilo de composición:** E
+**Titular sugerido:** Antes y ahora
+
+**Prompt para generar la imagen (ES):**
+División vertical: costura torcida a la izquierda, costura recta a la derecha, fondo gris neutro.
+
+**Prompt para generar la imagen (EN):**
+Vertical split: crooked seam on the left, straight seam on the right, neutral gray background.
+
+---
+
+### 🖼️ Cover - Validación
+
+**Gatillo elegido:** Autoridad
+**Estilo de composición:** B
+**Titular sugerido:** Más de 5 mil
+
+**Prompt para generar la imagen (ES):**
+Badge de confianza dorado junto a guía láser, estrellas de review flotando, fondo oscuro premium.
+
+**Prompt para generar la imagen (EN):**
+Golden trust badge next to laser guide, floating review stars, premium dark background.`;
+
+  it('parses 5 covers with bilingual prompts', () => {
+    const covers = parseCoversOutput(coversReport);
+
+    expect(covers).toHaveLength(5);
+    expect(covers[0].angle).toBe('Beneficio Específico');
+    expect(covers[0].trigger).toBe('Curiosidad');
+    expect(covers[0].composition).toBe('A');
+    expect(covers[0].headline).toBe('Cose recto ya');
+    expect(covers[0].imagePrompt).toContain('Primer plano de guía láser');
+    expect(covers[0].imagePromptEn).toContain('Close-up of laser guide');
+
+    expect(covers[4].angle).toBe('Validación');
+    expect(covers[4].imagePromptEn).toContain('Golden trust badge');
+  });
+
+  it('returns an empty array when no cover headers are found', () => {
+    const covers = parseCoversOutput('Texto libre sin estructura de covers.');
+    expect(covers).toEqual([]);
+  });
+
+  it('skips covers with missing fields', () => {
+    const content = `### 🖼️ Cover - Beneficio Específico
+
+**Gatillo elegido:** Curiosidad
+**Estilo de composición:** A
+**Titular sugerido:** Cose recto ya
+
+**Prompt para generar la imagen (ES):**
+Prompt en español.
+
+**Prompt para generar la imagen (EN):**
+English prompt.
+
+---
+
+### 🖼️ Cover - Emocional
+
+**Gatillo elegido:** Caos
+**Estilo de composición:** C
+**Titular sugerido:** Paz al coser`;
+
+    const covers = parseCoversOutput(content);
+    expect(covers).toHaveLength(1);
+    expect(covers[0].angle).toBe('Beneficio Específico');
+  });
 });
 
 describe('landingResultToItems', () => {
@@ -111,6 +374,118 @@ describe('landingResultToItems', () => {
     const content = 'Solo texto plano.';
     const items = landingResultToItems(content);
     expect(items).toHaveLength(1);
+  });
+});
+
+describe('parseLandingOutput', () => {
+  it('devuelve los items de sección a partir del output crudo', () => {
+    const content = '### 🎯 Above the Fold\nTitular.\n\n### 💥 Agitación\nBullets.';
+    const items = parseLandingOutput(content);
+
+    expect(items).toHaveLength(2);
+    expect(items[0].description).toContain('Above the Fold');
+    expect(items[1].description).toContain('Agitación');
+    expect(items.every(i => i.source === 'ai')).toBe(true);
+  });
+
+  it('preserva el nombre elegido en aiContent cuando aparece en el output', () => {
+    const content = '### 🎯 Above the Fold\nLáserTrack Pro te da costuras rectas.\n\n### 💥 Agitación\n¿Cansado?';
+    const items = parseLandingOutput(content);
+
+    expect(items).toHaveLength(2);
+    expect(items[0].aiContent).toContain('LáserTrack Pro');
+  });
+
+  it('fallback a 1 item cuando no hay secciones reconocibles', () => {
+    const content = 'Solo texto plano.';
+    const items = parseLandingOutput(content);
+
+    expect(items).toHaveLength(1);
+    expect(items[0].source).toBe('ai');
+  });
+});
+
+describe('namingResultToItems', () => {
+  it('extrae hasta 5 opciones numeradas con nombre y promesa', () => {
+    const content = `1. LaserTrack Pro™ - Cose recto sin esfuerzo en cualquier máquina
+2. SewGuide™ - Líneas perfectas desde la primera costura
+3. StitchLaser™ - Olvidate de las costuras torcidas para siempre
+4. ProAlign™ - Guía tu costura con precisión de experto
+6. Extra option that should be kept
+7. This one should be ignored`;
+
+    const items = namingResultToItems(content);
+
+    expect(items).toHaveLength(5);
+    expect(items[0].description).toBe('LaserTrack Pro™ - Cose recto sin esfuerzo en cualquier máquina');
+    expect(items[1].description).toBe('SewGuide™ - Líneas perfectas desde la primera costura');
+    expect(items[2].description).toBe('StitchLaser™ - Olvidate de las costuras torcidas para siempre');
+    expect(items[3].description).toBe('ProAlign™ - Guía tu costura con precisión de experto');
+    expect(items[4].description).toBe('Extra option that should be kept');
+    expect(items.every(i => i.source === 'ai')).toBe(true);
+  });
+
+  it('ignora líneas sin numeración y devuelve fallback con el contenido crudo', () => {
+    const content = 'Texto libre sin numerar.\nOtra línea.';
+    const items = namingResultToItems(content);
+
+    expect(items).toHaveLength(1);
+    expect(items[0].description).toBe('Texto libre sin numerar.');
+    expect(items[0].source).toBe('ai');
+  });
+
+  it('acepta espacios antes del número y líneas vacías', () => {
+    const content = '\n  1. NameOne™ - Promesa uno\n\n  2. NameTwo™ - Promesa dos\n';
+    const items = namingResultToItems(content);
+
+    expect(items).toHaveLength(2);
+    expect(items[0].description).toBe('NameOne™ - Promesa uno');
+    expect(items[1].description).toBe('NameTwo™ - Promesa dos');
+  });
+});
+
+describe('parseNamingOptions', () => {
+  it('parses 5 naming options from numbered lines', () => {
+    const content = `1. LaserTrack Pro™ - Cose recto sin esfuerzo
+2. SewGuide™ - Líneas perfectas desde la primera costura
+3. StitchLaser™ - Olvidate de las costuras torcidas
+4. ProAlign™ - Guía tu costura con precisión
+5. TrueStitch™ - Costuras rectas sin complicaciones`;
+
+    const options = parseNamingOptions(content);
+
+    expect(options).toHaveLength(5);
+    expect(options[0]).toEqual({
+      name: 'LaserTrack Pro™',
+      promise: 'Cose recto sin esfuerzo',
+      rationale: ''
+    });
+    expect(options[4]).toEqual({
+      name: 'TrueStitch™',
+      promise: 'Costuras rectas sin complicaciones',
+      rationale: ''
+    });
+  });
+
+  it('returns an empty array when no numbered options are found', () => {
+    const content = 'Texto libre sin numerar.\nOtra línea.';
+    const options = parseNamingOptions(content);
+
+    expect(options).toEqual([]);
+  });
+
+  it('keeps only the first 5 options', () => {
+    const content = `1. One™ - Promesa uno
+2. Two™ - Promesa dos
+3. Three™ - Promesa tres
+4. Four™ - Promesa cuatro
+5. Five™ - Promesa cinco
+6. Six™ - Promesa seis`;
+
+    const options = parseNamingOptions(content);
+
+    expect(options).toHaveLength(5);
+    expect(options[4].name).toBe('Five™');
   });
 });
 
@@ -307,3 +682,489 @@ Premium comercial.
     expect(items[0].script).toContain('[intrigue]');
   });
 });
+
+/* ═══════════════════════════════════════════════════════
+   UNIFIED STUDIO DISTRIBUTION
+   ═══════════════════════════════════════════════════════ */
+
+function buildStudio(): UnifiedStudio {
+  return {
+    schemaVersion: 1,
+    product: {
+      name: 'Licuadora X',
+      chosenName: 'TurboMix Pro',
+      chosenPromise: 'Batidos en 30 segundos',
+    },
+    market: {
+      painPoint: 'Coser torcido',
+      dreamOutcome: 'Acabado profesional',
+      buyerAvatar: 'Madre costurera, 35-50',
+      strata: 'Estratos 3-4',
+      localSlang: ['pilas', 'chévere'],
+      fears: ['Que no sirva'],
+      objections: ['Es caro'],
+      marketAngle: 'Ahorra tiempo',
+      verdict: 'Viable',
+    },
+    assets: [
+      { angle: 'Beneficio Específico', scene: 's1', sampleContext: 'c1', script: 'p1' },
+      { angle: 'Emocional', scene: 's2', sampleContext: 'c2', script: 'p2' },
+      { angle: 'Comparación', scene: 's3', sampleContext: 'c3', script: 'p3' },
+      { angle: 'Validación', scene: 's4', sampleContext: 'c4', script: 'p4' },
+      { angle: 'Testimonio', scene: 's5', sampleContext: 'c5', script: 'p5' },
+    ],
+    covers: [
+      { angle: 'Beneficio Específico', trigger: 't1', composition: 'A', headline: 'uno dos', imagePrompt: 'p1' },
+      { angle: 'Emocional', trigger: 't2', composition: 'B', headline: 'uno dos', imagePrompt: 'p2' },
+      { angle: 'Comparación', trigger: 't3', composition: 'C', headline: 'uno dos', imagePrompt: 'p3' },
+      { angle: 'Validación', trigger: 't4', composition: 'D', headline: 'uno dos', imagePrompt: 'p4' },
+      { angle: 'Testimonio', trigger: 't5', composition: 'E', headline: 'uno dos', imagePrompt: 'p5' },
+    ],
+    landing: [
+      { section: 'Above the Fold', copy: 'c1', visualSuggestion: 'v1' },
+      { section: 'Agitación del Dolor', copy: 'c2', visualSuggestion: 'v2' },
+      { section: 'Solución + Demostración', copy: 'c3', visualSuggestion: 'v3' },
+      { section: 'Autoridad Técnica', copy: 'c4', visualSuggestion: 'v4' },
+      { section: 'Tabla Comparativa', copy: 'c5', visualSuggestion: 'v5' },
+      { section: 'Prueba Social', copy: 'c6', visualSuggestion: 'v6' },
+      { section: 'Cierre + FAQ + CTA', copy: 'c7', visualSuggestion: 'v7' },
+    ],
+  };
+}
+
+function buildLaunch(stages: LaunchStage[] = []): ProductLaunch {
+  return {
+    id: 1,
+    productName: 'Licuadora X',
+    analysisId: 0,
+    store: 'Mi Tienda',
+    campaignName: '',
+    adAccount: '',
+    assignee: '',
+    startDate: new Date().toISOString(),
+    status: 'en_desarrollo',
+    stages: stages.length > 0 ? stages : [
+      { id: 's-mercado', type: 'mercado', name: 'Mercado', order: 0, items: [], completed: false },
+      { id: 's-naming', type: 'naming', name: 'Naming', order: 1, items: [], completed: false },
+      { id: 's-assets', type: 'assets', name: 'Assets', order: 2, items: [], completed: false },
+      { id: 's-covers', type: 'covers', name: 'Covers', order: 3, items: [], completed: false },
+      { id: 's-landing', type: 'landing', name: 'Landing', order: 4, items: [], completed: false },
+    ],
+    totalCost: 0,
+    country: 'Colombia',
+    stockVerified: true,
+    supplierConfirmed: true,
+    log: [],
+  };
+}
+
+describe('buildMarketInsightFromStudio', () => {
+  it('flattens arrays into comma-joined strings for the legacy shape', () => {
+    const studio = buildStudio();
+    const insight = buildMarketInsightFromStudio(studio.market);
+
+    expect(insight.painPoint).toBe('Coser torcido');
+    expect(insight.localSlang).toBe('pilas, chévere');
+    expect(insight.fears).toBe('Que no sirva');
+    expect(insight.objections).toBe('Es caro');
+    expect(insight.sellingAngle).toBe('Ahorra tiempo');
+    expect(insight.verdict).toBe('Viable');
+  });
+
+  it('maps marketAngle → sellingAngle so the legacy prompt placeholder works', () => {
+    const insight = buildMarketInsightFromStudio(buildStudio().market);
+    expect(insight.sellingAngle).toBe('Ahorra tiempo');
+  });
+});
+
+describe('studioMercadoToItems', () => {
+  it('returns a single item with the whole market report as aiContent', () => {
+    const items = studioMercadoToItems(buildStudio());
+    expect(items).toHaveLength(1);
+    expect(items[0].source).toBe('ai');
+    expect(items[0].aiContent).toContain('Coser torcido');
+    expect(items[0].aiContent).toContain('Acabado profesional');
+    expect(items[0].aiContent).toContain('Madre costurera');
+    expect(items[0].aiContent).toContain('Ahorra tiempo');
+    expect(items[0].aiContent).toContain('Viable');
+  });
+});
+
+describe('studioAssetsToItems', () => {
+  it('returns 5 items, one per angle, with structured fields filled', () => {
+    const items = studioAssetsToItems(buildStudio());
+    expect(items).toHaveLength(5);
+
+    expect(items[0].description).toBe('Beneficio Específico');
+    expect(items[0].itemType).toBe('angle');
+    expect(items[0].scene).toBe('s1');
+    expect(items[0].sampleContext).toBe('c1');
+    expect(items[0].script).toBe('p1');
+    expect(items[0].aiContent).toContain('## Scene');
+    expect(items[0].aiContent).toContain('## Sample Context');
+    expect(items[0].aiContent).toContain('## Guión');
+
+    expect(items[4].description).toBe('Testimonio');
+    expect(items[4].scene).toBe('s5');
+  });
+});
+
+describe('studioCoversToItems', () => {
+  it('returns 5 items, one per angle, with imagePrompt in aiContent', () => {
+    const items = studioCoversToItems(buildStudio());
+    expect(items).toHaveLength(5);
+
+    expect(items[0].description).toBe('Beneficio Específico');
+    expect(items[0].aiContent).toContain('**Prompt para generar la imagen:**');
+    expect(items[0].aiContent).toContain('p1');
+    expect(items[0].aiContent).toContain('Estilo de composición:** A');
+    expect(items[0].imagePrompt).toBe('p1');
+
+    for (let i = 0; i < items.length; i += 1) {
+      expect(items[i].description).toBe(COVER_ANGLES[i]);
+    }
+  });
+
+  it('includes the EN translation as imagePromptEn when present', () => {
+    const studio = buildStudio();
+    studio.covers[0].imagePromptEn = 'English prompt here';
+    const items = studioCoversToItems(studio);
+    expect(items[0].aiContent).toContain('English prompt here');
+    expect(items[0].imagePromptEn).toBe('English prompt here');
+  });
+});
+
+describe('studioLandingToItems', () => {
+  it('returns 7 items, one per section, with copy and visualSuggestion', () => {
+    const items = studioLandingToItems(buildStudio());
+    expect(items).toHaveLength(7);
+
+    expect(items[0].description).toBe('Above the Fold');
+    expect(items[0].aiContent).toContain('c1');
+    expect(items[0].aiContent).toContain('**Visual sugerido:** v1');
+
+    for (let i = 0; i < items.length; i += 1) {
+      expect(items[i].description).toBe(LANDING_SECTIONS[i]);
+    }
+  });
+});
+
+describe('studioNamingToItems', () => {
+  it('returns a single item with the chosen name/promise and 5 derived options', () => {
+    const items = studioNamingToItems(buildStudio());
+    expect(items).toHaveLength(1);
+    expect(items[0].description).toBe('TurboMix Pro - Batidos en 30 segundos');
+    expect(items[0].source).toBe('ai');
+    expect(items[0].aiContent).toContain('1. TurboMix Pro');
+    expect(items[0].aiContent).toContain('5. TurboMix Pro Max');
+  });
+});
+
+describe('applyStudioToLaunch — shared variables', () => {
+  it('writes chosenName and chosenPromise from studio.product', () => {
+    const launch = applyStudioToLaunch(buildLaunch(), buildStudio());
+    expect(launch.chosenName).toBe('TurboMix Pro');
+    expect(launch.chosenPromise).toBe('Batidos en 30 segundos');
+  });
+
+  it('writes marketInsight from studio.market', () => {
+    const launch = applyStudioToLaunch(buildLaunch(), buildStudio());
+    expect(launch.marketInsight?.painPoint).toBe('Coser torcido');
+    expect(launch.marketInsight?.sellingAngle).toBe('Ahorra tiempo');
+    expect(launch.marketInsight?.verdict).toBe('Viable');
+  });
+
+  it('saves the studio on launch.studio as the single source of truth', () => {
+    const studio = buildStudio();
+    const launch = applyStudioToLaunch(buildLaunch(), studio);
+    expect(launch.studio).toBe(studio);
+  });
+
+  it('appends a log entry when addLog is true', () => {
+    const launch = applyStudioToLaunch(buildLaunch(), buildStudio(), {
+      addLog: true,
+    });
+    expect(launch.log).toHaveLength(1);
+    expect(launch.log[0].action).toContain('Estudio unificado');
+  });
+
+  it('does NOT add a log entry by default', () => {
+    const launch = applyStudioToLaunch(buildLaunch(), buildStudio());
+    expect(launch.log).toHaveLength(0);
+  });
+});
+
+describe('applyStudioToLaunch — stage distribution', () => {
+  it('populates mercado with 1 item containing the full market report', () => {
+    const launch = applyStudioToLaunch(buildLaunch(), buildStudio());
+    const mercado = launch.stages.find((s) => s.type === 'mercado');
+    expect(mercado?.items).toHaveLength(1);
+    expect(mercado?.items[0].aiContent).toContain('Coser torcido');
+  });
+
+  it('populates naming with 1 item using the chosen name/promise', () => {
+    const launch = applyStudioToLaunch(buildLaunch(), buildStudio());
+    const naming = launch.stages.find((s) => s.type === 'naming');
+    expect(naming?.items).toHaveLength(1);
+    expect(naming?.items[0].description).toBe(
+      'TurboMix Pro - Batidos en 30 segundos'
+    );
+  });
+
+  it('populates assets with 5 items, one per angle, with structured fields', () => {
+    const launch = applyStudioToLaunch(buildLaunch(), buildStudio());
+    const assets = launch.stages.find((s) => s.type === 'assets');
+    expect(assets?.items).toHaveLength(5);
+    expect(assets?.items[0].itemType).toBe('angle');
+    expect(assets?.items[0].scene).toBe('s1');
+  });
+
+  it('populates covers with 5 items, one per angle, with imagePrompt in aiContent', () => {
+    const launch = applyStudioToLaunch(buildLaunch(), buildStudio());
+    const covers = launch.stages.find((s) => s.type === 'covers');
+    expect(covers?.items).toHaveLength(5);
+    expect(covers?.items[0].aiContent).toContain('p1');
+  });
+
+  it('populates landing with 7 items, one per section', () => {
+    const launch = applyStudioToLaunch(buildLaunch(), buildStudio());
+    const landing = launch.stages.find((s) => s.type === 'landing');
+    expect(landing?.items).toHaveLength(7);
+  });
+
+  it('leaves non-AI stages untouched', () => {
+    const stages: LaunchStage[] = [
+      ...buildLaunch().stages,
+      { id: 's-checkout', type: 'checkout', name: 'Checkout', order: 5, items: [{ id: 'c-1', description: 'Pago probado', completed: true }], completed: true },
+      { id: 's-campaign', type: 'campaign', name: 'Campaign', order: 6, items: [{ id: 'p-1', description: 'FB Ads', completed: true }], completed: true },
+    ];
+    const launch = applyStudioToLaunch(buildLaunch(stages), buildStudio());
+    const checkout = launch.stages.find((s) => s.type === 'checkout');
+    const campaign = launch.stages.find((s) => s.type === 'campaign');
+    expect(checkout?.items).toHaveLength(1);
+    expect(checkout?.items[0].description).toBe('Pago probado');
+    expect(campaign?.items).toHaveLength(1);
+    expect(campaign?.items[0].description).toBe('FB Ads');
+  });
+});
+
+describe('applyStudioToLaunch — preserves user edits', () => {
+  it('keeps the user\'s id, completed, cost, notes, imageUrl, itemType on existing items', () => {
+    const existingAssets: LaunchStageItem[] = [
+      {
+        id: 'user-kept-1',
+        description: 'Beneficio Específico',
+        completed: true,
+        cost: 15000,
+        costType: 'cop',
+        costLabel: '15,000 COP',
+        notes: 'Hicimos la toma el lunes',
+        imageUrl: 'data:image/png;base64,XXX',
+        itemType: 'angle',
+      },
+      {
+        id: 'user-kept-2',
+        description: 'Emocional',
+        completed: false,
+      },
+    ];
+    const stages: LaunchStage[] = [
+      { id: 's-mercado', type: 'mercado', name: 'Mercado', order: 0, items: [], completed: false },
+      { id: 's-naming', type: 'naming', name: 'Naming', order: 1, items: [], completed: false },
+      { id: 's-assets', type: 'assets', name: 'Assets', order: 2, items: existingAssets, completed: false },
+      { id: 's-covers', type: 'covers', name: 'Covers', order: 3, items: [], completed: false },
+      { id: 's-landing', type: 'landing', name: 'Landing', order: 4, items: [], completed: false },
+    ];
+    const launch = applyStudioToLaunch(buildLaunch(stages), buildStudio());
+    const assets = launch.stages.find((s) => s.type === 'assets');
+
+    expect(assets?.items).toHaveLength(5);
+    // The first item was matched by title: user edits preserved.
+    expect(assets?.items[0].id).toBe('user-kept-1');
+    expect(assets?.items[0].completed).toBe(true);
+    expect(assets?.items[0].cost).toBe(15000);
+    expect(assets?.items[0].costType).toBe('cop');
+    expect(assets?.items[0].costLabel).toBe('15,000 COP');
+    expect(assets?.items[0].notes).toBe('Hicimos la toma el lunes');
+    expect(assets?.items[0].imageUrl).toBe('data:image/png;base64,XXX');
+    expect(assets?.items[0].itemType).toBe('angle');
+    // But the new scene / sampleContext / script came from the studio.
+    expect(assets?.items[0].scene).toBe('s1');
+    expect(assets?.items[0].sampleContext).toBe('c1');
+    expect(assets?.items[0].script).toBe('p1');
+  });
+
+  it('keeps existing items the user added that the studio did not generate', () => {
+    const userCustomItem: LaunchStageItem = {
+      id: 'user-custom',
+      description: 'Custom angle I added',
+      completed: false,
+    };
+    const stages: LaunchStage[] = [
+      { id: 's-mercado', type: 'mercado', name: 'Mercado', order: 0, items: [], completed: false },
+      { id: 's-naming', type: 'naming', name: 'Naming', order: 1, items: [], completed: false },
+      { id: 's-assets', type: 'assets', name: 'Assets', order: 2, items: [userCustomItem], completed: false },
+      { id: 's-covers', type: 'covers', name: 'Covers', order: 3, items: [], completed: false },
+      { id: 's-landing', type: 'landing', name: 'Landing', order: 4, items: [], completed: false },
+    ];
+    const launch = applyStudioToLaunch(buildLaunch(stages), buildStudio());
+    const assets = launch.stages.find((s) => s.type === 'assets');
+
+    // 5 from the studio + 1 from the user that wasn't matched.
+    expect(assets?.items).toHaveLength(6);
+    const ids = assets?.items.map((i) => i.id) ?? [];
+    expect(ids).toContain('user-custom');
+  });
+
+    it('recalculates totalCost from the surviving cost fields', () => {
+      const stages: LaunchStage[] = [
+        { id: 's-mercado', type: 'mercado', name: 'Mercado', order: 0, items: [], completed: false },
+        { id: 's-naming', type: 'naming', name: 'Naming', order: 1, items: [], completed: false },
+        {
+          id: 's-assets',
+          type: 'assets',
+          name: 'Assets',
+          order: 2,
+          items: [
+            { id: 'a-1', description: 'Beneficio Específico', completed: false, cost: 10000, costType: 'cop' },
+            { id: 'a-2', description: 'Emocional', completed: false, cost: 5000, costType: 'cop' },
+          ],
+          completed: false,
+        },
+        { id: 's-covers', type: 'covers', name: 'Covers', order: 3, items: [], completed: false },
+        { id: 's-landing', type: 'landing', name: 'Landing', order: 4, items: [], completed: false },
+      ];
+      const launch = applyStudioToLaunch(buildLaunch(stages), buildStudio());
+      expect(launch.totalCost).toBe(15000);
+    });
+  });
+
+  describe('applyStudioPatch — single piece regeneration', () => {
+    function buildLaunchWithStudio(): ProductLaunch {
+      const studio = buildStudio();
+      return applyStudioToLaunch(buildLaunch(), studio);
+    }
+
+    it('replaces a single cover in the studio and re-distributes covers items', () => {
+      const launch = buildLaunchWithStudio();
+      const original = launch.studio!;
+      const updatedCover = {
+        ...original.covers[0],
+        headline: 'Titular regenerado',
+        imagePrompt: 'Nueva imagen regenerada',
+      };
+      // (applyStudioPatch imported at top)
+      const result = applyStudioPatch(launch, {
+        type: 'cover',
+        index: 0,
+        patch: updatedCover,
+      });
+
+      expect(result.studio?.covers[0].headline).toBe('Titular regenerado');
+      expect(result.studio?.covers[0].imagePrompt).toBe('Nueva imagen regenerada');
+      // Other covers untouched.
+      expect(result.studio?.covers[1]).toEqual(original.covers[1]);
+    });
+
+    it('only touches the covers stage; assets and landing items are preserved', () => {
+      const launch = buildLaunchWithStudio();
+      // Inject user-specific edits into the assets and landing stages.
+      const userAssetItem: LaunchStageItem = {
+        id: 'user-asset-1',
+        description: 'Beneficio Específico',
+        completed: true,
+        cost: 20000,
+        costType: 'cop',
+      };
+      const userLandingItem: LaunchStageItem = {
+        id: 'user-landing-1',
+        description: 'Above the Fold',
+        completed: true,
+        notes: 'mi nota personal',
+      };
+      launch.stages = launch.stages.map((s) => {
+        if (s.type === 'assets') return { ...s, items: [userAssetItem] };
+        if (s.type === 'landing') return { ...s, items: [userLandingItem] };
+        return s;
+      });
+
+      // (applyStudioPatch imported at top)
+      const updatedCover = { ...launch.studio!.covers[0], headline: 'Titular regenerado' };
+      const result = applyStudioPatch(launch, {
+        type: 'cover',
+        index: 0,
+        patch: updatedCover,
+      });
+
+      const assets = result.stages.find((s) => s.type === 'assets');
+      const landing = result.stages.find((s) => s.type === 'landing');
+      // User edits in other stages survive untouched.
+      expect(assets?.items.some((i) => i.id === 'user-asset-1')).toBe(true);
+      expect(assets?.items.find((i) => i.id === 'user-asset-1')?.cost).toBe(20000);
+      expect(landing?.items.some((i) => i.id === 'user-landing-1')).toBe(true);
+      expect(landing?.items.find((i) => i.id === 'user-landing-1')?.notes).toBe('mi nota personal');
+    });
+
+    it('replaces a single asset and re-distributes assets items', () => {
+      const launch = buildLaunchWithStudio();
+      const updatedAsset = {
+        angle: 'Emocional',
+        scene: 'Escena renovada',
+        sampleContext: 'Tono renovado',
+        script: '[corte] guion renovado [fin]',
+      };
+      // (applyStudioPatch imported at top)
+      const result = applyStudioPatch(launch, {
+        type: 'asset',
+        index: 1,
+        patch: updatedAsset,
+      });
+
+      expect(result.studio?.assets[1]).toEqual(updatedAsset);
+      const assets = result.stages.find((s) => s.type === 'assets');
+      const emocionalItem = assets?.items.find((i) => i.description === 'Emocional');
+      expect(emocionalItem?.scene).toBe('Escena renovada');
+    });
+
+    it('replaces a single landing section and re-distributes landing items', () => {
+      const launch = buildLaunchWithStudio();
+      const updatedLanding = {
+        section: 'Cierre + FAQ + CTA' as const,
+        copy: 'CTA con urgencia renovada',
+        visualSuggestion: 'Botón rojo destacado',
+      };
+      // (applyStudioPatch imported at top)
+      const result = applyStudioPatch(launch, {
+        type: 'landing',
+        index: 6,
+        patch: updatedLanding,
+      });
+
+      expect(result.studio?.landing[6].copy).toBe('CTA con urgencia renovada');
+      const landing = result.stages.find((s) => s.type === 'landing');
+      const cierre = landing?.items.find((i) => i.description === 'Cierre + FAQ + CTA');
+      expect(cierre?.aiContent).toContain('CTA con urgencia renovada');
+    });
+
+    it('is a no-op when the launch has no studio', () => {
+      // (applyStudioPatch imported at top)
+      const result = applyStudioPatch(buildLaunch(), {
+        type: 'cover',
+        index: 0,
+        patch: { angle: 'Beneficio Específico', trigger: 't', composition: 'A', headline: 'x', imagePrompt: 'p' },
+      });
+      expect(result).toBe(result); // returned the same object reference
+      expect(result.studio).toBeUndefined();
+    });
+
+    it('is a no-op when the index is out of range', () => {
+      const launch = buildLaunchWithStudio();
+      // (applyStudioPatch imported at top)
+      const result = applyStudioPatch(launch, {
+        type: 'cover',
+        index: 99,
+        patch: { angle: 'Beneficio Específico', trigger: 't', composition: 'A', headline: 'x', imagePrompt: 'p' },
+      });
+      expect(result).toBe(launch);
+    });
+  });

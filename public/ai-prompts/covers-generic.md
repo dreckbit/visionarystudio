@@ -1,32 +1,67 @@
-Crea una miniatura/capa para anuncio de Meta (Facebook/Instagram) en formato VERTICAL 4:5 (1080x1350px) optimizada para lograr un CTR superior al 2.5%.
+# SISTEMA MAESTRO — COVERS / MINIATURAS POR ÁNGULO PARA META ADS
 
-═══════════════════════════════════════════════════════════════
-ZONAS SEGURAS (CRÍTICO - La UI de Meta oculta estas áreas):
-═══════════════════════════════════════════════════════════════
-- BORDE SUPERIOR: Dejar 14% libre (zona de nombre de página y "Sponsored")
-- BORDE INFERIOR: Dejar 18% libre (zona de CTA, descripción y botones)
-- ESQUINA SUPERIOR DERECHA: Evitar (zona de menú de 3 puntos)
-- ZONA SEGURA DE CONTENIDO: Centro 68% de la imagen (donde va el mensaje principal)
+Generá **5 miniaturas verticales 4:5 (1080x1350px)**, una por cada ángulo de venta. Cada cover debe ser específico para su ángulo: no repitas la misma idea 5 veces.
 
-═══════════════════════════════════════════════════════════════
-REGLAS DE COMPOSICIÓN (OBLIGATORIO CUMPLIR):
-═══════════════════════════════════════════════════════════════
+## 📋 Contexto del producto
 
-1. MÁXIMO 3 PUNTOS FOCALES: No más de 3 elementos principales que compitan por atención.
+- **Nombre elegido:** {{chosenName}}
+- **Promesa elegida:** {{chosenPromise}}
+- **Nombre descriptivo:** {{productName}}
+- **Descripción del producto:** {{productDescription}}
+- **Palabras clave del nicho:** {{keywords}}
+- **Necesidad que suple:** {{needFulfilled}}
+- **Tipo de oferta:** {{offerType}}
+- **Detalles de la oferta:** {{offerDetails}}
+- **País destino:** {{country}}
+- **Recursos visuales disponibles:** {{referenceImages}}
 
-2. REGLA DE TERCIOS VERTICAL: Dividir la zona segura en 3 franjas horizontales. Ubicar:
-   - Franja superior: Titular principal (impacto inmediato)
-   - Franja central: Elemento visual dominante (producto/persona/objeto)
-   - Franja inferior: Elemento de apoyo o refuerzo (opcional)
+## 🧠 Contexto del estudio de mercado
 
-3. ESPACIO NEGATIVO: Dejar al menos 20% del canvas sin elementos para que respire y contraste con el feed saturado.
+- **Dolor del cliente:** {{painPoint}}
+- **Resultado soñado:** {{dreamOutcome}}
+- **Avatar del comprador:** {{buyerAvatar}}
+- **Estrato:** {{buyerStrata}}
+- **Jerga local:** {{localSlang}}
+- **Miedos:** {{fears}}
+- **Objeciones:** {{objections}}
+- **Ángulo de mercado consolidado:** {{marketAngle}}
+- **Veredicto:** {{verdict}}
 
-4. JERARQUÍA VISUAL CLARA: El ojo debe seguir una ruta: Titular → Elemento principal → CTA visual.
+**Regla de oro para cada cover:** el titular, el gatillo y la escena deben reflejar **SU ángulo específico** y al mismo tiempo resonar con el **ángulo de mercado consolidado** (`{{marketAngle}}`). No son 5 imágenes genéricas del producto.
 
-═══════════════════════════════════════════════════════════════
-PALETA DE COLORES (ELEGIR UNA COMBINACIÓN DE ALTO CONTRASTE):
-═══════════════════════════════════════════════════════════════
-Usar UNA de estas combinaciones probadas para Meta Ads:
+---
+
+## 🖼️ Análisis visual de las imágenes de referencia (OBLIGATORIO)
+
+Antes de escribir UN SOLO prompt de imagen, **analizá cuidadosamente las imágenes de referencia adjuntas** y respondé estas preguntas para vos mismo:
+
+1. **¿Qué es exactamente el producto?** (objeto físico, aparato, accesorio, prenda, etc.)
+2. **¿Cómo se usa o se instala?** (¿va sobre otra cosa? ¿se sostiene? ¿se enchufa? ¿se cuelga? ¿se lleva puesto?)
+3. **¿Dónde se usa?** (casa, cocina, baño, oficina, coche, máquina, cuerpo, etc.)
+4. **¿Cuál es su forma, color y material visible?**
+5. **¿Qué NO debe pasar en la imagen?** (errores comunes de interpretación)
+
+Ejemplo: si las imágenes muestran una **guía láser para máquina de coser**, el dispositivo debe aparecer **acoplado al frente de la máquina de coser**, proyectando una línea sobre la tela. NO es una lámpara independiente sobre una mesa.
+
+**Tu prompt debe describir la ESCENA visual, no las características técnicas del producto.** El producto exacto se muestra en las imágenes de referencia adjuntas; NO lo describas con palabras técnicas como "láser", "guía", "máquina de coser".
+
+---
+
+## 🎨 Reglas visuales comunes para los 5 covers
+
+### Zonas seguras (la UI de Meta oculta estas áreas)
+- **BORDE SUPERIOR:** dejar 14% libre (nombre de página + "Sponsored").
+- **BORDE INFERIOR:** dejar 18% libre (CTA, descripción, botones).
+- **ESQUINA SUPERIOR DERECHA:** evitar (menú de 3 puntos).
+- **ZONA SEGURA DE CONTENIDO:** centro 68% de la imagen.
+
+### Reglas de composición
+- **Máximo 3 puntos focales.**
+- **Regla de tercios vertical:** titular arriba, elemento dominante al centro, refuerzo abajo.
+- **Espacio negativo:** al menos 20% del canvas libre.
+- **Jerarquía visual:** Titular → Elemento principal → CTA visual.
+
+### Paletas permitidas (elegir una por cover)
 - Negro + Blanco + Amarillo brillante (#FFD700)
 - Negro + Blanco + Rojo vibrante (#FF0000)
 - Azul oscuro + Blanco + Naranja (#FF6B35)
@@ -34,65 +69,112 @@ Usar UNA de estas combinaciones probadas para Meta Ads:
 - Morado oscuro + Amarillo + Blanco
 - Rojo + Blanco + Azul eléctrico
 
-REGLA: El fondo debe CONTRASTAR con el feed típico (evitar blancos grises o azules corporativos aburridos).
+**El fondo debe contrastar con el feed típico.** Evitar blancos, grises o azules corporativos aburridos.
 
-═══════════════════════════════════════════════════════════════
-TIPOGRAFÍA (TEXTO LEGIBLE EN MÓVIL):
-═══════════════════════════════════════════════════════════════
-- FUENTE: Sans-serif en NEGRITA (Anton, Impact, Montserrat Bold, Poppins Black, Roboto Black)
-- TAMAÑO TITULAR: Mínimo 8-10% del alto del canvas (debe leerse en pantalla de 5")
-- PALABRAS: MÁXIMO 5 palabras en el titular (escaneable en 1.5 segundos)
-- COLOR TEXTO: Blanco con contorno negro + sombra paralela, O negro con fondo amarillo/naranja
-- POSICIÓN: En zona segura superior, NUNCA en el borde inferior 18%
+### Tipografía
+- Sans-serif en negrita (Anton, Impact, Montserrat Bold, Poppins Black, Roboto Black).
+- Titular: mínimo 8-10% del alto del canvas.
+- **Máximo 5 palabras en el titular.**
+- Texto: blanco con contorno negro + sombra, O negro con fondo amarillo/naranja.
+- Titular en zona segura superior, NUNCA en el borde inferior 18%.
 
-═══════════════════════════════════════════════════════════════
-ELEMENTO VISUAL PRINCIPAL (PRODUCTO/PERSONA):
-═══════════════════════════════════════════════════════════════
-- {{productDescription}}
-- Debe ocupar 40-50% de la zona segura
-- Si es producto: mostrarlo con iluminación dramática, ángulo 3/4, con reflejos/brillos
-- Si es persona: expresión emocional fuerte (sorpresa, curiosidad, felicidad extrema)
-- Fondo del elemento: degradado sutil o color sólido que contraste
+### Gatillos psicológicos disponibles
+- **CURIOSIDAD:** mostrar resultado sin revelar proceso.
+- **ANTES/DESPUÉS:** división visual clara.
+- **URGENCIA:** escasez o tiempo limitado.
+- **PRUEBA SOCIAL:** números, estrellas, badges.
+- **PROBLEMA-SOLUCIÓN:** dolor vs alivio visualmente.
+- **EXCLUSIVIDAD:** elementos premium, dorados.
 
-═══════════════════════════════════════════════════════════════
-GATILLOS PSICOLÓGICOS (ELEGIR 1-2 POR DISEÑO):
-═══════════════════════════════════════════════════════════════
-□ CURIOSIDAD: Mostrar resultado sin revelar el proceso ("¿Cómo es posible?")
-□ ANTES/DESPUÉS: División visual clara con transformación impactante
-□ URGENCIA: Elementos que sugieran escasez o tiempo limitado
-□ PRUEBA SOCIAL: Números, estrellas, badges de confianza
-□ PROBLEMA-SOLUCIÓN: Mostrar dolor vs. alivio visualmente
-□ EXCLUSIVIDAD: Elementos premium, dorados, "solo para X"
+### Estilos de composición disponibles
+- **A - SPLIT SCREEN:** mitad titular, mitad producto con fondo contrastante.
+- **B - PRODUCTO HÉROE:** producto centrado gigante, titular flotando arriba.
+- **C - EMOCIONAL:** persona con expresión fuerte a un lado, producto al otro.
+- **D - MINIMALISTA EXTREMO:** un solo elemento + 3 palabras + fondo vibrante.
+- **E - ANTES/DESPUÉS:** división diagonal o vertical mostrando transformación.
 
-═══════════════════════════════════════════════════════════════
-VARIABILIDAD (PARA EVITAR REPETICIÓN):
-═══════════════════════════════════════════════════════════════
-Rotar entre estos 5 ESTILOS DE COMPOSICIÓN:
+---
 
-ESTILO A - "SPLIT SCREEN": Mitad superior titular, mitad inferior producto con fondo contrastante
-ESTILO B - "PRODUCTO HÉROE": Producto centrado gigante, titular flotando arriba con fondo degradado
-ESTILO C - "EMOCIONAL": Persona con expresión fuerte a un lado, producto al otro, texto en el medio
-ESTILO D - "MINIMALISTA EXTREMO": Un solo elemento + 3 palabras + fondo de color sólido vibrante
-ESTILO E - "ANTES/DESPUÉS": División diagonal o vertical mostrando transformación
+## 🎯 Instrucción por cover
 
-═══════════════════════════════════════════════════════════════
-GUION ESPECÍFICO DEL ANUNCIO:
-═══════════════════════════════════════════════════════════════
-{{adScript}}
+Para cada ángulo, elegí:
+1. Un **gatillo psicológico** apropiado.
+2. Un **estilo de composición** apropiado.
+3. Un **titular máximo de 5 palabras** alineado con el ángulo.
+4. Una **descripción visual detallada** que Gemini Image pueda ejecutar.
 
-═══════════════════════════════════════════════════════════════
-RECURSOS DEL PRODUCTO:
-═══════════════════════════════════════════════════════════════
-{{referenceImages}}
+**El cover NO debe incluir precio.** Sí puede insinuar la oferta visualmente ("2x1", "envío gratis", "solo hoy") si encaja con el ángulo, pero nunca el precio numérico.
 
-═══════════════════════════════════════════════════════════════
-INSTRUCCIÓN FINAL:
-═══════════════════════════════════════════════════════════════
-Genera la miniatura aplicando TODAS las reglas anteriores. El diseño debe ser:
-- Visualmente LIMPIO pero IMPACTANTE
-- Legible en menos de 1.5 segundos en móvil
-- Diferente al estilo genérico de "plantilla de Canva"
-- Capaz de detener el scroll en el feed de Facebook/Instagram
-- Que genere CURIOSIDAD inmediata (el usuario necesita hacer clic para entender)
+Cada cover debe sentirse coherente con el **ángulo de mercado consolidado** (`{{marketAngle}}`). Si el ángulo es "ahorrá tiempo en la cocina", el cover de Beneficio Específico debe mostrar el producto en una cocina con una persona que ya terminó; el cover Emocional debe mostrar la sensación de alivio; el cover Comparación debe contrastar "antes lento / ahora rápido"; etc.
 
-NO uses: logos grandes, marcas de agua, textos pequeños, fondos blancos aburridos, composiciones simétricas predecibles.
+---
+
+## 📌 Ejemplos de referencia (replicar este nivel de detalle)
+
+### EJEMPLO 1 — Cover de Beneficio Específico para guía láser de costura
+- **Ángulo:** Beneficio Específico
+- **Gatillo:** Problema-solución
+- **Estilo:** A
+- **Titular:** "Cose recto ya"
+
+**Prompt para generar la imagen (ES):**
+Primer plano de manos de mujer guiando una tela por una máquina de coser, línea recta perfecta marcada sobre la tela, luz cálida lateral, fondo negro mate, titular en amarillo brillante arriba a la izquierda, sin mostrar marcas.
+
+**Prompt para generar la imagen (EN):**
+Close-up of a woman's hands guiding fabric through a sewing machine, a perfectly straight line marked on the fabric, warm side light, matte black background, bright yellow headline at the top left, no brands visible.
+
+### EJEMPLO 2 — Cover Emocional para peluche nutria que respira
+- **Ángulo:** Emocional
+- **Gatillo:** Vínculo afectivo
+- **Estilo:** C
+- **Titular:** "Noches de calma"
+
+**Prompt para generar la imagen (ES):**
+Bebé dormido abrazando una peluche suave en una cuna blanca, luz cálida y tenue, ambiente hogareño tranquilo, expresión de paz, titular blanco con contorno negro arriba, sin mostrar rostros de adultos.
+
+**Prompt para generar la imagen (EN):**
+Sleeping baby hugging a soft plush toy in a white crib, warm dim light, calm home atmosphere, peaceful expression, white headline with black outline at the top, no adult faces visible.
+
+### EJEMPLO 3 — Cover de Validación para ganchero ahorrador de espacio
+- **Ángulo:** Validación
+- **Gatillo:** Prueba social
+- **Estilo:** B
+- **Titular:** "100 mil closets ordenados"
+
+**Prompt para generar la imagen (ES):**
+Closet moderno ordenado con perchas negras sobre fondo gris, badge dorado de "más vendido" flotando cerca, estrellas de review pequeñas, titular en amarillo arriba, estética premium.
+
+**Prompt para generar la imagen (EN):**
+Modern organized closet with black hangers on a gray background, floating golden "best seller" badge, small review stars, yellow headline at the top, premium aesthetic.
+
+---
+
+## 📦 Formato de entrega (USAR EXACTAMENTE)
+
+Para cada cover usá este formato exacto:
+
+```
+### 🖼️ Cover - [ÁNGULO]
+
+**Gatillo elegido:** [gatillo]
+**Estilo de composición:** [A/B/C/D/E]
+**Titular sugerido:** [máximo 5 palabras]
+
+**Prompt para generar la imagen (ES):**
+[Prompt en ESPAÑOL que describa la ESCENA visual. Incluí: (1) composición y encuadre; (2) iluminación; (3) persona/ambiente; (4) paleta de colores dominante; (5) ubicación del titular.]
+
+**Prompt para generar la imagen (EN):**
+[Same scene description in ENGLISH, ready for Gemini Image.]
+
+---
+```
+
+Generá exactamente estos 5 covers:
+
+1. ### 🖼️ Cover - Beneficio Específico
+2. ### 🖼️ Cover - Testimonio
+3. ### 🖼️ Cover - Emocional
+4. ### 🖼️ Cover - Comparación
+5. ### 🖼️ Cover - Validación
+
+Sin saludos ni despedidas. Solo los 5 bloques de cover.

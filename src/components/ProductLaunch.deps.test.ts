@@ -15,17 +15,34 @@ describe('ProductLaunchPanel useCallback dependencies', () => {
   const filePath = path.resolve(__dirname, 'ProductLaunch.tsx');
   const source = fs.readFileSync(filePath, 'utf-8');
 
-  const consumersRequiringLaunches = [
+  const consumersRequiringSetLaunches = [
     'handleToggleItem',
     'handleUpdateItem',
     'handleDeleteItem',
     'handleUpdateStage',
+    'handleUpdateLaunch',
     'handleChangeStatus',
     'handleDeleteLaunch',
     'handleUpdateAdAccount',
-    'handleGenerateAllAi',
-    'handleGenerateStageAi',
+    'handleGenerateMarketStudy',
+    'handleGenerateNaming',
+    'handleGenerateAssets',
+    'handleGenerateLanding',
+    'handleGenerateCovers',
     'handleGenerateStageItem',
+    'handleImageConfirm',
+    'handleSaveAiContent'
+  ];
+
+  const consumersReadingLaunches = [
+    'handleToggleItem',
+    'handleUpdateItem',
+    'handleDeleteItem',
+    'handleUpdateStage',
+    'handleUpdateLaunch',
+    'handleChangeStatus',
+    'handleDeleteLaunch',
+    'handleUpdateAdAccount',
     'handleImageConfirm',
     'handleSaveAiContent'
   ];
@@ -45,7 +62,7 @@ describe('ProductLaunchPanel useCallback dependencies', () => {
       .filter(Boolean);
   }
 
-  it.each(consumersRequiringLaunches)(
+  it.each(consumersRequiringSetLaunches)(
     '%s closes over the current setLaunches dispatcher',
     (callbackName) => {
       const deps = parseDeps(callbackName);
@@ -53,7 +70,7 @@ describe('ProductLaunchPanel useCallback dependencies', () => {
     }
   );
 
-  it.each(consumersRequiringLaunches)(
+  it.each(consumersReadingLaunches)(
     '%s closes over the current launches array',
     (callbackName) => {
       const deps = parseDeps(callbackName);

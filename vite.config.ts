@@ -14,6 +14,9 @@ export default defineConfig(() => {
     test: {
       environment: 'jsdom',
       globals: false,
+      // Server tests live in `server/` and use Node's built-in test runner.
+      include: ['src/**/*.{test,spec}.{ts,tsx}'],
+      exclude: ['node_modules', 'dist', 'server'],
     },
     server: {
       port: 5173,
