@@ -15,11 +15,14 @@
  */
 
 import {
+  LAUNCH_STAGES,
   type AiGeneratedContent,
   type MarketInsight,
   type ProductLaunch,
+  type LaunchStage,
 } from '@/types';
 import { namingResultToItems, parseMarketInsight } from './resultConverters';
+import { getLaunches } from '@/db';
 
 const EMPTY_INSIGHT: MarketInsight = {};
 
@@ -127,3 +130,57 @@ function extractChosenNameAndPromise(
 }
 
 export { EMPTY_INSIGHT as EMPTY_MARKET_INSIGHT };
+
+/* ═══════════════════════════════════════════════════════
+   STAGE MIGRATION (ad-copy stage insertion)
+   ═══════════════════════════════════════════════════════ */
+
+const COPY_STAGE_ORDER = 3;
+
+/**
+ * Insert the `copy` stage between `assets` and `covers` if it is missing.
+ * Idempotent: if the stage already exists the launch is returned unchanged.
+ * Preserves ids, completion, costs, notes, aiContent, aiResults and studio.
+ */
+export function migrateLaunchStages(launch: ProductLaunch): ProductLaunch {
+  if (launch.stages.some(s => s.type === 'copy')) {
+    return launch;
+  }
+
+  const newStages: LaunchStage[] = [];
+  for (const stage of launch.stages) {
+    if (stage.type === 'covers') {
+      // Insert the canonical copy stage right before covers.
+      const copyDef = LAUNCH_STAGES.find(s => s.type === 'copy')!;
+      newStages.push({
+        id: `stage-${copyDef.type}`,
+        type: copyDef.type,
+        name: copyDef.name,
+        order: COPY_STAGE_ORDER,
+        items: copyDef.defaultItems.map((item, i) => ({
+          id: `item-${copyDef.type}-${i}`,
+          description: item,
+          completed: false,
+        })),
+        completed: false,
+      });
+    }
+
+    const orderBump = stage.type === 'covers' || stage.order >= COPY_STAGE_ORDER ? 1 : 0;
+    newStages.push({
+      ...stage,
+      order: stage.order + orderBump,
+    });
+  }
+
+  return { ...launch, stages: newStages };
+}
+
+/**
+ * Load all launches and normalize their stage pipeline. Safe to call on
+ * every load; idempotent and pure aside from the IndexedDB read.
+ */
+export async function loadLaunchesWithMigration(): Promise<ProductLaunch[]> {
+  const raw = await getLaunches();
+  return raw.map(launch => migrateLaunchStages(launch));
+}

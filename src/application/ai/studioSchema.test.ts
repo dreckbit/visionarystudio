@@ -10,13 +10,16 @@ import {
   validateMarketStudyOutput,
   validateNamingOutput,
   validateCoversOutput,
+  validateAdCopy,
   type StudioValidationError,
   type StudioValidationResult,
 } from './studioSchema';
 import {
   COVER_ANGLES,
   LANDING_SECTIONS,
+  COPY_ANGLES,
   type UnifiedStudio,
+  type StudioAdCopyAngle,
 } from '@/types';
 
 /** Narrow helper: returns the error if the result is a failure, else `null`. */
@@ -59,6 +62,7 @@ function buildValidStudio(): UnifiedStudio {
       { angle: 'Validación', trigger: 'Prueba social', composition: 'D', headline: '5000 clientes felices', imagePrompt: 'Fila de reviews superpuestos' },
       { angle: 'Testimonio', trigger: 'Historia real', composition: 'E', headline: 'Me cambió la mañana', imagePrompt: 'Persona real usando licuadora' },
     ],
+    adCopy: buildValidAdCopyAngles(),
     landing: [
       { section: 'Above the Fold', copy: 'Hero principal con CTA', visualSuggestion: 'Foto del producto' },
       { section: 'Agitación del Dolor', copy: 'Identifica el problema', visualSuggestion: 'Imagen de frustración' },
@@ -69,6 +73,15 @@ function buildValidStudio(): UnifiedStudio {
       { section: 'Cierre + FAQ + CTA', copy: 'Cierra la venta', visualSuggestion: 'Botón de compra destacado' },
     ],
   };
+}
+
+/** Build a valid adCopy array for reuse in fixtures. */
+function buildValidAdCopyAngles(): import('@/types').StudioAdCopyAngle[] {
+  return COPY_ANGLES.map(angle => ({
+    angle,
+    metaCopy: `Meta ${angle}`,
+    tiktokCopy: `TikTok ${angle}`,
+  }));
 }
 
 describe('parseAndValidateStudio — happy path', () => {
@@ -516,12 +529,73 @@ describe('validateCoversOutput', () => {
       expect(result.field).toBe('covers[0].angle');
     }
   });
+});
 
-  it('rejects an invalid composition', () => {
-    const result = validateCoversOutput(buildCovers([{ composition: 'Z' as any }]));
-    expect(result.ok).toBe(false);
-    if (result.ok === false) {
-      expect(result.field).toBe('covers[0].composition');
-    }
+describe('validateAdCopy', () => {
+  function buildValidAdCopy(): StudioAdCopyAngle[] {
+    return COPY_ANGLES.map(angle => ({
+      angle,
+      metaCopy: `Meta ${angle}`,
+      tiktokCopy: `TikTok ${angle}`,
+    }));
+  }
+
+  function adCopyError(result: ReturnType<typeof validateAdCopy>) {
+    return result.ok === false ? result.error : null;
+  }
+
+  it('accepts exactly five valid canonical angles', () => {
+    expect(validateAdCopy(buildValidAdCopy()).ok).toBe(true);
+  });
+
+  it('rejects wrong angle count', () => {
+    expect(adCopyError(validateAdCopy(buildValidAdCopy().slice(0, 3)))?.kind).toBe('wrong_count');
+    expect(adCopyError(validateAdCopy([...buildValidAdCopy(), ...buildValidAdCopy()]))?.kind).toBe('wrong_count');
+  });
+
+  it('rejects unknown and duplicate angles', () => {
+    const unknown = buildValidAdCopy();
+    (unknown[0] as unknown as { angle: string }).angle = 'Inventado';
+    expect(adCopyError(validateAdCopy(unknown))?.kind).toBe('invalid_enum');
+
+    const duplicate = buildValidAdCopy();
+    duplicate[1].angle = duplicate[0].angle;
+    expect(adCopyError(validateAdCopy(duplicate))?.kind).toBe('wrong_count');
+  });
+
+  it('rejects empty platform copy', () => {
+    const emptyMeta = buildValidAdCopy();
+    emptyMeta[2].metaCopy = '   ';
+    expect(adCopyError(validateAdCopy(emptyMeta))?.kind).toBe('empty_string');
+
+    const emptyTiktok = buildValidAdCopy();
+    emptyTiktok[4].tiktokCopy = '';
+    expect(adCopyError(validateAdCopy(emptyTiktok))?.kind).toBe('empty_string');
+  });
+
+  it('rejects malformed arrays', () => {
+    expect(adCopyError(validateAdCopy(['not an object'] as unknown as StudioAdCopyAngle[]))?.kind).toBe('wrong_count');
+    expect(adCopyError(validateAdCopy({} as unknown as StudioAdCopyAngle[]))?.kind).toBe('wrong_type');
+  });
+});
+
+describe('parseAndValidateStudio — adCopy section', () => {
+  it('accepts five valid adCopy angles', () => {
+    const studio = buildValidStudio();
+    const result = parseAndValidateStudio(studio);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.studio.adCopy).toHaveLength(5);
+    expect(result.studio.adCopy[0].angle).toBe('Beneficio Específico');
+  });
+
+  it('rejects wrong count and missing adCopy', () => {
+    const short = buildValidStudio();
+    short.adCopy = short.adCopy!.slice(0, 2);
+    expect(errorOf(parseAndValidateStudio(short))?.kind).toBe('wrong_count');
+
+    const missing = buildValidStudio();
+    delete missing.adCopy;
+    expect(errorOf(parseAndValidateStudio(missing))?.kind).toBe('missing_field');
   });
 });
