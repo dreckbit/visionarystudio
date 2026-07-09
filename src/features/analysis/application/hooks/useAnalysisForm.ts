@@ -314,13 +314,15 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
     try {
       AnalysisFormValidator.validate(formState, suppliersInput);
 
+      const currentScore = productScorer.evaluate(formState, suppliersInput);
+
       const parsedData: Partial<Analysis> = {
         ...formState,
         suppliers: SuppliersParser.parse(suppliersInput),
-        score: scoreResult.scoreFinal,
-        result: scoreResult.result,
-        category: scoreResult.category,
-        marketplaceMessage: scoreResult.marketMessage,
+        score: currentScore.scoreFinal,
+        result: currentScore.result,
+        category: currentScore.category,
+        marketplaceMessage: currentScore.marketMessage,
       };
 
       if (editingId) {
@@ -337,7 +339,7 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
     } finally {
       setIsSubmitting(false);
     }
-  }, [formState, suppliersInput, editingId, repository, scoreResult, toastNotifier, resetForm, onSaved]);
+  }, [formState, suppliersInput, editingId, repository, toastNotifier, resetForm, onSaved]);
 
   return {
     formState,

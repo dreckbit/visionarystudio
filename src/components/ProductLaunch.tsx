@@ -30,9 +30,12 @@ import {
   Sparkles,
   Eye,
   RotateCcw,
+  Loader2,
   Image,
   ClipboardEdit,
-  Coins
+  Coins,
+  Copy,
+  CheckCircle2
 } from 'lucide-react';
 import {
   ProductLaunch,
@@ -46,9 +49,12 @@ import {
   Analysis,
   LaunchAiStage,
   AiGeneratedContent,
-  AssetCostType
+  AssetCostType,
+  NamingOption,
+  GeneratedCoverSpec,
+  MarketInsight
 } from '../types';
-import { getLaunches, saveLaunch, deleteLaunch, getNextLaunchId } from '../db';
+import { saveLaunch, deleteLaunch, getNextLaunchId } from '../db';
 import CustomSelect from './CustomSelect';
 
 import { AppContainer } from '@/infrastructure/container';
@@ -62,9 +68,17 @@ import {
   assetsResultToItems,
   coversResultToItems,
   landingResultToItems,
-  mergeAiItems
+  namingResultToItems,
+  copyResultToItems,
+  mergeAiItems,
+  normalizeTitle,
+  parseMarketInsight,
+  applyStudioToLaunch,
+  applyStudioPatch,
 } from '@/application/ai/resultConverters';
+import { migrateLegacyAiResults, loadLaunchesWithMigration } from '@/application/ai/studioMigration';
 import ImageGenerationModal from '@/presentation/ai-image/components/ImageGenerationModal';
+import { COMPOSITION_STYLE_OPTIONS } from '@/presentation/ai-image/components/ImageGenerationModal';
 import { ImageGenerationService } from '@/application/ai-image/ImageGenerationService';
 import { buildTextProviderOptions, buildImageProviderOptions } from './ProductLaunch.selectors';
 import { isTextProviderConfigured } from '@/domain/ai/models/AiProviderRegistry';
@@ -124,11 +138,13 @@ function createDefaultStages(assignee: string): LaunchStage[] {
   }));
 }
 
-const AI_STAGE_TYPES: LaunchAiStage[] = ['mercado', 'assets', 'covers', 'landing'];
+const AI_STAGE_TYPES: LaunchAiStage[] = ['naming', 'mercado', 'assets', 'copy', 'covers', 'landing'];
 
 const STAGE_LABELS: Record<LaunchAiStage, string> = {
+  naming: 'Naming & Promesa',
   mercado: 'Estudio de Mercado',
   assets: 'Assets Creativos',
+  copy: 'Ad Copy',
   covers: 'Covers',
   landing: 'Landing Page'
 };
@@ -143,10 +159,14 @@ function isImageStage(type: LaunchStageType): boolean {
 
 function resultToItems(stage: LaunchAiStage, content: string): LaunchStageItem[] {
   switch (stage) {
+    case 'naming':
+      return namingResultToItems(content);
     case 'mercado':
       return marketResultToItems(content);
     case 'assets':
       return assetsResultToItems(content);
+    case 'copy':
+      return copyResultToItems(content);
     case 'covers':
       return coversResultToItems(content);
     case 'landing':
@@ -162,16 +182,27 @@ function applyAiResultToStage(
   content: string
 ): ProductLaunch {
   const generated = resultToItems(stage, content);
-  const newStages = launch.stages.map(s =>
-    s.type !== stage
-      ? s
-      : { ...s, items: mergeAiItems(s.items, generated, { stage }) }
-  );
-  return {
-    ...launch,
+  const newStages = launch.stages.map(s => {
+    if (s.type !== stage) return s;
+    // Naming is a special stage: every generation produces a fresh set of
+    // options that should replace the previous ones (including a previous
+    // accepted name/promise).
+    const items = stage === 'naming'
+      ? generated
+      : mergeAiItems(s.items, generated, { stage });
+    return { ...s, items };
+  });
+
+  const updates: Partial<ProductLaunch> = {
     stages: newStages,
     totalCost: calcTotalCost(newStages)
   };
+
+  if (stage === 'mercado') {
+    updates.marketInsight = parseMarketInsight(content);
+  }
+
+  return { ...launch, ...updates };
 }
 
 function applySingleAiResultToStage(
@@ -186,11 +217,17 @@ function applySingleAiResultToStage(
       ? s
       : { ...s, items: mergeAiItems(s.items, generated, { stage, targetItemId: itemId }) }
   );
-  return {
-    ...launch,
+
+  const updates: Partial<ProductLaunch> = {
     stages: newStages,
     totalCost: calcTotalCost(newStages)
   };
+
+  if (stage === 'mercado') {
+    updates.marketInsight = parseMarketInsight(content);
+  }
+
+  return { ...launch, ...updates };
 }
 
 function calcStageProgress(stage: LaunchStage): number {
@@ -211,9 +248,229 @@ function calcTotalCost(stages: LaunchStage[]): number {
     sum + s.items.reduce((itemSum, i) => itemSum + (i.cost || 0), 0), 0);
 }
 
-function isStageBlocked(stages: LaunchStage[], stage: LaunchStage): boolean {
+function isStageBlocked(launch: ProductLaunch, stage: LaunchStage): boolean {
+  const stages = launch.stages;
+
+  // The AI pipeline is sequential: mercado -> naming -> assets -> copy -> covers -> landing.
+  // A stage is blocked when any previous AI stage is not completed.
+  if (stage.type === 'mercado') return false;
+  if (stage.type === 'naming') {
+    const mercado = stages.find(s => s.type === 'mercado');
+    return !mercado?.completed;
+  }
+  if (stage.type === 'assets') {
+    const naming = stages.find(s => s.type === 'naming');
+    return !naming?.completed;
+  }
+  if (stage.type === 'copy') {
+    const assets = stages.find(s => s.type === 'assets');
+    return !assets?.completed;
+  }
+  if (stage.type === 'covers') {
+    const copy = stages.find(s => s.type === 'copy');
+    return !copy?.completed;
+  }
+  if (stage.type === 'landing') {
+    const covers = stages.find(s => s.type === 'covers');
+    return !covers?.completed;
+  }
+
+  // Non-AI stages keep the original order-based rule.
   if (stage.order === 0) return false;
   return stages.some(s => s.order < stage.order && !s.completed);
+}
+
+function marketInsightToContent(insight: MarketInsight, productName: string): string {
+  return [
+    '### 🕵️‍♂️ REPORTE DE INTELIGENCIA DE MERCADO',
+    `**Producto:** ${productName}`,
+    '',
+    '#### 🧠 1. DETECCIÓN DE LA DEMANDA',
+    `- **El Dolor:** ${insight.painPoint || ''}`,
+    `- **La Solución Real:** ${insight.dreamOutcome || ''}`,
+    '---',
+    '#### 👤 2. BUYER PERSONA',
+    `- **Avatar:** ${insight.buyerAvatar || ''}`,
+    `- **Estrato:** ${insight.buyerStrata || ''}`,
+    `- **Jerga:** ${insight.localSlang || ''}`,
+    `- **Miedos:** ${insight.fears || ''}`,
+    `- **Objeciones:** ${insight.objections || ''}`,
+    '---',
+    '#### 🎯 3. VEREDICTO',
+    `- **Estado:** ${insight.verdict || ''}`,
+    `- **Ángulo (marketAngle):** ${insight.marketAngle || insight.sellingAngle || ''}`,
+  ].join('\n');
+}
+
+/**
+ * Lightweight markdown → HTML renderer for the market-study view.
+ * Only supports the subset used by the mercado prompt: headers, bold,
+ * lists, horizontal rules and paragraphs. HTML metacharacters are escaped
+ * before rendering so the output is safe to inject as innerHTML.
+ */
+function markdownToHtml(markdown: string): string {
+  const lines = markdown.split('\n');
+  const out: string[] = [];
+  let inList = false;
+
+  const escape = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const inline = (s: string) =>
+    escape(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+  for (let raw of lines) {
+    const line = raw.trimEnd();
+    if (!line.trim()) continue;
+
+    if (/^---+$/.test(line.trim())) {
+      if (inList) {
+        out.push('</ul>');
+        inList = false;
+      }
+      out.push('<hr class="my-2 border-zinc-200 dark:border-zinc-700" />');
+      continue;
+    }
+
+    const h3 = line.match(/^###\s+(.+)$/);
+    if (h3) {
+      if (inList) {
+        out.push('</ul>');
+        inList = false;
+      }
+      out.push(`<h3 class="text-xs font-extrabold text-zinc-800 dark:text-zinc-200 mt-3 mb-1">${inline(h3[1])}</h3>`);
+      continue;
+    }
+
+    const h4 = line.match(/^####\s+(.+)$/);
+    if (h4) {
+      if (inList) {
+        out.push('</ul>');
+        inList = false;
+      }
+      out.push(`<h4 class="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 mt-2 mb-0.5">${inline(h4[1])}</h4>`);
+      continue;
+    }
+
+    const li = line.match(/^-\s+(.+)$/);
+    if (li) {
+      if (!inList) {
+        out.push('<ul class="list-disc pl-4 space-y-0.5">');
+        inList = true;
+      }
+      out.push(`<li class="text-[11px] leading-relaxed text-zinc-700 dark:text-zinc-300">${inline(li[1])}</li>`);
+      continue;
+    }
+
+    if (inList) {
+      out.push('</ul>');
+      inList = false;
+    }
+    out.push(`<p class="text-[11px] leading-relaxed text-zinc-700 dark:text-zinc-300">${inline(line)}</p>`);
+  }
+
+  if (inList) out.push('</ul>');
+  return out.join('\n');
+}
+
+function namingOptionsToItems(options: NamingOption[]): LaunchStageItem[] {
+  return options.map((opt, i) => ({
+    id: generateId(),
+    description: `${opt.name} - ${opt.promise}`,
+    completed: false,
+    source: 'ai' as const,
+    aiContent: `${i + 1}. ${opt.name} - ${opt.promise}\n${opt.rationale || ''}`.trim()
+  }));
+}
+
+function coversToItems(covers: GeneratedCoverSpec[]): LaunchStageItem[] {
+  return covers.map(cover => {
+    const content = [
+      `### 🖼️ Cover - ${cover.angle}`,
+      '',
+      `**Gatillo elegido:** ${cover.trigger}`,
+      `**Estilo de composición:** ${cover.composition}`,
+      `**Titular sugerido:** ${cover.headline}`,
+      '',
+      '**Prompt para generar la imagen (ES):**',
+      cover.imagePrompt,
+      '',
+      '**Prompt para generar la imagen (EN):**',
+      cover.imagePromptEn,
+    ].join('\n');
+    return {
+      id: generateId(),
+      description: cover.angle,
+      completed: false,
+      source: 'ai' as const,
+      aiContent: content,
+      imagePrompt: cover.imagePrompt,
+      imagePromptEn: cover.imagePromptEn,
+    };
+  });
+}
+
+function applyMarketInsightToLaunch(launch: ProductLaunch, insight: MarketInsight): ProductLaunch {
+  const content = marketInsightToContent(insight, launch.productName);
+  const generated = marketResultToItems(content);
+  const newStages = launch.stages.map(stage => {
+    if (stage.type !== 'mercado') return stage;
+    const merged = mergeAiItems(stage.items, generated, { stage: 'mercado' });
+    return {
+      ...stage,
+      items: merged.map((item, idx) =>
+        idx === 0 ? { ...item, completed: true } : item
+      ),
+      completed: true
+    };
+  });
+  return {
+    ...launch,
+    stages: newStages,
+    marketInsight: insight,
+    totalCost: calcTotalCost(newStages)
+  };
+}
+
+function applyNamingOptionsToLaunch(launch: ProductLaunch, options: NamingOption[]): ProductLaunch {
+  const newStages = launch.stages.map(stage => {
+    if (stage.type !== 'naming') return stage;
+    return { ...stage, items: namingOptionsToItems(options), completed: false };
+  });
+  return { ...launch, stages: newStages, totalCost: calcTotalCost(newStages) };
+}
+
+function applyAssetsToLaunch(launch: ProductLaunch, items: LaunchStageItem[]): ProductLaunch {
+  const newStages = launch.stages.map(stage => {
+    if (stage.type !== 'assets') return stage;
+    return { ...stage, items: mergeAiItems(stage.items, items, { stage: 'assets' }) };
+  });
+  return { ...launch, stages: newStages, totalCost: calcTotalCost(newStages) };
+}
+
+function applyCopyToLaunch(launch: ProductLaunch, items: LaunchStageItem[]): ProductLaunch {
+  const newStages = launch.stages.map(stage => {
+    if (stage.type !== 'copy') return stage;
+    return { ...stage, items: mergeAiItems(stage.items, items, { stage: 'copy' }) };
+  });
+  return { ...launch, stages: newStages, totalCost: calcTotalCost(newStages) };
+}
+
+function applyLandingToLaunch(launch: ProductLaunch, items: LaunchStageItem[]): ProductLaunch {
+  const newStages = launch.stages.map(stage => {
+    if (stage.type !== 'landing') return stage;
+    return { ...stage, items: mergeAiItems(stage.items, items, { stage: 'landing' }) };
+  });
+  return { ...launch, stages: newStages, totalCost: calcTotalCost(newStages) };
+}
+
+function applyCoversToLaunch(launch: ProductLaunch, covers: GeneratedCoverSpec[]): ProductLaunch {
+  const generated = coversToItems(covers);
+  const newStages = launch.stages.map(stage => {
+    if (stage.type !== 'covers') return stage;
+    return { ...stage, items: mergeAiItems(stage.items, generated, { stage: 'covers' }) };
+  });
+  return { ...launch, stages: newStages, totalCost: calcTotalCost(newStages) };
 }
 
 function addLogEntry(launch: ProductLaunch, action: string, detail?: string): ProductLaunch {
@@ -760,11 +1017,329 @@ const AssetItemRow: React.FC<{
   );
 };
 
+const MarketStudyItemRow: React.FC<{
+  item: LaunchStageItem;
+  stageId: string;
+  launch: ProductLaunch;
+  onToggle: (stageId: string, itemId: string) => void;
+  onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
+  blocked: boolean;
+  onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
+}> = ({ item, stageId, launch, onToggle, onUpdateItem, blocked, onGenerateAiItem }) => {
+  const [expanded, setExpanded] = useState(false);
+  const [tab, setTab] = useState<'view' | 'raw'>('view');
+  const [markdownValue, setMarkdownValue] = useState(item.aiContent || '');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setMarkdownValue(item.aiContent || '');
+  }, [item.aiContent]);
+
+  const copyToClipboard = async () => {
+    try {
+      await navigator.clipboard.writeText(markdownValue);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // ignore
+    }
+  };
+
+  return (
+    <div className={`border rounded-xl transition-all ${expanded ? 'bg-zinc-50/80 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700' : 'border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/20'}`}>
+      {/* Main row */}
+      <div
+        className={`flex items-center gap-2 py-2 px-2 rounded-xl cursor-pointer ${blocked ? 'opacity-60' : ''}`}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {/* Checkbox */}
+        <button
+          onClick={e => {
+            e.stopPropagation();
+            !blocked && item.description && onToggle(stageId, item.id);
+          }}
+          disabled={blocked || !item.description}
+          className="shrink-0 cursor-pointer disabled:cursor-not-allowed"
+          title={!item.description ? 'Guarda un name primero' : (blocked ? 'Completa la etapa anterior primero' : (item.completed ? 'Marcar como pendiente' : 'Marcar como completado'))}
+        >
+          {item.completed ? (
+            <div className="w-5 h-5 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#00c896' }}>
+              <Check className="w-3 h-3 text-white stroke-[3]" />
+            </div>
+          ) : (
+            <Circle className="w-5 h-5 text-zinc-300 dark:text-zinc-600" />
+          )}
+        </button>
+
+        {/* Title */}
+        <div className="flex-1 min-w-0">
+          <span className={`text-xs font-medium truncate ${item.completed ? 'text-zinc-400 dark:text-zinc-500 line-through' : 'text-zinc-700 dark:text-zinc-300'}`}>
+            {item.description}
+          </span>
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+          {!blocked && onGenerateAiItem && item.description && (
+            <button
+              onClick={() => onGenerateAiItem(launch, 'mercado', item)}
+              className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition cursor-pointer"
+              title="Generar contenido con IA para este item"
+            >
+              <Sparkles className="w-3 h-3" />
+              Generar
+            </button>
+          )}
+          {expanded ? (
+            <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+          )}
+        </div>
+      </div>
+
+      {/* Expanded content */}
+      <AnimatePresence>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-visible"
+          >
+            <div className="px-2 pb-3 pt-1 space-y-2" onClick={e => e.stopPropagation()}>
+              {/* Tabs */}
+              <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-700">
+                <div className="flex">
+                  <button
+                    onClick={() => setTab('view')}
+                    className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition ${
+                      tab === 'view'
+                        ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                        : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+                    }`}
+                  >
+                    Vista
+                  </button>
+                  <button
+                    onClick={() => setTab('raw')}
+                    className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition ${
+                      tab === 'raw'
+                        ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                        : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+                    }`}
+                  >
+                    Markdown
+                  </button>
+                </div>
+                {tab === 'raw' && (
+                  <button
+                    onClick={copyToClipboard}
+                    className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition"
+                  >
+                    {copied ? <CheckCircle2 className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                    {copied ? 'Copiado' : 'Copiar'}
+                  </button>
+                )}
+              </div>
+
+              {tab === 'view' ? (
+                <div
+                  className="p-3 border border-zinc-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-900 overflow-y-auto max-h-[60vh]"
+                  dangerouslySetInnerHTML={{ __html: markdownToHtml(markdownValue) }}
+                />
+              ) : (
+                <textarea
+                  value={markdownValue}
+                  onChange={e => {
+                    setMarkdownValue(e.target.value);
+                    onUpdateItem(stageId, item.id, { aiContent: e.target.value });
+                  }}
+                  rows={calculateRows(markdownValue, 6, 24)}
+                  className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y font-mono"
+                  placeholder="Estudio de mercado en markdown..."
+                />
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
+const AdCopyItemRow: React.FC<{
+  item: LaunchStageItem;
+  stageId: string;
+  launch: ProductLaunch;
+  blocked: boolean;
+  onToggle: (stageId: string, itemId: string) => void;
+  onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
+  onDeleteItem: (stageId: string, itemId: string) => void;
+  onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
+}> = ({
+  item,
+  stageId,
+  launch,
+  blocked,
+  onToggle,
+  onUpdateItem,
+  onDeleteItem,
+  onGenerateAiItem
+}) => {
+  const [expanded, setExpanded] = useState(false);
+  const [editingDesc, setEditingDesc] = useState(!item.description);
+  const [descValue, setDescValue] = useState(item.description);
+
+  const saveDesc = () => {
+    const trimmed = descValue.trim();
+    if (trimmed) {
+      onUpdateItem(stageId, item.id, { description: trimmed });
+    }
+    setEditingDesc(false);
+  };
+
+  return (
+    <div className={`border rounded-xl transition-all ${expanded ? 'bg-zinc-50/80 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700' : 'border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/20'}`}>
+      {/* Main row */}
+      <div
+        className={`flex items-center gap-2 py-2 px-2 rounded-xl cursor-pointer ${blocked ? 'opacity-60' : ''}`}
+        onClick={() => !editingDesc && setExpanded(!expanded)}
+      >
+        {/* Checkbox */}
+        <button
+          onClick={e => {
+            e.stopPropagation();
+            !blocked && item.description && onToggle(stageId, item.id);
+          }}
+          disabled={blocked || !item.description}
+          className="shrink-0 cursor-pointer disabled:cursor-not-allowed"
+          title={!item.description ? 'Guarda un name primero' : (blocked ? 'Completa la etapa anterior primero' : (item.completed ? 'Marcar como pendiente' : 'Marcar como completado'))}
+        >
+          {item.completed ? (
+            <div className="w-5 h-5 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#00c896' }}>
+              <Check className="w-3 h-3 text-white stroke-[3]" />
+            </div>
+          ) : (
+            <Circle className="w-5 h-5 text-zinc-300 dark:text-zinc-600" />
+          )}
+        </button>
+
+        {/* Title */}
+        <div className="flex-1 min-w-0 flex items-center gap-2">
+          {editingDesc ? (
+            <input
+              type="text"
+              value={descValue}
+              onChange={e => setDescValue(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') saveDesc(); if (e.key === 'Escape') setEditingDesc(false); }}
+              className="flex-1 text-xs px-1.5 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 focus:outline-none focus:border-indigo-400"
+              autoFocus
+            />
+          ) : (
+            <span className={`text-xs font-medium truncate ${item.completed ? 'text-zinc-400 dark:text-zinc-500 line-through' : 'text-zinc-700 dark:text-zinc-300'}`}>
+              {item.description}
+            </span>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+          {!blocked && onGenerateAiItem && item.description && (
+            <button
+              onClick={() => onGenerateAiItem(launch, 'copy', item)}
+              className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition cursor-pointer"
+              title="Generar copy con IA para este ángulo"
+            >
+              <Sparkles className="w-3 h-3" />
+              Generar
+            </button>
+          )}
+          {!blocked && (
+            <>
+              {editingDesc ? (
+                <button
+                  onClick={saveDesc}
+                  className="p-0.5 text-emerald-500 hover:text-emerald-600 transition cursor-pointer"
+                  title="Guardar descripción"
+                >
+                  <Check className="w-4 h-4 stroke-[2.5]" />
+                </button>
+              ) : (
+                <button
+                  onClick={() => setEditingDesc(true)}
+                  className="p-0.5 text-zinc-400 hover:text-indigo-500 transition cursor-pointer"
+                  title="Editar descripción"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                onClick={() => onDeleteItem(stageId, item.id)}
+                className="p-0.5 text-zinc-400 hover:text-rose-500 transition cursor-pointer"
+                title="Eliminar ángulo"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+          {expanded ? (
+            <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+          )}
+        </div>
+      </div>
+
+      {/* Expanded content */}
+      <AnimatePresence>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-visible"
+          >
+            <div className="px-2 pb-3 pt-1 space-y-3" onClick={e => e.stopPropagation()}>
+              <div className="space-y-2">
+                <div>
+                  <label htmlFor={`meta-${item.id}`} className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-0.5">Meta copy</label>
+                  <textarea
+                    id={`meta-${item.id}`}
+                    value={item.metaCopy || ''}
+                    onChange={e => onUpdateItem(stageId, item.id, { metaCopy: e.target.value })}
+                    rows={calculateRows(item.metaCopy || '', 2, 8)}
+                    className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y"
+                    placeholder="Copy para feed y anuncios Meta..."
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`tiktok-${item.id}`} className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-0.5">TikTok copy</label>
+                  <textarea
+                    id={`tiktok-${item.id}`}
+                    value={item.tiktokCopy || ''}
+                    onChange={e => onUpdateItem(stageId, item.id, { tiktokCopy: e.target.value })}
+                    rows={calculateRows(item.tiktokCopy || '', 2, 8)}
+                    className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y"
+                    placeholder="Versión corta y orgánica para TikTok..."
+                  />
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
 const StageItemRow: React.FC<{
   item: LaunchStageItem;
   stageId: string;
   stageType: LaunchStageType;
   launch: ProductLaunch;
+  analysis?: Partial<Analysis>;
+  aiService?: LaunchAiService;
   onToggle: (stageId: string, itemId: string) => void;
   onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
   onDeleteItem: (stageId: string, itemId: string) => void;
@@ -773,11 +1348,14 @@ const StageItemRow: React.FC<{
   onGenerateImage?: (item: LaunchStageItem) => void;
   onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
+  onShowToast?: (message: string, type?: 'success' | 'error') => void;
 }> = ({
   item,
   stageId,
   stageType,
   launch,
+  analysis,
+  aiService,
   onToggle,
   onUpdateItem,
   onDeleteItem,
@@ -785,7 +1363,8 @@ const StageItemRow: React.FC<{
   autoEdit,
   onGenerateImage,
   onGenerateAi,
-  onGenerateAiItem
+  onGenerateAiItem,
+  onShowToast
 }) => {
   const [editing, setEditing] = useState<'desc' | 'cost' | 'notes' | null>(
     autoEdit ? 'desc' : null
@@ -794,6 +1373,8 @@ const StageItemRow: React.FC<{
   const [viewingImage, setViewingImage] = useState(false);
   const [viewingAiContent, setViewingAiContent] = useState<string | null>(null);
   const [showProduction, setShowProduction] = useState(false);
+  const [showPrompt, setShowPrompt] = useState(false);
+  const [isCopyingPrompt, setIsCopyingPrompt] = useState(false);
 
   const startEdit = (field: 'desc' | 'cost' | 'notes') => {
     setEditing(field);
@@ -812,6 +1393,70 @@ const StageItemRow: React.FC<{
     if (editing === 'notes') updates.notes = editValue;
     onUpdateItem(stageId, item.id, updates);
     setEditing(null);
+  };
+
+  const writeToClipboard = async (text: string): Promise<boolean> => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // fall through to textarea fallback
+      }
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    try {
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return ok;
+    } catch {
+      document.body.removeChild(textarea);
+      return false;
+    }
+  };
+
+  const handleCopyPrompt = async () => {
+    if (!aiService || !analysis) {
+      onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    if (!item.description) return;
+
+    setIsCopyingPrompt(true);
+    try {
+      let prompt = item.generatedPrompt;
+      if (!prompt) {
+        if (stageType === 'covers') {
+          prompt = await aiService.generateCoverPrompt(launch, analysis, item);
+        } else if (stageType === 'landing') {
+          const result = await aiService.generateLandingSectionText(launch, analysis, item);
+          prompt = result.prompt;
+        } else {
+          onShowToast?.('Copiar prompt solo está disponible para covers y landing', 'error');
+          return;
+        }
+      }
+
+      if (prompt) {
+        onUpdateItem(stageId, item.id, {
+          generatedPrompt: prompt,
+          generatedJson: item.generatedJson
+        });
+        const copied = await writeToClipboard(prompt);
+        onShowToast?.(copied ? 'Prompt copiado' : 'No se pudo copiar el prompt', copied ? 'success' : 'error');
+      }
+    } catch (err: any) {
+      onShowToast?.(err.message || 'Error al generar el prompt', 'error');
+    } finally {
+      setIsCopyingPrompt(false);
+    }
   };
 
   return (
@@ -879,6 +1524,27 @@ const StageItemRow: React.FC<{
             {item.imageUrl ? 'Regenerar' : 'Generar Imagen'}
           </button>
           <button
+            onClick={handleCopyPrompt}
+            disabled={isCopyingPrompt}
+            className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer select-none"
+            title="Copiar prompt al portapapeles"
+          >
+            {isCopyingPrompt ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <Copy className="w-3 h-3" />
+            )}
+            Copiar prompt
+          </button>
+          <button
+            onClick={() => setShowPrompt(!showPrompt)}
+            className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition cursor-pointer select-none"
+            title={showPrompt ? 'Ocultar prompt' : 'Ver prompt generado'}
+          >
+            <Eye className="w-3 h-3" />
+            {showPrompt ? 'Ocultar' : 'Ver prompt'}
+          </button>
+          <button
             onClick={() => item.imageUrl && setViewingImage(true)}
             disabled={!item.imageUrl}
             className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded-lg transition shrink-0 select-none ${
@@ -891,6 +1557,19 @@ const StageItemRow: React.FC<{
             <Eye className="w-3 h-3" />
             Ver imagen
           </button>
+        </div>
+      )}
+
+      {/* Prompt viewer for image stages */}
+      {showPrompt && isImageStage(stageType) && (
+        <div className="w-full my-2">
+          <textarea
+            value={item.generatedPrompt || ''}
+            readOnly
+            rows={calculateRows(item.generatedPrompt || '', 3, 12)}
+            className="w-full text-[10px] px-2 py-1 border border-zinc-200 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 font-mono resize-y"
+            placeholder="El prompt generado aparecerá aquí..."
+          />
         </div>
       )}
 
@@ -1088,6 +1767,190 @@ const StageItemRow: React.FC<{
   );
 }
 
+const NamingEditor: React.FC<{
+  launch: ProductLaunch;
+  stage: LaunchStage;
+  isGenerating?: boolean;
+  disabled?: boolean;
+  onUpdateLaunch: (launchId: number, updates: Partial<ProductLaunch>) => void;
+  onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
+}> = ({ launch, stage, isGenerating, disabled, onUpdateLaunch, onGenerateAi }) => {
+  const [selectedId, setSelectedId] = useState<string | null>(stage.items[0]?.id ?? null);
+  const [editingText, setEditingText] = useState<string>(stage.items[0]?.description ?? '');
+
+  const isAccepted = useMemo(() => {
+    const hasChosen = !!launch.chosenName?.trim() && !!launch.chosenPromise?.trim();
+    const oneCompletedItem = stage.items.length === 1 && stage.items[0]?.completed;
+    return hasChosen && oneCompletedItem;
+  }, [launch.chosenName, launch.chosenPromise, stage.items]);
+
+  const promiseWordCount = useMemo(() => {
+    const separator = ' - ';
+    const idx = editingText.indexOf(separator);
+    const promise = idx >= 0 ? editingText.slice(idx + separator.length).trim() : '';
+    return promise.split(/\s+/).filter(Boolean).length;
+  }, [editingText]);
+
+  const promiseTooLong = promiseWordCount > 7;
+
+  useEffect(() => {
+    if (isAccepted) return;
+    const selected = stage.items.find(item => item.id === selectedId);
+    if (selected) {
+      setEditingText(selected.description);
+    } else if (stage.items.length > 0) {
+      setSelectedId(stage.items[0].id);
+      setEditingText(stage.items[0].description);
+    } else {
+      setSelectedId(null);
+      setEditingText('');
+    }
+  }, [stage.items, selectedId, isAccepted]);
+
+  const handleAccept = () => {
+    const trimmed = editingText.trim();
+    if (!trimmed || promiseTooLong) return;
+
+    const separator = ' - ';
+    const idx = trimmed.indexOf(separator);
+    let chosenName = trimmed;
+    let chosenPromise = '';
+    if (idx >= 0) {
+      chosenName = trimmed.slice(0, idx).trim();
+      chosenPromise = trimmed.slice(idx + separator.length).trim();
+    }
+
+    onUpdateLaunch(launch.id, { chosenName, chosenPromise });
+  };
+
+  if (stage.items.length === 0) {
+    return (
+      <div className="px-2 pb-2">
+        <button
+          onClick={() => onGenerateAi?.(launch, 'naming')}
+          disabled={isGenerating || disabled}
+          className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer select-none"
+        >
+          {isGenerating ? (
+            <Loader2 className="w-3 h-3 animate-spin" />
+          ) : (
+            <Sparkles className="w-3 h-3" />
+          )}
+          ✨ Generar Naming con IA
+        </button>
+      </div>
+    );
+  }
+
+  if (isAccepted) {
+    return (
+      <div className="px-2 pb-2">
+        <div className="p-2 bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 rounded-lg flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 block">
+              Elegido
+            </span>
+            <span className="text-xs text-emerald-800 dark:text-emerald-300">
+              {launch.chosenName} — {launch.chosenPromise}
+            </span>
+          </div>
+          <button
+            onClick={() => onGenerateAi?.(launch, 'naming')}
+            disabled={isGenerating || disabled}
+            className="shrink-0 flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer select-none"
+          >
+            {isGenerating ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <RotateCcw className="w-3 h-3" />
+            )}
+            Cambiar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-2 pb-2 space-y-3">
+      <div className="space-y-1.5">
+        {stage.items.map(item => (
+          <label
+            key={item.id}
+            className={`flex items-start gap-2 p-2 rounded-lg border cursor-pointer transition ${
+              selectedId === item.id
+                ? 'bg-indigo-50/60 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800'
+                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
+            }`}
+          >
+            <input
+              type="radio"
+              name={`naming-option-${launch.id}`}
+              checked={selectedId === item.id}
+              onChange={() => setSelectedId(item.id)}
+              className="mt-0.5 shrink-0 accent-indigo-600"
+            />
+            <span className="text-xs text-zinc-700 dark:text-zinc-300 leading-snug">
+              {item.description}
+            </span>
+          </label>
+        ))}
+      </div>
+
+      <div>
+        <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-0.5">
+          Opción seleccionada (editable)
+        </label>
+        <textarea
+          value={editingText}
+          onChange={e => setEditingText(e.target.value)}
+          rows={calculateRows(editingText, 2, 4)}
+          className={`w-full text-[11px] px-2 py-1 border rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y ${
+            promiseTooLong
+              ? 'border-rose-300 dark:border-rose-700'
+              : 'border-zinc-300 dark:border-zinc-700'
+          }`}
+          placeholder="Nombre™ - Promesa del producto"
+        />
+        <p
+          className={`text-[10px] mt-0.5 ${
+            promiseTooLong
+              ? 'text-rose-600 dark:text-rose-400 font-bold'
+              : 'text-zinc-400'
+          }`}
+        >
+          {promiseTooLong
+            ? `La promesa tiene ${promiseWordCount} palabras (máximo 7).`
+            : `Palabras en la promesa: ${promiseWordCount}/7`}
+        </p>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => onGenerateAi?.(launch, 'naming')}
+          disabled={isGenerating || disabled}
+          className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer select-none"
+        >
+          {isGenerating ? (
+            <Loader2 className="w-3 h-3 animate-spin" />
+          ) : (
+            <RotateCcw className="w-3 h-3" />
+          )}
+          Regenerar
+        </button>
+        <button
+          onClick={handleAccept}
+          disabled={promiseTooLong}
+          className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 dark:disabled:bg-emerald-800 rounded-lg transition cursor-pointer select-none"
+        >
+          <Check className="w-3 h-3" />
+          Aceptar
+        </button>
+      </div>
+    </div>
+  );
+};
+
 const AssetsAddItemDropdown: React.FC<{
   stage: LaunchStage;
   blocked: boolean;
@@ -1196,32 +2059,40 @@ const AssetsAddItemDropdown: React.FC<{
 const StageSection: React.FC<{
   stage: LaunchStage;
   launch: ProductLaunch;
+  analysis?: Partial<Analysis>;
+  aiService?: LaunchAiService;
   onToggleItem: (stageId: string, itemId: string) => void;
   onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
   onDeleteItem: (stageId: string, itemId: string) => void;
   onUpdateStage: (stageId: string, updates: Partial<LaunchStage>) => void;
+  onUpdateLaunch?: (launchId: number, updates: Partial<ProductLaunch>) => void;
   onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
   onOpenAiResults?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateImage?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateImageItem?: (item: LaunchStageItem) => void;
+  onShowToast?: (message: string, type?: 'success' | 'error') => void;
   isGenerating?: boolean;
 }> = ({
   stage,
   launch,
+  analysis,
+  aiService,
   onToggleItem,
   onUpdateItem,
   onDeleteItem,
   onUpdateStage,
+  onUpdateLaunch,
   onGenerateAi,
   onGenerateAiItem,
   onOpenAiResults,
   onGenerateImage,
   onGenerateImageItem,
+  onShowToast,
   isGenerating
 }) => {
   const [expanded, setExpanded] = useState(true);
-  const blocked = isStageBlocked(launch.stages, stage);
+  const blocked = isStageBlocked(launch, stage);
   const progress = calcStageProgress(stage);
   const [editingDeadline, setEditingDeadline] = useState(false);
   const [editingAssignee, setEditingAssignee] = useState(false);
@@ -1236,7 +2107,7 @@ const StageSection: React.FC<{
   }, [notification]);
 
   return (
-    <div className={`relative border border-zinc-200 dark:border-zinc-800 rounded-xl transition-all ${blocked ? 'opacity-70' : ''} ${stage.completed ? 'border-emerald-200 dark:border-emerald-900' : ''}`}>
+    <div data-testid={`stage-${stage.type}`} className={`relative border border-zinc-200 dark:border-zinc-800 rounded-xl transition-all ${blocked ? 'opacity-70' : ''} ${stage.completed ? 'border-emerald-200 dark:border-emerald-900' : ''}`}>
       {/* Stage header */}
       <div
         className={`flex items-center justify-between px-3 py-2 cursor-pointer transition-colors ${stage.completed ? 'bg-emerald-50/50 dark:bg-emerald-950/10' : 'bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100 dark:hover:bg-zinc-800/40'}`}
@@ -1267,7 +2138,7 @@ const StageSection: React.FC<{
                       onGenerateAi(launch, stage.type);
                     }
                   }}
-                  disabled={isGenerating}
+                  disabled={isGenerating || blocked}
                   className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {launch.aiResults?.[stage.type] ? (
@@ -1277,17 +2148,19 @@ const StageSection: React.FC<{
                   )}
                   {launch.aiResults?.[stage.type] ? 'Regenerar' : 'Generar'}
                 </button>
-                <button
-                  onClick={e => {
-                    e.stopPropagation();
-                    onOpenAiResults(launch, stage.type);
-                  }}
-                  disabled={isGenerating}
-                  className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <Eye className="w-3 h-3" />
-                  Ver resultado
-                </button>
+                {stage.type !== 'mercado' && (
+                  <button
+                    onClick={e => {
+                      e.stopPropagation();
+                      onOpenAiResults(launch, stage.type);
+                    }}
+                    disabled={isGenerating}
+                    className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <Eye className="w-3 h-3" />
+                    Ver resultado
+                  </button>
+                )}
                 {stage.type === 'assets' && stage.items.length > 0 && (
                   (() => {
                     const { copTotal, otherItems } = calcAssetsInvestment(stage.items, launch.country);
@@ -1361,72 +2234,112 @@ const StageSection: React.FC<{
               )}
 
               {/* Stage metadata */}
-              <div className="flex items-center gap-2 px-2 pb-1">
-                {/* Deadline */}
-                {editingDeadline ? (
-                  <div className="flex gap-1 items-center">
-                    <Calendar className="w-3 h-3 text-zinc-400" />
-                    <input
-                      type="date"
-                      value={stage.deadline || ''}
-                      onChange={e => {
-                        onUpdateStage(stage.id, { deadline: e.target.value });
-                        setEditingDeadline(false);
-                      }}
-                      className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800"
-                      autoFocus
-                    />
-                    <button onClick={() => setEditingDeadline(false)} className="p-0.5 text-zinc-400 cursor-pointer"><X className="w-3 h-3" /></button>
-                  </div>
-                ) : (
-                  <button onClick={() => setEditingDeadline(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
-                    <Calendar className="w-3 h-3" />
-                    {stage.deadline ? formatDate(stage.deadline) : 'Agregar date límite'}
-                  </button>
-                )}
+              {stage.type !== 'mercado' && (
+                <div className="flex items-center gap-2 px-2 pb-1">
+                  {/* Deadline */}
+                  {editingDeadline ? (
+                    <div className="flex gap-1 items-center">
+                      <Calendar className="w-3 h-3 text-zinc-400" />
+                      <input
+                        type="date"
+                        value={stage.deadline || ''}
+                        onChange={e => {
+                          onUpdateStage(stage.id, { deadline: e.target.value });
+                          setEditingDeadline(false);
+                        }}
+                        className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800"
+                        autoFocus
+                      />
+                      <button onClick={() => setEditingDeadline(false)} className="p-0.5 text-zinc-400 cursor-pointer"><X className="w-3 h-3" /></button>
+                    </div>
+                  ) : (
+                    <button onClick={() => setEditingDeadline(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
+                      <Calendar className="w-3 h-3" />
+                      {stage.deadline ? formatDate(stage.deadline) : 'Agregar date límite'}
+                    </button>
+                  )}
 
-                {/* Ejecutor */}
-                {editingAssignee ? (
-                  <div className="flex gap-1 items-center">
-                    <span className="text-[10px] text-zinc-400">👤</span>
-                    <input
-                      type="text"
-                      value={stage.assignee || ''}
-                      onChange={e => {
-                        onUpdateStage(stage.id, { assignee: e.target.value });
-                      }}
-                      onKeyDown={e => { if (e.key === 'Enter') setEditingAssignee(false); if (e.key === 'Escape') setEditingAssignee(false); }}
-                      className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 w-24"
-                      autoFocus
-                      placeholder="Nombre"
-                    />
-                    <button onClick={() => setEditingAssignee(false)} className="p-0.5 text-zinc-400 cursor-pointer"><X className="w-3 h-3" /></button>
-                  </div>
-                ) : (
-                  <button onClick={() => setEditingAssignee(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
-                    <span>👤</span>
-                    {stage.assignee || 'Asignar'}
-                  </button>
-                )}
-              </div>
+                  {/* Ejecutor */}
+                  {editingAssignee ? (
+                    <div className="flex gap-1 items-center">
+                      <span className="text-[10px] text-zinc-400">👤</span>
+                      <input
+                        type="text"
+                        value={stage.assignee || ''}
+                        onChange={e => {
+                          onUpdateStage(stage.id, { assignee: e.target.value });
+                        }}
+                        onKeyDown={e => { if (e.key === 'Enter') setEditingAssignee(false); if (e.key === 'Escape') setEditingAssignee(false); }}
+                        className="text-[10px] px-1 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 w-24"
+                        autoFocus
+                        placeholder="Nombre"
+                      />
+                      <button onClick={() => setEditingAssignee(false)} className="p-0.5 text-zinc-400 cursor-pointer"><X className="w-3 h-3" /></button>
+                    </div>
+                  ) : (
+                    <button onClick={() => setEditingAssignee(true)} className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-indigo-500 transition-colors cursor-pointer">
+                      <span>👤</span>
+                      {stage.assignee || 'Asignar'}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Naming editor */}
+              {stage.type === 'naming' && onUpdateLaunch && (
+                <NamingEditor
+                  launch={launch}
+                  stage={stage}
+                  isGenerating={isGenerating}
+                  disabled={blocked}
+                  onUpdateLaunch={onUpdateLaunch}
+                  onGenerateAi={onGenerateAi}
+                />
+              )}
 
               {/* Items */}
-              <div className="space-y-0.5">
-                {stage.items.map(item =>
-                  stage.type === 'assets' ? (
-                    item.itemType === 'checklist' ? (
-                      <ChecklistItemRow
+              {stage.type !== 'naming' && (
+                <div className="space-y-0.5">
+                  {stage.items.map(item =>
+                    stage.type === 'assets' ? (
+                      item.itemType === 'checklist' ? (
+                        <ChecklistItemRow
+                          key={item.id}
+                          item={item}
+                          stageId={stage.id}
+                          onToggle={onToggleItem}
+                          onUpdateItem={onUpdateItem}
+                          onDeleteItem={onDeleteItem}
+                          blocked={blocked}
+                          autoEdit={item.id === lastCreatedItemId}
+                        />
+                      ) : (
+                        <AssetItemRow
+                          key={item.id}
+                          item={item}
+                          stageId={stage.id}
+                          launch={launch}
+                          onToggle={onToggleItem}
+                          onUpdateItem={onUpdateItem}
+                          onDeleteItem={onDeleteItem}
+                          blocked={blocked}
+                          autoEdit={item.id === lastCreatedItemId}
+                          onGenerateAiItem={onGenerateAiItem}
+                        />
+                      )
+                    ) : stage.type === 'mercado' ? (
+                      <MarketStudyItemRow
                         key={item.id}
                         item={item}
                         stageId={stage.id}
+                        launch={launch}
                         onToggle={onToggleItem}
                         onUpdateItem={onUpdateItem}
-                        onDeleteItem={onDeleteItem}
                         blocked={blocked}
-                        autoEdit={item.id === lastCreatedItemId}
+                        onGenerateAiItem={onGenerateAiItem}
                       />
-                    ) : (
-                      <AssetItemRow
+                    ) : stage.type === 'copy' ? (
+                      <AdCopyItemRow
                         key={item.id}
                         item={item}
                         stageId={stage.id}
@@ -1435,29 +2348,31 @@ const StageSection: React.FC<{
                         onUpdateItem={onUpdateItem}
                         onDeleteItem={onDeleteItem}
                         blocked={blocked}
-                        autoEdit={item.id === lastCreatedItemId}
                         onGenerateAiItem={onGenerateAiItem}
                       />
+                    ) : (
+                      <StageItemRow
+                        key={item.id}
+                        item={item}
+                        stageId={stage.id}
+                        launch={launch}
+                        stageType={stage.type}
+                        analysis={analysis}
+                        aiService={aiService}
+                        onToggle={onToggleItem}
+                        onUpdateItem={onUpdateItem}
+                        onDeleteItem={onDeleteItem}
+                        blocked={blocked}
+                        autoEdit={item.id === lastCreatedItemId}
+                        onGenerateImage={onGenerateImageItem}
+                        onGenerateAi={onGenerateAi}
+                        onGenerateAiItem={onGenerateAiItem}
+                        onShowToast={onShowToast}
+                      />
                     )
-                  ) : (
-                    <StageItemRow
-                      key={item.id}
-                      item={item}
-                      stageId={stage.id}
-                      launch={launch}
-                      stageType={stage.type}
-                      onToggle={onToggleItem}
-                      onUpdateItem={onUpdateItem}
-                      onDeleteItem={onDeleteItem}
-                      blocked={blocked}
-                      autoEdit={item.id === lastCreatedItemId}
-                      onGenerateImage={onGenerateImageItem}
-                      onGenerateAi={onGenerateAi}
-                      onGenerateAiItem={onGenerateAiItem}
-                    />
-                  )
-                )}
-              </div>
+                  )}
+                </div>
+              )}
 
               {/* Add item dropdown — shows toast if there's a pending item without description */}
               {!blocked && stage.type === 'assets' && (
@@ -1479,7 +2394,7 @@ const StageSection: React.FC<{
                 </>
               )}
 
-              {!blocked && stage.type !== 'assets' && (
+              {!blocked && stage.type !== 'assets' && stage.type !== 'naming' && stage.type !== 'mercado' && (
                 <>
                   <button
                     onClick={() => {
@@ -1689,7 +2604,8 @@ export default function ProductLaunchPanel({
 
     setInternalLoading(true);
     try {
-      const data = await getLaunches();
+      // Normalize stage ordering (ad-copy insertion) on every uncontrolled load.
+      const data = await loadLaunchesWithMigration();
       setInternalLaunches(data);
     } catch (err) {
       console.error('Error loading launches:', err);
@@ -1833,6 +2749,73 @@ export default function ProductLaunchPanel({
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
   }, [launches, expandedId, setLaunches]);
 
+  // Expanded launch
+  const expandedLaunch = useMemo(() => launches.find(l => l.id === expandedId), [launches, expandedId]);
+
+  // Resolve analysis for a launch
+  const getAnalysisForLaunch = useCallback((launch: ProductLaunch): Partial<Analysis> | null => {
+    const analysis = analyses.find(a => a.id === launch.analysisId);
+    return analysis || null;
+  }, [analyses]);
+
+  // Update launch-level fields from the naming stage editor
+  const handleUpdateLaunch = useCallback(async (launchId: number, updates: Partial<ProductLaunch>) => {
+    const launch = launches.find(l => l.id === launchId);
+    if (!launch) return;
+
+    const updatedLaunch = { ...launch, ...updates };
+    const chosenName = updatedLaunch.chosenName?.trim() ?? '';
+    const chosenPromise = updatedLaunch.chosenPromise?.trim() ?? '';
+    const namingCompleted = !!chosenName && !!chosenPromise;
+
+    const updatedStages = updatedLaunch.stages.map(stage => {
+      if (stage.type !== 'naming') return stage;
+
+      if (namingCompleted) {
+        const acceptedItem: LaunchStageItem = {
+          id: generateId(),
+          description: `${chosenName} - ${chosenPromise}`,
+          completed: true,
+          source: 'ai'
+        };
+        return { ...stage, items: [acceptedItem], completed: true };
+      }
+
+      return { ...stage, completed: namingCompleted };
+    });
+
+    let updated = { ...updatedLaunch, stages: updatedStages, totalCost: calcTotalCost(updatedStages) };
+    await saveLaunch(updated);
+    setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+
+    // Trigger ADN Visual automatically after naming is accepted if not already generated.
+    if (namingCompleted && !updated.visualIdentity && aiService) {
+      const analysis = getAnalysisForLaunch(updated);
+      if (analysis) {
+        setGeneratingLaunchId(updated.id);
+        setAiProgress({ stage: 'naming', message: 'Generando ADN Visual...', progress: 0 });
+
+        try {
+          const visualIdentity = await aiService.generateVisualIdentity(updated, analysis, (subProgress, message) => {
+            setAiProgress({ stage: 'naming', message, progress: subProgress });
+          });
+
+          updated = { ...updated, visualIdentity };
+          updated = addLogEntry(updated, 'Identidad visual generada');
+
+          await saveLaunch(updated);
+          setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+          onShowToast?.('Identidad visual generada correctamente');
+        } catch (err: any) {
+          onShowToast?.(err.message || 'Error al generar la identidad visual', 'error');
+        } finally {
+          setGeneratingLaunchId(null);
+          setAiProgress(null);
+        }
+      }
+    }
+  }, [launches, setLaunches, aiService, getAnalysisForLaunch, onShowToast]);
+
   // Change launch status
   const handleChangeStatus = useCallback(async (newStatus: LaunchStatus) => {
     const launch = launches.find(l => l.id === expandedId);
@@ -1873,17 +2856,51 @@ export default function ProductLaunchPanel({
     setLaunches(prev => prev.map(l => l.id === launchId ? updated : l));
   }, [launches, setLaunches]);
 
-  // Expanded launch
-  const expandedLaunch = useMemo(() => launches.find(l => l.id === expandedId), [launches, expandedId]);
+  /**
+   * Regenerate a single piece of the studio (one asset angle, one cover, or
+   * one landing section). Cheaper than a full studio regeneration and
+   * preserves edits in other stages.
+   */
+  const handleRegeneratePiece = useCallback(
+    async (launch: ProductLaunch, piece: { type: 'asset' | 'cover' | 'landing'; index: number }) => {
+      if (!aiService) {
+        onShowToast?.('Servicio de IA no disponible', 'error');
+        return;
+      }
+      const analysis = getAnalysisForLaunch(launch);
+      if (!analysis) {
+        onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
+        return;
+      }
 
-  // Resolve analysis for a launch
-  const getAnalysisForLaunch = useCallback((launch: ProductLaunch): Partial<Analysis> | null => {
-    const analysis = analyses.find(a => a.id === launch.analysisId);
-    return analysis || null;
-  }, [analyses]);
+      setGeneratingLaunchId(launch.id);
+      setAiProgress({
+        stage: 'naming',
+        message: `Regenerando pieza ${piece.type}[${piece.index}]...`,
+        progress: 0,
+      });
 
-  // Generate all AI stages in cascade
-  const handleGenerateAllAi = useCallback(async (launch: ProductLaunch) => {
+      try {
+        const patch = await aiService.regeneratePiece(launch, analysis, piece, (subProgress, message) => {
+          setAiProgress({ stage: 'naming', message, progress: subProgress });
+        });
+        const updated: ProductLaunch = applyStudioPatch(launch, patch);
+
+        await saveLaunch(updated);
+        setLaunches((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+        onShowToast?.('Pieza regenerada correctamente');
+      } catch (err: any) {
+        onShowToast?.(err.message || 'Error al regenerar la pieza', 'error');
+      } finally {
+        setGeneratingLaunchId(null);
+        setAiProgress(null);
+      }
+    },
+    [aiService, getAnalysisForLaunch, onShowToast, setLaunches]
+  );
+
+  // Four-stage pipeline handlers
+  const handleGenerateMarketStudy = useCallback(async (launch: ProductLaunch) => {
     if (!aiService) {
       onShowToast?.('Servicio de IA no disponible', 'error');
       return;
@@ -1902,36 +2919,32 @@ export default function ProductLaunchPanel({
     setAiProgress({ stage: 'mercado', message: 'Generando Estudio de Mercado...', progress: 0 });
 
     try {
-      const results = await aiService.generateAll(launch, analysis, progress => {
-        setAiProgress({
-          stage: progress.stage,
-          message: progress.message,
-          progress: progress.progress
-        });
+      const { content, insight } = await aiService.generateMarketStudy(launch, analysis, (subProgress, message) => {
+        setAiProgress({ stage: 'mercado', message, progress: subProgress });
       });
 
-      let updated: ProductLaunch = { ...launch, aiResults: results };
-      AI_STAGE_TYPES.forEach(stage => {
-        const content = results[stage];
-        if (content && content.trim().length > 0) {
-          updated = applyAiResultToStage(updated, stage, content);
-        }
-      });
-      updated = addLogEntry(updated, 'Generación con IA completada', 'Todas las etapas generadas en cascada');
+      let updated = applyMarketInsightToLaunch(launch, insight);
+      updated = {
+        ...updated,
+        aiResults: {
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
+          mercado: marketInsightToContent(insight, launch.productName),
+        },
+      };
+      updated = addLogEntry(updated, 'IA generada: Estudio de Mercado', 'mercado');
 
       await saveLaunch(updated);
       setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
-      onShowToast?.('Contenido IA generado correctamente');
+      onShowToast?.('Estudio de Mercado generado correctamente');
     } catch (err: any) {
       onShowToast?.(err.message || 'Error al generar con IA', 'error');
     } finally {
       setGeneratingLaunchId(null);
       setAiProgress(null);
     }
-  }, [aiService, getAnalysisForLaunch, launches, onShowToast, setLaunches]);
+  }, [aiService, aiConfig, getAnalysisForLaunch, onShowToast, setLaunches]);
 
-  // Generate a single AI stage
-  const handleGenerateStageAi = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage) => {
+  const handleGenerateNaming = useCallback(async (launch: ProductLaunch) => {
     if (!aiService) {
       onShowToast?.('Servicio de IA no disponible', 'error');
       return;
@@ -1947,31 +2960,345 @@ export default function ProductLaunchPanel({
     }
 
     setGeneratingLaunchId(launch.id);
-    setAiProgress({ stage, message: `Generando ${STAGE_LABELS[stage]}...`, progress: 0 });
+    setAiProgress({ stage: 'naming', message: 'Generando Naming & Promesa...', progress: 0 });
 
     try {
-      const content = await aiService.generateStage(stage, launch, analysis, (subProgress, message) => {
-        setAiProgress({ stage, message, progress: subProgress });
+      const options = await aiService.generateNaming(launch, analysis, (subProgress, message) => {
+        setAiProgress({ stage: 'naming', message, progress: subProgress });
       });
-      const results: AiGeneratedContent = {
-        ...(launch.aiResults || { mercado: '', assets: '', covers: '', landing: '' }),
-        [stage]: content
-      };
 
-      let updated: ProductLaunch = { ...launch, aiResults: results };
-      updated = applyAiResultToStage(updated, stage, content);
-      updated = addLogEntry(updated, `IA generada: ${STAGE_LABELS[stage]}`, stage);
+      let updated = applyNamingOptionsToLaunch(launch, options);
+      const aiContent = options.map((opt, i) => `${i + 1}. ${opt.name} - ${opt.promise}${opt.rationale ? `\n${opt.rationale}` : ''}`).join('\n\n');
+      updated = {
+        ...updated,
+        aiResults: {
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
+          naming: aiContent,
+        },
+      };
+      updated = addLogEntry(updated, 'IA generada: Naming & Promesa', 'naming');
 
       await saveLaunch(updated);
       setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
-      onShowToast?.(`${STAGE_LABELS[stage]} generado correctamente`);
+      onShowToast?.('Opciones de naming generadas. Elegí una para continuar.');
     } catch (err: any) {
       onShowToast?.(err.message || 'Error al generar con IA', 'error');
     } finally {
       setGeneratingLaunchId(null);
       setAiProgress(null);
     }
-  }, [aiService, getAnalysisForLaunch, launches, onShowToast, setLaunches]);
+  }, [aiService, aiConfig, getAnalysisForLaunch, onShowToast, setLaunches]);
+
+  const handleGenerateAssets = useCallback(async (launch: ProductLaunch) => {
+    if (!aiService) {
+      onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    if (aiConfig && !isTextProviderConfigured(aiConfig, aiConfig.selectedTextProvider)) {
+      onShowToast?.('El proveedor de IA de texto seleccionado no está configurado', 'error');
+      return;
+    }
+    const analysis = getAnalysisForLaunch(launch);
+    if (!analysis) {
+      onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
+      return;
+    }
+
+    setGeneratingLaunchId(launch.id);
+    setAiProgress({ stage: 'assets', message: 'Generando Assets Creativos...', progress: 0 });
+
+    try {
+      const items = await aiService.generateAssets(launch, analysis, (subProgress, message) => {
+        setAiProgress({ stage: 'assets', message, progress: subProgress });
+      });
+
+      let updated = applyAssetsToLaunch(launch, items);
+      const aiContent = items.map(item => item.aiContent || item.description).join('\n\n---\n\n');
+      updated = {
+        ...updated,
+        aiResults: {
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
+          assets: aiContent,
+        },
+      };
+      // Ensure each asset item only stores its own aiContent, not the full stage content.
+      updated = {
+        ...updated,
+        stages: updated.stages.map(stage =>
+          stage.type !== 'assets'
+            ? stage
+            : {
+                ...stage,
+                items: stage.items.map(item =>
+                  item.source === 'ai'
+                    ? {
+                        ...item,
+                        aiContent:
+                          items.find(
+                            generated =>
+                              generated.description === item.description
+                          )?.aiContent || item.aiContent,
+                      }
+                    : item
+                ),
+              }
+        ),
+      };
+      updated = addLogEntry(updated, 'IA generada: Assets Creativos', 'assets');
+
+      await saveLaunch(updated);
+      setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+      onShowToast?.('Assets Creativos generados correctamente');
+    } catch (err: any) {
+      onShowToast?.(err.message || 'Error al generar con IA', 'error');
+    } finally {
+      setGeneratingLaunchId(null);
+      setAiProgress(null);
+    }
+  }, [aiService, aiConfig, getAnalysisForLaunch, onShowToast, setLaunches]);
+
+  const handleGenerateCopy = useCallback(async (launch: ProductLaunch) => {
+    if (!aiService) {
+      onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    if (aiConfig && !isTextProviderConfigured(aiConfig, aiConfig.selectedTextProvider)) {
+      onShowToast?.('El proveedor de IA de texto seleccionado no está configurado', 'error');
+      return;
+    }
+    const analysis = getAnalysisForLaunch(launch);
+    if (!analysis) {
+      onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
+      return;
+    }
+
+    setGeneratingLaunchId(launch.id);
+    setAiProgress({ stage: 'copy', message: 'Generando Ad Copy...', progress: 0 });
+
+    try {
+      const items = await aiService.generateCopy(launch, analysis, (subProgress, message) => {
+        setAiProgress({ stage: 'copy', message, progress: subProgress });
+      });
+
+      let updated = applyCopyToLaunch(launch, items);
+      const aiContent = items.map(item => item.aiContent || item.description).join('\n\n---\n\n');
+      updated = {
+        ...updated,
+        aiResults: {
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
+          copy: aiContent,
+        },
+      };
+      // Ensure each copy item only stores its own aiContent, not the full stage content.
+      updated = {
+        ...updated,
+        stages: updated.stages.map(stage =>
+          stage.type !== 'copy'
+            ? stage
+            : {
+                ...stage,
+                items: stage.items.map(item =>
+                  item.source === 'ai'
+                    ? {
+                        ...item,
+                        aiContent:
+                          items.find(
+                            generated =>
+                              generated.description === item.description
+                          )?.aiContent || item.aiContent,
+                      }
+                    : item
+                ),
+              }
+        ),
+      };
+      updated = addLogEntry(updated, 'IA generada: Ad Copy', 'copy');
+
+      await saveLaunch(updated);
+      setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+      onShowToast?.('Ad Copy generado correctamente');
+    } catch (err: any) {
+      onShowToast?.(err.message || 'Error al generar con IA', 'error');
+    } finally {
+      setGeneratingLaunchId(null);
+      setAiProgress(null);
+    }
+  }, [aiService, aiConfig, getAnalysisForLaunch, onShowToast, setLaunches]);
+
+  const handleGenerateLanding = useCallback(async (launch: ProductLaunch) => {
+    if (!aiService) {
+      onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    if (aiConfig && !isTextProviderConfigured(aiConfig, aiConfig.selectedTextProvider)) {
+      onShowToast?.('El proveedor de IA de texto seleccionado no está configurado', 'error');
+      return;
+    }
+    const analysis = getAnalysisForLaunch(launch);
+    if (!analysis) {
+      onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
+      return;
+    }
+
+    setGeneratingLaunchId(launch.id);
+    setAiProgress({ stage: 'landing', message: 'Generando Landing Page...', progress: 0 });
+
+    try {
+      const items = await aiService.generateLanding(launch, analysis, (subProgress, message) => {
+        setAiProgress({ stage: 'landing', message, progress: subProgress });
+      });
+
+      let updated = applyLandingToLaunch(launch, items);
+      const aiContent = items.map(item => item.aiContent || item.description).join('\n\n---\n\n');
+      updated = {
+        ...updated,
+        aiResults: {
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
+          landing: aiContent,
+        },
+      };
+      // Ensure each landing item only stores its own aiContent, not the full stage content.
+      updated = {
+        ...updated,
+        stages: updated.stages.map(stage =>
+          stage.type !== 'landing'
+            ? stage
+            : {
+                ...stage,
+                items: stage.items.map(item =>
+                  item.source === 'ai'
+                    ? {
+                        ...item,
+                        aiContent:
+                          items.find(
+                            generated =>
+                              generated.description === item.description
+                          )?.aiContent || item.aiContent,
+                      }
+                    : item
+                ),
+              }
+        ),
+      };
+      updated = addLogEntry(updated, 'IA generada: Landing Page', 'landing');
+
+      await saveLaunch(updated);
+      setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+      onShowToast?.('Landing Page generada correctamente');
+    } catch (err: any) {
+      onShowToast?.(err.message || 'Error al generar con IA', 'error');
+    } finally {
+      setGeneratingLaunchId(null);
+      setAiProgress(null);
+    }
+  }, [aiService, aiConfig, getAnalysisForLaunch, onShowToast, setLaunches]);
+
+  const handleGenerateCovers = useCallback(async (launch: ProductLaunch) => {
+    if (!aiService) {
+      onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    if (aiConfig && !isTextProviderConfigured(aiConfig, aiConfig.selectedTextProvider)) {
+      onShowToast?.('El proveedor de IA de texto seleccionado no está configurado', 'error');
+      return;
+    }
+    const analysis = getAnalysisForLaunch(launch);
+    if (!analysis) {
+      onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
+      return;
+    }
+
+    setGeneratingLaunchId(launch.id);
+    setAiProgress({ stage: 'covers', message: 'Generando Covers...', progress: 0 });
+
+    try {
+      const covers = await aiService.generateCovers(launch, analysis, (subProgress, message) => {
+        setAiProgress({ stage: 'covers', message, progress: subProgress });
+      });
+
+      console.log('[ProductLaunch] generated covers:', covers.map(c => ({ angle: c.angle, imagePrompt: c.imagePrompt, imagePromptEn: c.imagePromptEn })));
+
+      let updated = applyCoversToLaunch(launch, covers);
+      const aiContent = covers.map(cover => {
+        const item = coversToItems([cover])[0];
+        return item.aiContent || item.description;
+      }).join('\n\n---\n\n');
+      updated = {
+        ...updated,
+        aiResults: {
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
+          covers: aiContent,
+        },
+      };
+      // Ensure each cover item only stores its own aiContent, not the full stage content.
+      // Match by normalized angle name because default items use "Cover - [Ángulo]" while
+      // generated specs use just "[Ángulo]".
+      const generatedCoverItems = covers.map(cover => coversToItems([cover])[0]);
+      updated = {
+        ...updated,
+        stages: updated.stages.map(stage =>
+          stage.type !== 'covers'
+            ? stage
+            : {
+                ...stage,
+                items: stage.items.map(item => {
+                  if (item.source !== 'ai') return item;
+                  const itemTitle = normalizeTitle(item.description);
+                  const generated = generatedCoverItems.find(g => {
+                    const gTitle = normalizeTitle(g.description);
+                    return gTitle === itemTitle || itemTitle.includes(gTitle) || gTitle.includes(itemTitle);
+                  });
+                  return generated
+                    ? {
+                        ...item,
+                        aiContent: generated.aiContent || item.aiContent,
+                        imagePrompt: generated.imagePrompt,
+                        imagePromptEn: generated.imagePromptEn,
+                      }
+                    : item;
+                }),
+              }
+        ),
+      };
+      updated = addLogEntry(updated, 'IA generada: Covers', 'covers');
+
+      const finalCoversStage = updated.stages.find(s => s.type === 'covers');
+      console.log('[ProductLaunch] saved covers stage items:', finalCoversStage?.items.map(i => ({
+        id: i.id,
+        description: i.description,
+        source: i.source,
+        imagePrompt: i.imagePrompt,
+        imagePromptEn: i.imagePromptEn,
+        aiContentPreview: i.aiContent?.slice(0, 100),
+      })));
+
+      await saveLaunch(updated);
+      setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+      onShowToast?.('Covers generados correctamente');
+    } catch (err: any) {
+      onShowToast?.(err.message || 'Error al generar con IA', 'error');
+    } finally {
+      setGeneratingLaunchId(null);
+      setAiProgress(null);
+    }
+  }, [aiService, aiConfig, getAnalysisForLaunch, onShowToast, setLaunches]);
+
+  const handleGeneratePipelineStage = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage) => {
+    switch (stage) {
+      case 'mercado':
+        return handleGenerateMarketStudy(launch);
+      case 'naming':
+        return handleGenerateNaming(launch);
+      case 'assets':
+        return handleGenerateAssets(launch);
+      case 'copy':
+        return handleGenerateCopy(launch);
+      case 'landing':
+        return handleGenerateLanding(launch);
+      case 'covers':
+        return handleGenerateCovers(launch);
+    }
+  }, [handleGenerateMarketStudy, handleGenerateNaming, handleGenerateAssets, handleGenerateCopy, handleGenerateLanding, handleGenerateCovers]);
 
   // Generate a single AI item inside a stage
   const handleGenerateStageItem = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => {
@@ -2024,6 +3351,13 @@ export default function ProductLaunchPanel({
     }
     const stageObj = launch.stages.find(s => s.type === stage);
     const items = stageObj?.items.filter(i => i.description) ?? [];
+    console.log('[ProductLaunch] opening batch image modal for stage', stage, 'with items:', items.map(i => ({
+      id: i.id,
+      description: i.description,
+      imagePrompt: i.imagePrompt,
+      imagePromptEn: i.imagePromptEn,
+      aiContentPreview: i.aiContent?.slice(0, 100),
+    })));
     if (items.length === 0) {
       onShowToast?.('No hay items con descripción para generar imágenes', 'error');
       return;
@@ -2033,6 +3367,13 @@ export default function ProductLaunchPanel({
 
   // Open image generation modal - SINGLE mode (one item)
   const handleGenerateImageItem = useCallback((launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => {
+    console.log('[ProductLaunch] opening single image modal for item:', {
+      id: item.id,
+      description: item.description,
+      imagePrompt: item.imagePrompt,
+      imagePromptEn: item.imagePromptEn,
+      aiContentPreview: item.aiContent?.slice(0, 100),
+    });
     setImageGenModal({ mode: 'single', launch, stage, items: [item] });
   }, []);
 
@@ -2066,12 +3407,17 @@ export default function ProductLaunchPanel({
   // Save edited AI content from modal
   const handleSaveAiContent = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage, content: string) => {
     const results: AiGeneratedContent = {
-      ...(launch.aiResults || { mercado: '', assets: '', covers: '', landing: '' }),
+      ...(launch.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
       [stage]: content
     };
 
     let updated: ProductLaunch = { ...launch, aiResults: results };
     updated = applyAiResultToStage(updated, stage, content);
+
+    if (stage === 'mercado') {
+      updated = { ...updated, marketInsight: parseMarketInsight(content) };
+    }
+
     updated = addLogEntry(updated, `Resultado IA actualizado: ${STAGE_LABELS[stage]}`, stage);
 
     await saveLaunch(updated);
@@ -2290,14 +3636,6 @@ export default function ProductLaunchPanel({
                         <ProgressBar progress={calcTotalProgress(launch.stages)} />
                       </div>
                       <button
-                        onClick={(e) => { e.stopPropagation(); handleGenerateAllAi(launch); }}
-                        disabled={generatingLaunchId === launch.id}
-                        className="px-3 py-1.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-xl hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <Sparkles className="w-3 h-3" />
-                        Generar con IA
-                      </button>
-                      <button
                         onClick={(e) => { e.stopPropagation(); handleOpenAiResults(launch, 'mercado'); }}
                         disabled={generatingLaunchId === launch.id}
                         className="px-3 py-1.5 text-[10px] font-bold text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-700 transition flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
@@ -2384,16 +3722,20 @@ export default function ProductLaunchPanel({
                               key={stage.id}
                               stage={stage}
                               launch={expandedLaunch}
+                              analysis={getAnalysisForLaunch(expandedLaunch)}
+                              aiService={aiService ?? undefined}
                               onToggleItem={handleToggleItem}
                               onUpdateItem={handleUpdateItem}
                               onDeleteItem={handleRequestDeleteItem}
                               onUpdateStage={handleUpdateStage}
-                              onGenerateAi={handleGenerateStageAi}
+                              onUpdateLaunch={handleUpdateLaunch}
+                              onGenerateAi={handleGeneratePipelineStage}
                               onGenerateAiItem={handleGenerateStageItem}
                               onOpenAiResults={handleOpenAiResults}
-                              onGenerateImage={handleGenerateImage}
-                              onGenerateImageItem={(item) => handleGenerateImageItem(expandedLaunch, stage.type as LaunchAiStage, item)}
-                              isGenerating={generatingLaunchId === expandedLaunch.id}
+                               onGenerateImage={handleGenerateImage}
+                               onGenerateImageItem={(item) => handleGenerateImageItem(expandedLaunch, stage.type as LaunchAiStage, item)}
+                               onShowToast={onShowToast}
+                               isGenerating={generatingLaunchId === expandedLaunch.id}
                             />
                           ))
                         }
@@ -2468,8 +3810,12 @@ export default function ProductLaunchPanel({
             items={imageGenModal.items}
             stage={imageGenModal.stage}
             analysis={getAnalysisForLaunch(imageGenModal.launch)}
+            marketInsight={imageGenModal.launch.marketInsight}
+            chosenName={imageGenModal.launch.chosenName}
+            chosenPromise={imageGenModal.launch.chosenPromise}
             imageService={imageGenService!}
             onConfirm={handleImageConfirm}
+            launch={imageGenModal.launch}
           />
         )}
       </AnimatePresence>

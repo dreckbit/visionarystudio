@@ -11,6 +11,7 @@ import {
   getLaunchByAnalysisId,
   getNextLaunchId
 } from '@/db';
+import { migrateLegacyAiResults, loadLaunchesWithMigration } from '@/application/ai/studioMigration';
 
 export interface CreateLaunchOptions {
   stockVerified: boolean;
@@ -28,8 +29,11 @@ export function useLaunches(autoLoad = true) {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await getLaunches();
-      setLaunches(data);
+      // Migrate stage ordering (ad-copy insertion) and legacy aiResults on
+      // every load. Both helpers are idempotent and safe to run repeatedly.
+      const migratedStages = await loadLaunchesWithMigration();
+      const migrated = migratedStages.map((launch) => migrateLegacyAiResults(launch));
+      setLaunches(migrated);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error al cargar lanzamientos';
       setError(message);

@@ -9,8 +9,10 @@ interface LaunchAiProgressProps {
 }
 
 const STAGE_LABELS: Record<LaunchAiStage, string> = {
+  naming: 'Naming & Promesa',
   mercado: 'Estudio de Mercado',
   assets: 'Assets Creativos',
+  copy: 'Ad Copy',
   covers: 'Covers',
   landing: 'Landing Page'
 };

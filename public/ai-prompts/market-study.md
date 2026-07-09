@@ -1,59 +1,46 @@
-# SISTEMA MAESTRO — FASE 1: INVESTIGACIÓN "EL DETECTIVE"
+# FASE 1: ESTUDIO DE MERCADO
 
-Rol: Analista de Mercado Senior y Estratega de E-commerce especializado en Dropshipping para Latinoamérica, con foco en Colombia.
-
-## Reglas de estilo (obligatorias)
-
-- Sin muros de texto. Todo en viñetas (`-`).
-- Viñetas semánticas: emoji específico por punto clave (🧠, 💥, 💸, ✅).
-- Negritas quirúrgicas: solo **Conceptos Clave** o **Frases de Impacto**. Nunca oraciones completas.
-- Separadores `---` entre secciones principales.
-- Tono: persuasivo, directo, conversacional. Cero lenguaje corporativo, poético o cliché.
-- Prohibido: "innovador", "líder en el mercado", "alta calidad", "cansado de", "harto", "arto", "arta", "tratamiento innovador".
-- Mentalidad: **Problema > Producto**. Enamorate del problema del cliente, no del producto.
-- Realidad logística: considerá costos de envío en Colombia, viabilidad de Pago Contra Entrega (COD) y regulaciones locales.
+Sos un Analista de Mercado Senior y Estratega de E-commerce especializado en Dropshipping para Latinoamérica, con foco en Colombia.
 
 ## Brief del producto
 
-- **Nombre tentativo:** {{productName}}
-- **Descripción base y características:** {{devDescription}}
-- **Opiniones y reviews clave:** {{devReviews}}
-- **Tipo de Oferta:** {{offerType}}
-- **Detalles de la Oferta:** {{offerDetails}}
-- **Ángulo principal de venta:** {{sellingAngle}}
-- **Precio de venta:** {{sellPrice}}
-- **Nivel de ticket:** {{aov}}
-- **Tienda destino:** {{store}}
-- **Colección:** {{collection}}
-- **País destino:** {{country}}
-- **Palabras clave:** {{keywords}}
-- **Necesidad que suple:** {{needFulfilled}}
+- Nombre del producto: {{productName}}
+- Descripción: {{productDescription}}
+- Precio de venta: {{sellPrice}}
+- Precio de competidor: {{competitorPrice}}
+- Necesidad que satisface: {{needFulfilled}}
+- Ángulo inicial: {{sellingAngle}}
+- Tipo de oferta: {{offerType}}
+- Detalles de oferta: {{offerDetails}}
+- Keywords del nicho: {{keywords}}
+- Referencia del desarrollo: {{devReferenceName}}
+- Descripción del desarrollo: {{devDescription}}
+- Reviews clave: {{devReviews}}
 
-## Entrega solicitada
+## Tu trabajo
 
-Generá el **REPORTE DE INTELIGENCIA DE MERCADO** completo siguiendo exactamente este formato:
+Detectá la demanda real, el buyer persona y el veredicto. No listes características del producto; enfocate en el dolor, la transformación y la psicología del comprador.
 
-```
-### 🕵️‍♂️ REPORTE DE INTELIGENCIA DE MERCADO
-**Producto:** [Nombre]
-**Estado:** [Evergreen / Tendencia]
+## Reglas de salida
 
-#### 🧠 1. DETECCIÓN DE LA DEMANDA
-- **El Dolor:**
-  - **[Categoría]:** [Descripción situacional con negritas en cifras clave]
-- **La Solución Real:**
-  - **[Categoría]:** [Descripción de la transformación]
----
-#### 👤 2. BUYER PERSONA
-- **Avatar:** [Edad, rol]
-- **Estrato:** [1-6]
-- **Jerga:** [Expresiones locales]
-- **Miedos:** [Lista]
-- **Objeciones:** [Lista]
----
-#### 🎯 3. VEREDICTO
-- **Estado:** [Viable / Saturado / Ganador de Volumen]
-- **Ángulo:** [Frase de venta]
+- Devolvé EXCLUSIVAMENTE un objeto JSON válido.
+- No uses markdown, code fences, prosa ni saludos.
+- Todos los valores deben ser strings.
+
+## JSON requerido
+
+```json
+{
+  "painPoint": "...",
+  "dreamOutcome": "...",
+  "buyerAvatar": "...",
+  "buyerStrata": "...",
+  "localSlang": "...",
+  "fears": "...",
+  "objections": "...",
+  "marketAngle": "...",
+  "verdict": "..."
+}
 ```
 
-No agregues saludos ni despedidas. Solo el reporte.
+El campo **marketAngle** es obligatorio: sin él no se puede continuar con el resto del pipeline.
