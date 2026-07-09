@@ -60,11 +60,46 @@ describe('LaunchAiService', () => {
             'Producto: {{productName}}\nNombre elegido: {{chosenName}}\nPromesa elegida: {{chosenPromise}}\nDolor: {{painPoint}}\nÁngulo de mercado: {{marketAngle}}\nResultado soñado: {{dreamOutcome}}'
         };
       }
+      if (url.includes('ad-copy')) {
+        return {
+          ok: true,
+          text: async () =>
+            'Producto: {{productName}}\nPrecio: {{sellPrice}}\nOferta: {{offerDetails}}\nNombre: {{chosenName}}\nPromesa: {{chosenPromise}}\nAvatar: {{buyerAvatar}}\nÁngulo: {{marketAngle}}\nGanchos:\n- Beneficio: {{assets.angles.benefit.hook}}\n- Testimonio: {{assets.angles.testimonio.hook}}\n- Emocional: {{assets.angles.emocional.hook}}\n- Comparación: {{assets.angles.comparacion.hook}}\n- Validación: {{assets.angles.validacion.hook}}'
+        };
+      }
       if (url.includes('landing-page')) {
         return {
           ok: true,
           text: async () =>
             'Producto: {{productName}}\nNombre elegido: {{chosenName}}\nPromesa elegida: {{chosenPromise}}\nDolor: {{painPoint}}\nÁngulo de mercado: {{marketAngle}}\nResultado soñado: {{dreamOutcome}}\nAvatar: {{buyerAvatar}}\nMiedos: {{fears}}\nObjeciones: {{objections}}\nVeredicto: {{verdict}}'
+        };
+      }
+      if (url.includes('skill-03-adn-visual')) {
+        return {
+          ok: true,
+          text: async () =>
+            'Producto: {{productName}}\nDescripción: {{productDescription}}\nPrecio: {{sellPrice}}\nKeywords: {{keywords}}\nDolor: {{painPoint}}\nAvatar: {{buyerAvatar}}\nEstrato: {{buyerStrata}}\nÁngulo: {{marketAngle}}\nNombre elegido: {{chosenName}}\nReferencias: {{referenceImages}}'
+        };
+      }
+      if (url.includes('skill-06-covers-prompt')) {
+        return {
+          ok: true,
+          text: async () =>
+            'Producto: {{productName}}\nÁngulo: {{coverAngle}}\nHook: {{coverHook}}\nEstilo previo: {{previousCompositionStyle}}\nPaleta: {{visualIdentity.palette.primary}}\nNombre: {{chosenName}}\nAvatar: {{buyerAvatar}}\nReferencias: {{referenceImages}}'
+        };
+      }
+      if (url.includes('skill-06-landing-copy')) {
+        return {
+          ok: true,
+          text: async () =>
+            'Producto: {{productName}}\nSección: {{sectionDescription}}\nNombre: {{chosenName}}\nPromesa: {{chosenPromise}}\nDolor: {{painPoint}}\nAvatar: {{buyerAvatar}}\nPaleta: {{visualIdentity.palette.primary}}\nReferencias: {{referenceImages}}'
+        };
+      }
+      if (url.includes('skill-06-landing-prompt')) {
+        return {
+          ok: true,
+          text: async () =>
+            'Producto: {{productName}}\nSección: {{sectionDescription}}\nCopy: {{generatedJson}}\nPaleta: {{visualIdentity.palette.primary}}\nReferencias: {{referenceImages}}'
         };
       }
       return {
@@ -115,6 +150,14 @@ describe('LaunchAiService', () => {
       const text = await loadPrompt('covers');
       console.log('loaded covers template:', text);
       expect(text).toContain('{{referenceImages}}');
+    });
+
+    it('loads the copy prompt', async () => {
+      const { loadPrompt } = await import('./promptLoaders');
+      const text = await loadPrompt('copy');
+      expect(text).toContain('{{productName}}');
+      expect(text).toContain('{{chosenName}}');
+      expect(text).toContain('{{chosenPromise}}');
     });
 
     it('llama al provider con el request correcto', async () => {
@@ -189,11 +232,12 @@ describe('LaunchAiService', () => {
   });
 
   describe('generateAll', () => {
-    it('genera naming primero y luego las demás etapas', async () => {
+    it('genera naming primero y luego las demás etapas incluyendo copy', async () => {
       (mockProvider.generate as ReturnType<typeof vi.fn>)
         .mockResolvedValueOnce({ content: 'naming result' })
         .mockResolvedValueOnce({ content: 'mercado result' })
         .mockResolvedValueOnce({ content: 'assets result' })
+        .mockResolvedValueOnce({ content: 'copy result' })
         .mockResolvedValueOnce({ content: 'covers result' })
         .mockResolvedValueOnce({ content: 'landing result' });
 
@@ -203,9 +247,10 @@ describe('LaunchAiService', () => {
       expect(results.naming).toBe('naming result');
       expect(results.mercado).toBe('mercado result');
       expect(results.assets).toBe('assets result');
+      expect(results.copy).toBe('copy result');
       expect(results.covers).toBe('covers result');
       expect(results.landing).toBe('landing result');
-      expect(mockProvider.generate).toHaveBeenCalledTimes(5);
+      expect(mockProvider.generate).toHaveBeenCalledTimes(6);
     });
   });
 
@@ -263,6 +308,34 @@ describe('LaunchAiService', () => {
         .calls[0][0];
       expect(request.userPrompt).toContain('Estudio de Mercado');
       expect(request.userPrompt).toContain('Generá el reporte para el item');
+    });
+
+    it('appends an item-scoping instruction for copy', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: 'Copy generado'
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const item: LaunchStageItem = {
+        id: 'item-copy',
+        description: 'Emocional',
+        completed: false
+      };
+
+      const result = await service.generateStageItem(
+        'copy',
+        item,
+        launch,
+        analysis
+      );
+
+      expect(result).toBe('Copy generado');
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.userPrompt).toContain('LáserTrack');
+      expect(request.userPrompt).toContain('Emocional');
+      expect(request.userPrompt).toContain('ÚNICAMENTE el copy');
+      expect(request.images).toBeUndefined();
     });
   });
 
@@ -323,6 +396,32 @@ describe('LaunchAiService', () => {
       expect(result.insight.painPoint).toContain('Frustración');
       expect(result.insight.dreamOutcome).toContain('Paz mental');
       expect(result.insight.buyerAvatar).toBe('Madre costurera amateur, 35-50');
+      expect(result.insight.verdict).toBe('Viable');
+    });
+
+    it('parses a JSON market study response when the model returns JSON', async () => {
+      const marketJson = JSON.stringify({
+        painPoint: 'Coser torcido arruina la prenda',
+        dreamOutcome: 'Acabado profesional en cada costura',
+        buyerAvatar: 'Madre costurera amateur, 35-50',
+        buyerStrata: '3',
+        localSlang: '"pilas", "chévere"',
+        fears: 'Que no sirva, que sea caro',
+        objections: 'Es caro, no sé usarlo',
+        marketAngle: 'Ahorrá tiempo en cada costura',
+        verdict: 'Viable'
+      });
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: marketJson
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const result = await service.generateMarketStudy(launch, analysis);
+
+      expect(result.content).toBe(marketJson);
+      expect(result.insight.marketAngle).toBe('Ahorrá tiempo en cada costura');
+      expect(result.insight.sellingAngle).toBe(result.insight.marketAngle);
+      expect(result.insight.painPoint).toContain('Coser torcido');
       expect(result.insight.verdict).toBe('Viable');
     });
 
@@ -590,6 +689,191 @@ Tono cálido.
       );
       const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
       expect(lastCall[0]).toBe(100);
+    });
+  });
+
+  describe('generateCopy', () => {
+    const copyReport = `### 📝 Copy - Beneficio Específico
+
+**Meta:**
+Beneficio meta copy.
+
+**TikTok:**
+Beneficio tiktok copy.
+
+### 📝 Copy - Emocional
+
+**Meta:**
+Emocional meta copy.
+
+**TikTok:**
+Emocional tiktok copy.
+
+### 📝 Copy - Comparación
+
+**Meta:**
+Comparación meta copy.
+
+**TikTok:**
+Comparación tiktok copy.
+
+### 📝 Copy - Validación
+
+**Meta:**
+Validación meta copy.
+
+**TikTok:**
+Validación tiktok copy.
+
+### 📝 Copy - Testimonio
+
+**Meta:**
+Testimonio meta copy.
+
+**TikTok:**
+Testimonio tiktok copy.`;
+
+    it('loads the copy prompt and calls the provider with gemini-3.1-pro-preview at 0.7', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: copyReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateCopy(launch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.systemPrompt).toContain('Arquitecto de Ventas');
+      expect(request.model).toBe('gemini-3.1-pro-preview');
+      expect(request.temperature).toBe(0.7);
+      expect(request.thinking).toEqual({ level: 'high' });
+      expect(request.maxTokens).toBe(4096);
+      expect(request.images).toBeUndefined();
+      expect(request.userPrompt).toContain('LáserTrack');
+      expect(request.userPrompt).toContain('129.900 COP');
+      expect(request.userPrompt).toContain('Lleva dos paga una');
+    });
+
+    it('parses the response into 5 LaunchStageItem with metaCopy and tiktokCopy', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: copyReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const items = await service.generateCopy(launch, analysis);
+
+      expect(items).toHaveLength(5);
+      expect(items[0].description).toBe('Beneficio Específico');
+      expect(items[0].metaCopy).toContain('Beneficio meta copy');
+      expect(items[0].tiktokCopy).toContain('Beneficio tiktok copy');
+      expect(items[4].description).toBe('Testimonio');
+    });
+
+    it('throws AiValidationError when the response produces no items', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: ''
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateCopy(launch, analysis)).rejects.toThrow(
+        /El resultado de copy no es válido/
+      );
+    });
+
+    it('emits progress events during the call', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: copyReport
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const onProgress = vi.fn();
+      await service.generateCopy(launch, analysis, onProgress);
+
+      const messages = onProgress.mock.calls.map((c) => c[1]);
+      expect(messages).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/Cargando prompt/),
+          expect.stringMatching(/Enviando solicitud/),
+          expect.stringMatching(/Esperando respuesta/),
+          expect.stringMatching(/Procesando resultado/)
+        ])
+      );
+      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
+      expect(lastCall[0]).toBe(100);
+    });
+
+    it('parses a JSON copy response into primaryText, headline, cta, visualHook and caption', async () => {
+      const copyJson = JSON.stringify({
+        adCopy: {
+          meta: {
+            beneficio: { primary_text: 'Beneficio primary text.', headline: 'Beneficio headline.', cta: 'Comprar ahora' },
+            testimonio: { primary_text: 'Testimonio primary text.', headline: 'Testimonio headline.', cta: 'Ver más' },
+            emocional: { primary_text: 'Emocional primary text.', headline: 'Emocional headline.', cta: 'Descubrí más' },
+            comparacion: { primary_text: 'Comparación primary text.', headline: 'Comparación headline.', cta: 'Comparar' },
+            validacion: { primary_text: 'Validación primary text.', headline: 'Validación headline.', cta: 'Confiar' }
+          },
+          tiktok: {
+            beneficio: { caption: 'Caption de beneficio.', hook_visual: 'Hook visual de beneficio.' },
+            testimonio: { caption: 'Caption de testimonio.', hook_visual: 'Hook visual de testimonio.' },
+            emocional: { caption: 'Caption emocional.', hook_visual: 'Hook visual emocional.' },
+            comparacion: { caption: 'Caption comparación.', hook_visual: 'Hook visual comparación.' },
+            validacion: { caption: 'Caption validación.', hook_visual: 'Hook visual validación.' }
+          }
+        }
+      });
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: copyJson
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const items = await service.generateCopy(launch, analysis);
+
+      expect(items).toHaveLength(5);
+      expect(items[0].description).toBe('Beneficio Específico');
+      expect(items[0].primaryText).toBe('Beneficio primary text.');
+      expect(items[0].headline).toBe('Beneficio headline.');
+      expect(items[0].cta).toBe('Comprar ahora');
+      expect(items[0].visualHook).toBe('Hook visual de beneficio.');
+      expect(items[0].caption).toBe('Caption de beneficio.');
+      expect(items[0].metaCopy).toBe('Beneficio primary text.');
+      expect(items[0].tiktokCopy).toBe('Caption de beneficio.');
+    });
+
+    it('injects approved asset hooks into the copy prompt via assets.angles.*.hook', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: copyReport
+      });
+
+      const launchWithAssets = {
+        ...launch,
+        stages: [
+          {
+            id: 's-assets',
+            type: 'assets',
+            name: 'Assets',
+            order: 2,
+            items: [
+              { id: 'a1', description: 'Beneficio Específico', completed: false, hook: 'Resultado visible en días', rationale: 'Transformación concreta' },
+              { id: 'a2', description: 'Testimonio', completed: false, hook: 'Yo también lo dudé', rationale: 'Prueba social' },
+              { id: 'a3', description: 'Emocional', completed: false, hook: 'Paz mental al coser', rationale: 'Calma' },
+              { id: 'a4', description: 'Comparación', completed: false, hook: 'Antes y ahora', rationale: 'Contraste' },
+              { id: 'a5', description: 'Validación', completed: false, hook: 'Más de 5 mil lo usan', rationale: 'Autoridad' }
+            ],
+            completed: false
+          }
+        ]
+      };
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateCopy(launchWithAssets as ProductLaunch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock
+        .calls[0][0];
+      expect(request.userPrompt).toContain('Resultado visible en días');
+      expect(request.userPrompt).toContain('Yo también lo dudé');
+      expect(request.userPrompt).toContain('Paz mental al coser');
+      expect(request.userPrompt).toContain('Antes y ahora');
+      expect(request.userPrompt).toContain('Más de 5 mil lo usan');
     });
   });
 
@@ -1416,6 +1700,359 @@ Golden badge next to laser guide, floating review stars.`;
       await expect(
         service.regeneratePiece(launchWithStudio, analysis, { type: 'cover', index: 0 })
       ).rejects.toBe(providerError);
+    });
+  });
+
+  describe('generateVisualIdentity', () => {
+    const visualIdentityJson = {
+      visualIdentity: {
+        palette: {
+          primary: '#1E40AF',
+          secondary: '#3B82F6',
+          accent: '#F59E0B',
+          text: '#111827',
+        },
+        typography: {
+          display: 'Montserrat',
+          body: 'Inter',
+        },
+        style: 'Premium minimalista',
+        visualAvatar: 'Guía láser metálica sobre tela azul marino, luz cálida lateral, fondo limpio.',
+      },
+    };
+
+    const launchWithChoices = {
+      ...launch,
+      chosenName: 'LáserTrack Pro',
+      chosenPromise: 'Cose recto sin esfuerzo',
+      marketInsight: {
+        painPoint: 'Coser torcido arruina la prenda',
+        dreamOutcome: 'Acabado profesional en cada costura',
+        marketAngle: 'No vendas una plancha, vende tiempo de calidad con tu familia',
+        buyerAvatar: 'Madre costurera amateur, 35-50',
+        buyerStrata: 'Estrato 3',
+      },
+    };
+
+    it('loads the ADN Visual prompt and calls the provider with gemini-3.1-pro-preview', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify(visualIdentityJson),
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(request.systemPrompt).toContain('Arquitecto de Ventas');
+      expect(request.model).toBe('gemini-3.1-pro-preview');
+      expect(request.temperature).toBe(0.7);
+      expect(request.userPrompt).toContain('LáserTrack Pro');
+      expect(request.userPrompt).toContain('Coser torcido arruina la prenda');
+      expect(request.userPrompt).not.toContain('{{chosenName}}');
+    });
+
+    it('forwards up to 4 reference images', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify(visualIdentityJson),
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const analysisWithImages: Partial<Analysis> = {
+        ...analysis,
+        referenceImages: [
+          'data:image/png;base64,one',
+          'data:image/jpeg;base64,two',
+          'data:image/webp;base64,three',
+          'data:image/png;base64,four',
+          'data:image/png;base64,five',
+        ],
+      };
+
+      await service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysisWithImages);
+
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(request.images).toHaveLength(4);
+      expect(request.images.map((img: { data: string }) => img.data)).toEqual(['one', 'two', 'three', 'four']);
+    });
+
+    it('parses and returns a validated VisualIdentity', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify(visualIdentityJson),
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const result = await service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis);
+
+      expect(result.palette.primary).toBe('#1E40AF');
+      expect(result.palette.accent).toBe('#F59E0B');
+      expect(result.typography.display).toBe('Montserrat');
+      expect(result.style).toBe('Premium minimalista');
+      expect(result.visualAvatar).toContain('Guía láser');
+    });
+
+    it('throws AiValidationError when the model returns invalid JSON', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: '{ broken',
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis)).rejects.toThrow(
+        /ADN Visual no es válido/
+      );
+    });
+
+    it('throws AiValidationError when a color is missing', async () => {
+      const invalid = {
+        visualIdentity: {
+          palette: {
+            primary: '#1E40AF',
+            secondary: '#3B82F6',
+            accent: '#F59E0B',
+          },
+          typography: { display: 'Montserrat', body: 'Inter' },
+          style: 'Premium',
+          visualAvatar: 'Avatar.',
+        },
+      };
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify(invalid),
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis)).rejects.toThrow(
+        /ADN Visual no es válido/
+      );
+    });
+
+    it('throws AiValidationError when the style has more than 3 words', async () => {
+      const invalid = {
+        visualIdentity: {
+          palette: {
+            primary: '#1E40AF',
+            secondary: '#3B82F6',
+            accent: '#F59E0B',
+            text: '#111827',
+          },
+          typography: { display: 'Montserrat', body: 'Inter' },
+          style: 'Premium minimalista con muchas palabras',
+          visualAvatar: 'Avatar.',
+        },
+      };
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify(invalid),
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis)).rejects.toThrow(
+        /ADN Visual no es válido/
+      );
+    });
+
+    it('emits progress events during the call', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: JSON.stringify(visualIdentityJson),
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const onProgress = vi.fn();
+      await service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis, onProgress);
+
+      const messages = onProgress.mock.calls.map((c) => c[1]);
+      expect(messages).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/Cargando prompt/),
+          expect.stringMatching(/Enviando solicitud/),
+          expect.stringMatching(/Esperando respuesta/),
+          expect.stringMatching(/Procesando resultado/),
+        ])
+      );
+      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
+      expect(lastCall[0]).toBe(100);
+    });
+
+    it('propagates provider errors without modification', async () => {
+      const providerError = new Error('network down');
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockRejectedValue(providerError);
+
+      const service = new LaunchAiService(mockProvider);
+      await expect(service.generateVisualIdentity(launchWithChoices as ProductLaunch, analysis)).rejects.toBe(
+        providerError
+      );
+    });
+  });
+
+  describe('generateCoverPrompt', () => {
+    it('loads the prompt, forwards context + images, returns and stores the prompt', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: 'English cover prompt generated'
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const launchWithAssetsAndIdentity = {
+        ...launch,
+        chosenName: 'LáserTrack Pro',
+        chosenPromise: 'Cose recto sin esfuerzo',
+        marketInsight: {
+          painPoint: 'Coser torcido arruina la prenda',
+          dreamOutcome: 'Acabado profesional en cada costura',
+          marketAngle: 'No vendas una plancha, vende tiempo de calidad con tu familia',
+          buyerAvatar: 'Madre costurera amateur',
+        },
+        visualIdentity: {
+          palette: { primary: '#1E40AF', secondary: '#3B82F6', accent: '#F59E0B', text: '#111827' },
+          typography: { display: 'Montserrat', body: 'Inter' },
+          style: 'Premium minimalista',
+          visualAvatar: 'Guía láser metálica sobre tela azul marino.',
+        },
+        stages: [
+          {
+            id: 's-assets',
+            type: 'assets',
+            name: 'Assets',
+            order: 2,
+            items: [
+              { id: 'a1', description: 'Beneficio Específico', completed: false, hook: 'Resultado visible en días', rationale: 'Transformación concreta' },
+              { id: 'a2', description: 'Testimonio', completed: false, hook: 'Yo también lo dudé', rationale: 'Prueba social' },
+            ],
+            completed: false,
+          }
+        ]
+      };
+      const analysisWithImages: Partial<Analysis> = {
+        ...analysis,
+        referenceImages: ['data:image/png;base64,abc123']
+      };
+      const item: LaunchStageItem = { id: 'c1', description: 'Cover - Beneficio Específico', completed: false };
+
+      const prompt = await service.generateCoverPrompt(
+        launchWithAssetsAndIdentity as ProductLaunch,
+        analysisWithImages,
+        item
+      );
+
+      expect(prompt).toBe('English cover prompt generated');
+      expect(item.generatedPrompt).toBe('English cover prompt generated');
+      expect(mockProvider.generate).toHaveBeenCalledTimes(1);
+      const request = (mockProvider.generate as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(request.images).toHaveLength(1);
+      expect(request.images[0]).toMatchObject({ type: 'base64', mimeType: 'image/png', data: 'abc123' });
+      expect(request.userPrompt).toContain('LáserTrack Pro');
+      expect(request.userPrompt).toContain('Beneficio Específico');
+      expect(request.userPrompt).toContain('Resultado visible en días');
+      expect(request.userPrompt).toContain('#1E40AF');
+      expect(request.userPrompt).toContain('Madre costurera amateur');
+      expect(request.userPrompt).not.toContain('{{coverAngle}}');
+      expect(request.userPrompt).not.toContain('{{coverHook}}');
+    });
+
+    it('emits progress events during the call', async () => {
+      (mockProvider.generate as ReturnType<typeof vi.fn>).mockResolvedValue({
+        content: 'English cover prompt generated'
+      });
+
+      const service = new LaunchAiService(mockProvider);
+      const item: LaunchStageItem = { id: 'c1', description: 'Cover - Beneficio Específico', completed: false };
+      const onProgress = vi.fn();
+      await service.generateCoverPrompt(launch as ProductLaunch, analysis, item, onProgress);
+
+      const messages = onProgress.mock.calls.map((c) => c[1]);
+      expect(messages).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/Cargando prompt/),
+          expect.stringMatching(/Enviando solicitud/),
+          expect.stringMatching(/Esperando respuesta/),
+          expect.stringMatching(/Prompt de cover generado/),
+        ])
+      );
+      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
+      expect(lastCall[0]).toBe(100);
+    });
+  });
+
+  describe('generateLandingSectionText', () => {
+    it('generates JSON copy, then a visual prompt, and stores both on the item', async () => {
+      const copyJson = JSON.stringify({
+        headline: 'LáserTrack Pro te da costuras rectas',
+        bullets: ['Bullet 1', 'Bullet 2'],
+        price: '129.900 COP',
+        cta: 'Comprar ahora'
+      });
+      (mockProvider.generate as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce({ content: copyJson })
+        .mockResolvedValueOnce({ content: 'English landing image prompt' });
+
+      const service = new LaunchAiService(mockProvider);
+      const launchWithIdentity = {
+        ...launch,
+        chosenName: 'LáserTrack Pro',
+        chosenPromise: 'Cose recto sin esfuerzo',
+        marketInsight: {
+          painPoint: 'Coser torcido',
+          dreamOutcome: 'Costuras rectas',
+          buyerAvatar: 'Madre costurera',
+          marketAngle: 'Vende confort'
+        },
+        visualIdentity: {
+          palette: { primary: '#1E40AF', secondary: '#3B82F6', accent: '#F59E0B', text: '#111827' },
+          typography: { display: 'Montserrat', body: 'Inter' },
+          style: 'Premium minimalista',
+          visualAvatar: 'Guía láser metálica.',
+        }
+      };
+      const analysisWithImages: Partial<Analysis> = {
+        ...analysis,
+        referenceImages: ['data:image/png;base64,abc123']
+      };
+      const item: LaunchStageItem = { id: 'l1', description: 'Above the Fold', completed: false };
+
+      const result = await service.generateLandingSectionText(
+        launchWithIdentity as ProductLaunch,
+        analysisWithImages,
+        item
+      );
+
+      expect(result.json).toBe(copyJson);
+      expect(result.prompt).toBe('English landing image prompt');
+      expect(item.generatedJson).toBe(copyJson);
+      expect(item.generatedPrompt).toBe('English landing image prompt');
+      expect(mockProvider.generate).toHaveBeenCalledTimes(2);
+
+      const copyRequest = (mockProvider.generate as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(copyRequest.userPrompt).toContain('Above the Fold');
+      expect(copyRequest.userPrompt).toContain('LáserTrack Pro');
+      expect(copyRequest.userPrompt).toContain('#1E40AF');
+      expect(copyRequest.images).toHaveLength(1);
+
+      const visualRequest = (mockProvider.generate as ReturnType<typeof vi.fn>).mock.calls[1][0];
+      expect(visualRequest.userPrompt).toContain(copyJson);
+      expect(visualRequest.userPrompt).toContain('Above the Fold');
+      expect(visualRequest.userPrompt).toContain('#1E40AF');
+      expect(visualRequest.images).toHaveLength(1);
+    });
+
+    it('emits progress events for both calls', async () => {
+      const copyJson = JSON.stringify({ headline: 'H', bullets: ['B'], price: '', cta: 'C' });
+      (mockProvider.generate as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce({ content: copyJson })
+        .mockResolvedValueOnce({ content: 'English landing image prompt' });
+
+      const service = new LaunchAiService(mockProvider);
+      const item: LaunchStageItem = { id: 'l1', description: 'Above the Fold', completed: false };
+      const onProgress = vi.fn();
+      await service.generateLandingSectionText(launch as ProductLaunch, analysis, item, onProgress);
+
+      const messages = onProgress.mock.calls.map((c) => c[1]);
+      expect(messages).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/Cargando prompt de copy/),
+          expect.stringMatching(/Generando copy/),
+          expect.stringMatching(/Cargando prompt visual/),
+          expect.stringMatching(/Generando prompt visual/),
+          expect.stringMatching(/Prompt de landing generado/),
+        ])
+      );
+      const lastCall = onProgress.mock.calls[onProgress.mock.calls.length - 1];
+      expect(lastCall[0]).toBe(100);
     });
   });
 });

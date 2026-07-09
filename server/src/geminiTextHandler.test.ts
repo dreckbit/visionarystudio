@@ -106,12 +106,11 @@ describe('buildGeminiTextRequestBody', () => {
       const result = buildGeminiTextRequestBody(
         {
           userPrompt: 'Hola',
-          // @ts-expect-error testing malformed input
           images: [
-            { type: 'base64' },
-            { type: 'base64', mimeType: 'image/png' },
-            { type: 'url', url: 'https://x.com/a.png' },
-            null,
+            { type: 'base64' } as any,
+            { type: 'base64', mimeType: 'image/png' } as any,
+            { type: 'url', url: 'https://x.com/a.png' } as any,
+            null as any,
           ],
         },
         FAKE_KEY
@@ -422,13 +421,12 @@ describe('parseGeminiTextResponse', () => {
       candidates: [
         {
           content: {
-            // @ts-expect-error testing malformed input
-            parts: [{ text: 123 }, { text: 'real' }, {}],
+            parts: [{ text: 123 as any }, { text: 'real' }, {} as any],
           },
         },
       ],
     };
-    const result = parseGeminiTextResponse(data);
+    const result = parseGeminiTextResponse(data as any);
     assert.equal(result.content, 'real');
   });
 });

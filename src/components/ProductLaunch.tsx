@@ -69,6 +69,7 @@ import {
   coversResultToItems,
   landingResultToItems,
   namingResultToItems,
+  copyResultToItems,
   mergeAiItems,
   normalizeTitle,
   parseMarketInsight,
@@ -137,12 +138,13 @@ function createDefaultStages(assignee: string): LaunchStage[] {
   }));
 }
 
-const AI_STAGE_TYPES: LaunchAiStage[] = ['naming', 'mercado', 'assets', 'covers', 'landing'];
+const AI_STAGE_TYPES: LaunchAiStage[] = ['naming', 'mercado', 'assets', 'copy', 'covers', 'landing'];
 
 const STAGE_LABELS: Record<LaunchAiStage, string> = {
   naming: 'Naming & Promesa',
   mercado: 'Estudio de Mercado',
   assets: 'Assets Creativos',
+  copy: 'Ad Copy',
   covers: 'Covers',
   landing: 'Landing Page'
 };
@@ -163,6 +165,8 @@ function resultToItems(stage: LaunchAiStage, content: string): LaunchStageItem[]
       return marketResultToItems(content);
     case 'assets':
       return assetsResultToItems(content);
+    case 'copy':
+      return copyResultToItems(content);
     case 'covers':
       return coversResultToItems(content);
     case 'landing':
@@ -247,7 +251,7 @@ function calcTotalCost(stages: LaunchStage[]): number {
 function isStageBlocked(launch: ProductLaunch, stage: LaunchStage): boolean {
   const stages = launch.stages;
 
-  // The AI pipeline is sequential: mercado -> naming -> assets -> covers -> landing.
+  // The AI pipeline is sequential: mercado -> naming -> assets -> copy -> covers -> landing.
   // A stage is blocked when any previous AI stage is not completed.
   if (stage.type === 'mercado') return false;
   if (stage.type === 'naming') {
@@ -258,9 +262,13 @@ function isStageBlocked(launch: ProductLaunch, stage: LaunchStage): boolean {
     const naming = stages.find(s => s.type === 'naming');
     return !naming?.completed;
   }
-  if (stage.type === 'covers') {
+  if (stage.type === 'copy') {
     const assets = stages.find(s => s.type === 'assets');
     return !assets?.completed;
+  }
+  if (stage.type === 'covers') {
+    const copy = stages.find(s => s.type === 'copy');
+    return !copy?.completed;
   }
   if (stage.type === 'landing') {
     const covers = stages.find(s => s.type === 'covers');
@@ -436,6 +444,14 @@ function applyAssetsToLaunch(launch: ProductLaunch, items: LaunchStageItem[]): P
   const newStages = launch.stages.map(stage => {
     if (stage.type !== 'assets') return stage;
     return { ...stage, items: mergeAiItems(stage.items, items, { stage: 'assets' }) };
+  });
+  return { ...launch, stages: newStages, totalCost: calcTotalCost(newStages) };
+}
+
+function applyCopyToLaunch(launch: ProductLaunch, items: LaunchStageItem[]): ProductLaunch {
+  const newStages = launch.stages.map(stage => {
+    if (stage.type !== 'copy') return stage;
+    return { ...stage, items: mergeAiItems(stage.items, items, { stage: 'copy' }) };
   });
   return { ...launch, stages: newStages, totalCost: calcTotalCost(newStages) };
 }
@@ -1152,11 +1168,178 @@ const MarketStudyItemRow: React.FC<{
   );
 };
 
+const AdCopyItemRow: React.FC<{
+  item: LaunchStageItem;
+  stageId: string;
+  launch: ProductLaunch;
+  blocked: boolean;
+  onToggle: (stageId: string, itemId: string) => void;
+  onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
+  onDeleteItem: (stageId: string, itemId: string) => void;
+  onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
+}> = ({
+  item,
+  stageId,
+  launch,
+  blocked,
+  onToggle,
+  onUpdateItem,
+  onDeleteItem,
+  onGenerateAiItem
+}) => {
+  const [expanded, setExpanded] = useState(false);
+  const [editingDesc, setEditingDesc] = useState(!item.description);
+  const [descValue, setDescValue] = useState(item.description);
+
+  const saveDesc = () => {
+    const trimmed = descValue.trim();
+    if (trimmed) {
+      onUpdateItem(stageId, item.id, { description: trimmed });
+    }
+    setEditingDesc(false);
+  };
+
+  return (
+    <div className={`border rounded-xl transition-all ${expanded ? 'bg-zinc-50/80 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700' : 'border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/20'}`}>
+      {/* Main row */}
+      <div
+        className={`flex items-center gap-2 py-2 px-2 rounded-xl cursor-pointer ${blocked ? 'opacity-60' : ''}`}
+        onClick={() => !editingDesc && setExpanded(!expanded)}
+      >
+        {/* Checkbox */}
+        <button
+          onClick={e => {
+            e.stopPropagation();
+            !blocked && item.description && onToggle(stageId, item.id);
+          }}
+          disabled={blocked || !item.description}
+          className="shrink-0 cursor-pointer disabled:cursor-not-allowed"
+          title={!item.description ? 'Guarda un name primero' : (blocked ? 'Completa la etapa anterior primero' : (item.completed ? 'Marcar como pendiente' : 'Marcar como completado'))}
+        >
+          {item.completed ? (
+            <div className="w-5 h-5 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#00c896' }}>
+              <Check className="w-3 h-3 text-white stroke-[3]" />
+            </div>
+          ) : (
+            <Circle className="w-5 h-5 text-zinc-300 dark:text-zinc-600" />
+          )}
+        </button>
+
+        {/* Title */}
+        <div className="flex-1 min-w-0 flex items-center gap-2">
+          {editingDesc ? (
+            <input
+              type="text"
+              value={descValue}
+              onChange={e => setDescValue(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') saveDesc(); if (e.key === 'Escape') setEditingDesc(false); }}
+              className="flex-1 text-xs px-1.5 py-0.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 focus:outline-none focus:border-indigo-400"
+              autoFocus
+            />
+          ) : (
+            <span className={`text-xs font-medium truncate ${item.completed ? 'text-zinc-400 dark:text-zinc-500 line-through' : 'text-zinc-700 dark:text-zinc-300'}`}>
+              {item.description}
+            </span>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+          {!blocked && onGenerateAiItem && item.description && (
+            <button
+              onClick={() => onGenerateAiItem(launch, 'copy', item)}
+              className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition cursor-pointer"
+              title="Generar copy con IA para este ángulo"
+            >
+              <Sparkles className="w-3 h-3" />
+              Generar
+            </button>
+          )}
+          {!blocked && (
+            <>
+              {editingDesc ? (
+                <button
+                  onClick={saveDesc}
+                  className="p-0.5 text-emerald-500 hover:text-emerald-600 transition cursor-pointer"
+                  title="Guardar descripción"
+                >
+                  <Check className="w-4 h-4 stroke-[2.5]" />
+                </button>
+              ) : (
+                <button
+                  onClick={() => setEditingDesc(true)}
+                  className="p-0.5 text-zinc-400 hover:text-indigo-500 transition cursor-pointer"
+                  title="Editar descripción"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                onClick={() => onDeleteItem(stageId, item.id)}
+                className="p-0.5 text-zinc-400 hover:text-rose-500 transition cursor-pointer"
+                title="Eliminar ángulo"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+          {expanded ? (
+            <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+          )}
+        </div>
+      </div>
+
+      {/* Expanded content */}
+      <AnimatePresence>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-visible"
+          >
+            <div className="px-2 pb-3 pt-1 space-y-3" onClick={e => e.stopPropagation()}>
+              <div className="space-y-2">
+                <div>
+                  <label htmlFor={`meta-${item.id}`} className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-0.5">Meta copy</label>
+                  <textarea
+                    id={`meta-${item.id}`}
+                    value={item.metaCopy || ''}
+                    onChange={e => onUpdateItem(stageId, item.id, { metaCopy: e.target.value })}
+                    rows={calculateRows(item.metaCopy || '', 2, 8)}
+                    className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y"
+                    placeholder="Copy para feed y anuncios Meta..."
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`tiktok-${item.id}`} className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 mb-0.5">TikTok copy</label>
+                  <textarea
+                    id={`tiktok-${item.id}`}
+                    value={item.tiktokCopy || ''}
+                    onChange={e => onUpdateItem(stageId, item.id, { tiktokCopy: e.target.value })}
+                    rows={calculateRows(item.tiktokCopy || '', 2, 8)}
+                    className="w-full text-[11px] px-2 py-1 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 focus:outline-none focus:border-amber-400 overflow-y-auto resize-y"
+                    placeholder="Versión corta y orgánica para TikTok..."
+                  />
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
 const StageItemRow: React.FC<{
   item: LaunchStageItem;
   stageId: string;
   stageType: LaunchStageType;
   launch: ProductLaunch;
+  analysis?: Partial<Analysis>;
+  aiService?: LaunchAiService;
   onToggle: (stageId: string, itemId: string) => void;
   onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
   onDeleteItem: (stageId: string, itemId: string) => void;
@@ -1165,11 +1348,14 @@ const StageItemRow: React.FC<{
   onGenerateImage?: (item: LaunchStageItem) => void;
   onGenerateAi?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateAiItem?: (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => void;
+  onShowToast?: (message: string, type?: 'success' | 'error') => void;
 }> = ({
   item,
   stageId,
   stageType,
   launch,
+  analysis,
+  aiService,
   onToggle,
   onUpdateItem,
   onDeleteItem,
@@ -1177,7 +1363,8 @@ const StageItemRow: React.FC<{
   autoEdit,
   onGenerateImage,
   onGenerateAi,
-  onGenerateAiItem
+  onGenerateAiItem,
+  onShowToast
 }) => {
   const [editing, setEditing] = useState<'desc' | 'cost' | 'notes' | null>(
     autoEdit ? 'desc' : null
@@ -1186,6 +1373,8 @@ const StageItemRow: React.FC<{
   const [viewingImage, setViewingImage] = useState(false);
   const [viewingAiContent, setViewingAiContent] = useState<string | null>(null);
   const [showProduction, setShowProduction] = useState(false);
+  const [showPrompt, setShowPrompt] = useState(false);
+  const [isCopyingPrompt, setIsCopyingPrompt] = useState(false);
 
   const startEdit = (field: 'desc' | 'cost' | 'notes') => {
     setEditing(field);
@@ -1204,6 +1393,70 @@ const StageItemRow: React.FC<{
     if (editing === 'notes') updates.notes = editValue;
     onUpdateItem(stageId, item.id, updates);
     setEditing(null);
+  };
+
+  const writeToClipboard = async (text: string): Promise<boolean> => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // fall through to textarea fallback
+      }
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    try {
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return ok;
+    } catch {
+      document.body.removeChild(textarea);
+      return false;
+    }
+  };
+
+  const handleCopyPrompt = async () => {
+    if (!aiService || !analysis) {
+      onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    if (!item.description) return;
+
+    setIsCopyingPrompt(true);
+    try {
+      let prompt = item.generatedPrompt;
+      if (!prompt) {
+        if (stageType === 'covers') {
+          prompt = await aiService.generateCoverPrompt(launch, analysis, item);
+        } else if (stageType === 'landing') {
+          const result = await aiService.generateLandingSectionText(launch, analysis, item);
+          prompt = result.prompt;
+        } else {
+          onShowToast?.('Copiar prompt solo está disponible para covers y landing', 'error');
+          return;
+        }
+      }
+
+      if (prompt) {
+        onUpdateItem(stageId, item.id, {
+          generatedPrompt: prompt,
+          generatedJson: item.generatedJson
+        });
+        const copied = await writeToClipboard(prompt);
+        onShowToast?.(copied ? 'Prompt copiado' : 'No se pudo copiar el prompt', copied ? 'success' : 'error');
+      }
+    } catch (err: any) {
+      onShowToast?.(err.message || 'Error al generar el prompt', 'error');
+    } finally {
+      setIsCopyingPrompt(false);
+    }
   };
 
   return (
@@ -1271,6 +1524,27 @@ const StageItemRow: React.FC<{
             {item.imageUrl ? 'Regenerar' : 'Generar Imagen'}
           </button>
           <button
+            onClick={handleCopyPrompt}
+            disabled={isCopyingPrompt}
+            className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer select-none"
+            title="Copiar prompt al portapapeles"
+          >
+            {isCopyingPrompt ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <Copy className="w-3 h-3" />
+            )}
+            Copiar prompt
+          </button>
+          <button
+            onClick={() => setShowPrompt(!showPrompt)}
+            className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition cursor-pointer select-none"
+            title={showPrompt ? 'Ocultar prompt' : 'Ver prompt generado'}
+          >
+            <Eye className="w-3 h-3" />
+            {showPrompt ? 'Ocultar' : 'Ver prompt'}
+          </button>
+          <button
             onClick={() => item.imageUrl && setViewingImage(true)}
             disabled={!item.imageUrl}
             className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded-lg transition shrink-0 select-none ${
@@ -1283,6 +1557,19 @@ const StageItemRow: React.FC<{
             <Eye className="w-3 h-3" />
             Ver imagen
           </button>
+        </div>
+      )}
+
+      {/* Prompt viewer for image stages */}
+      {showPrompt && isImageStage(stageType) && (
+        <div className="w-full my-2">
+          <textarea
+            value={item.generatedPrompt || ''}
+            readOnly
+            rows={calculateRows(item.generatedPrompt || '', 3, 12)}
+            className="w-full text-[10px] px-2 py-1 border border-zinc-200 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 font-mono resize-y"
+            placeholder="El prompt generado aparecerá aquí..."
+          />
         </div>
       )}
 
@@ -1772,6 +2059,8 @@ const AssetsAddItemDropdown: React.FC<{
 const StageSection: React.FC<{
   stage: LaunchStage;
   launch: ProductLaunch;
+  analysis?: Partial<Analysis>;
+  aiService?: LaunchAiService;
   onToggleItem: (stageId: string, itemId: string) => void;
   onUpdateItem: (stageId: string, itemId: string, updates: Partial<LaunchStageItem>) => void;
   onDeleteItem: (stageId: string, itemId: string) => void;
@@ -1782,10 +2071,13 @@ const StageSection: React.FC<{
   onOpenAiResults?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateImage?: (launch: ProductLaunch, stage: LaunchAiStage) => void;
   onGenerateImageItem?: (item: LaunchStageItem) => void;
+  onShowToast?: (message: string, type?: 'success' | 'error') => void;
   isGenerating?: boolean;
 }> = ({
   stage,
   launch,
+  analysis,
+  aiService,
   onToggleItem,
   onUpdateItem,
   onDeleteItem,
@@ -1796,6 +2088,7 @@ const StageSection: React.FC<{
   onOpenAiResults,
   onGenerateImage,
   onGenerateImageItem,
+  onShowToast,
   isGenerating
 }) => {
   const [expanded, setExpanded] = useState(true);
@@ -2045,6 +2338,18 @@ const StageSection: React.FC<{
                         blocked={blocked}
                         onGenerateAiItem={onGenerateAiItem}
                       />
+                    ) : stage.type === 'copy' ? (
+                      <AdCopyItemRow
+                        key={item.id}
+                        item={item}
+                        stageId={stage.id}
+                        launch={launch}
+                        onToggle={onToggleItem}
+                        onUpdateItem={onUpdateItem}
+                        onDeleteItem={onDeleteItem}
+                        blocked={blocked}
+                        onGenerateAiItem={onGenerateAiItem}
+                      />
                     ) : (
                       <StageItemRow
                         key={item.id}
@@ -2052,6 +2357,8 @@ const StageSection: React.FC<{
                         stageId={stage.id}
                         launch={launch}
                         stageType={stage.type}
+                        analysis={analysis}
+                        aiService={aiService}
                         onToggle={onToggleItem}
                         onUpdateItem={onUpdateItem}
                         onDeleteItem={onDeleteItem}
@@ -2060,6 +2367,7 @@ const StageSection: React.FC<{
                         onGenerateImage={onGenerateImageItem}
                         onGenerateAi={onGenerateAi}
                         onGenerateAiItem={onGenerateAiItem}
+                        onShowToast={onShowToast}
                       />
                     )
                   )}
@@ -2441,6 +2749,15 @@ export default function ProductLaunchPanel({
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
   }, [launches, expandedId, setLaunches]);
 
+  // Expanded launch
+  const expandedLaunch = useMemo(() => launches.find(l => l.id === expandedId), [launches, expandedId]);
+
+  // Resolve analysis for a launch
+  const getAnalysisForLaunch = useCallback((launch: ProductLaunch): Partial<Analysis> | null => {
+    const analysis = analyses.find(a => a.id === launch.analysisId);
+    return analysis || null;
+  }, [analyses]);
+
   // Update launch-level fields from the naming stage editor
   const handleUpdateLaunch = useCallback(async (launchId: number, updates: Partial<ProductLaunch>) => {
     const launch = launches.find(l => l.id === launchId);
@@ -2467,10 +2784,37 @@ export default function ProductLaunchPanel({
       return { ...stage, completed: namingCompleted };
     });
 
-    const updated = { ...updatedLaunch, stages: updatedStages, totalCost: calcTotalCost(updatedStages) };
+    let updated = { ...updatedLaunch, stages: updatedStages, totalCost: calcTotalCost(updatedStages) };
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
-  }, [launches, setLaunches]);
+
+    // Trigger ADN Visual automatically after naming is accepted if not already generated.
+    if (namingCompleted && !updated.visualIdentity && aiService) {
+      const analysis = getAnalysisForLaunch(updated);
+      if (analysis) {
+        setGeneratingLaunchId(updated.id);
+        setAiProgress({ stage: 'naming', message: 'Generando ADN Visual...', progress: 0 });
+
+        try {
+          const visualIdentity = await aiService.generateVisualIdentity(updated, analysis, (subProgress, message) => {
+            setAiProgress({ stage: 'naming', message, progress: subProgress });
+          });
+
+          updated = { ...updated, visualIdentity };
+          updated = addLogEntry(updated, 'Identidad visual generada');
+
+          await saveLaunch(updated);
+          setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+          onShowToast?.('Identidad visual generada correctamente');
+        } catch (err: any) {
+          onShowToast?.(err.message || 'Error al generar la identidad visual', 'error');
+        } finally {
+          setGeneratingLaunchId(null);
+          setAiProgress(null);
+        }
+      }
+    }
+  }, [launches, setLaunches, aiService, getAnalysisForLaunch, onShowToast]);
 
   // Change launch status
   const handleChangeStatus = useCallback(async (newStatus: LaunchStatus) => {
@@ -2511,15 +2855,6 @@ export default function ProductLaunchPanel({
     await saveLaunch(updated);
     setLaunches(prev => prev.map(l => l.id === launchId ? updated : l));
   }, [launches, setLaunches]);
-
-  // Expanded launch
-  const expandedLaunch = useMemo(() => launches.find(l => l.id === expandedId), [launches, expandedId]);
-
-  // Resolve analysis for a launch
-  const getAnalysisForLaunch = useCallback((launch: ProductLaunch): Partial<Analysis> | null => {
-    const analysis = analyses.find(a => a.id === launch.analysisId);
-    return analysis || null;
-  }, [analyses]);
 
   /**
    * Regenerate a single piece of the studio (one asset angle, one cover, or
@@ -2592,7 +2927,7 @@ export default function ProductLaunchPanel({
       updated = {
         ...updated,
         aiResults: {
-          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
           mercado: marketInsightToContent(insight, launch.productName),
         },
       };
@@ -2637,7 +2972,7 @@ export default function ProductLaunchPanel({
       updated = {
         ...updated,
         aiResults: {
-          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
           naming: aiContent,
         },
       };
@@ -2682,7 +3017,7 @@ export default function ProductLaunchPanel({
       updated = {
         ...updated,
         aiResults: {
-          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
           assets: aiContent,
         },
       };
@@ -2722,6 +3057,74 @@ export default function ProductLaunchPanel({
     }
   }, [aiService, aiConfig, getAnalysisForLaunch, onShowToast, setLaunches]);
 
+  const handleGenerateCopy = useCallback(async (launch: ProductLaunch) => {
+    if (!aiService) {
+      onShowToast?.('Servicio de IA no disponible', 'error');
+      return;
+    }
+    if (aiConfig && !isTextProviderConfigured(aiConfig, aiConfig.selectedTextProvider)) {
+      onShowToast?.('El proveedor de IA de texto seleccionado no está configurado', 'error');
+      return;
+    }
+    const analysis = getAnalysisForLaunch(launch);
+    if (!analysis) {
+      onShowToast?.('No se encontró el análisis asociado al lanzamiento', 'error');
+      return;
+    }
+
+    setGeneratingLaunchId(launch.id);
+    setAiProgress({ stage: 'copy', message: 'Generando Ad Copy...', progress: 0 });
+
+    try {
+      const items = await aiService.generateCopy(launch, analysis, (subProgress, message) => {
+        setAiProgress({ stage: 'copy', message, progress: subProgress });
+      });
+
+      let updated = applyCopyToLaunch(launch, items);
+      const aiContent = items.map(item => item.aiContent || item.description).join('\n\n---\n\n');
+      updated = {
+        ...updated,
+        aiResults: {
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
+          copy: aiContent,
+        },
+      };
+      // Ensure each copy item only stores its own aiContent, not the full stage content.
+      updated = {
+        ...updated,
+        stages: updated.stages.map(stage =>
+          stage.type !== 'copy'
+            ? stage
+            : {
+                ...stage,
+                items: stage.items.map(item =>
+                  item.source === 'ai'
+                    ? {
+                        ...item,
+                        aiContent:
+                          items.find(
+                            generated =>
+                              generated.description === item.description
+                          )?.aiContent || item.aiContent,
+                      }
+                    : item
+                ),
+              }
+        ),
+      };
+      updated = addLogEntry(updated, 'IA generada: Ad Copy', 'copy');
+
+      await saveLaunch(updated);
+      setLaunches(prev => prev.map(l => l.id === updated.id ? updated : l));
+      onShowToast?.('Ad Copy generado correctamente');
+    } catch (err: any) {
+      onShowToast?.(err.message || 'Error al generar con IA', 'error');
+    } finally {
+      setGeneratingLaunchId(null);
+      setAiProgress(null);
+    }
+  }, [aiService, aiConfig, getAnalysisForLaunch, onShowToast, setLaunches]);
+
   const handleGenerateLanding = useCallback(async (launch: ProductLaunch) => {
     if (!aiService) {
       onShowToast?.('Servicio de IA no disponible', 'error');
@@ -2750,7 +3153,7 @@ export default function ProductLaunchPanel({
       updated = {
         ...updated,
         aiResults: {
-          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
           landing: aiContent,
         },
       };
@@ -2823,7 +3226,7 @@ export default function ProductLaunchPanel({
       updated = {
         ...updated,
         aiResults: {
-          ...(updated.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+          ...(updated.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
           covers: aiContent,
         },
       };
@@ -2888,12 +3291,14 @@ export default function ProductLaunchPanel({
         return handleGenerateNaming(launch);
       case 'assets':
         return handleGenerateAssets(launch);
+      case 'copy':
+        return handleGenerateCopy(launch);
       case 'landing':
         return handleGenerateLanding(launch);
       case 'covers':
         return handleGenerateCovers(launch);
     }
-  }, [handleGenerateMarketStudy, handleGenerateNaming, handleGenerateAssets, handleGenerateLanding, handleGenerateCovers]);
+  }, [handleGenerateMarketStudy, handleGenerateNaming, handleGenerateAssets, handleGenerateCopy, handleGenerateLanding, handleGenerateCovers]);
 
   // Generate a single AI item inside a stage
   const handleGenerateStageItem = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage, item: LaunchStageItem) => {
@@ -3002,7 +3407,7 @@ export default function ProductLaunchPanel({
   // Save edited AI content from modal
   const handleSaveAiContent = useCallback(async (launch: ProductLaunch, stage: LaunchAiStage, content: string) => {
     const results: AiGeneratedContent = {
-      ...(launch.aiResults || { naming: '', mercado: '', assets: '', covers: '', landing: '' }),
+      ...(launch.aiResults || { naming: '', mercado: '', assets: '', copy: '', covers: '', landing: '' }),
       [stage]: content
     };
 
@@ -3317,6 +3722,8 @@ export default function ProductLaunchPanel({
                               key={stage.id}
                               stage={stage}
                               launch={expandedLaunch}
+                              analysis={getAnalysisForLaunch(expandedLaunch)}
+                              aiService={aiService ?? undefined}
                               onToggleItem={handleToggleItem}
                               onUpdateItem={handleUpdateItem}
                               onDeleteItem={handleRequestDeleteItem}
@@ -3327,6 +3734,7 @@ export default function ProductLaunchPanel({
                               onOpenAiResults={handleOpenAiResults}
                                onGenerateImage={handleGenerateImage}
                                onGenerateImageItem={(item) => handleGenerateImageItem(expandedLaunch, stage.type as LaunchAiStage, item)}
+                               onShowToast={onShowToast}
                                isGenerating={generatingLaunchId === expandedLaunch.id}
                             />
                           ))

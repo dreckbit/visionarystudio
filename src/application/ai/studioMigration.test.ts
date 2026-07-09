@@ -61,7 +61,7 @@ describe('migrateLegacyAiResults — early returns', () => {
   });
 
   it('returns the launch unchanged when studio is already set', () => {
-    const studio = { schemaVersion: 1 as const, product: { name: 'x', chosenName: 'y', chosenPromise: 'z' }, market: {} as never, assets: [], covers: [], landing: [] };
+    const studio = { schemaVersion: 1 as const, product: { name: 'x', chosenName: 'y', chosenPromise: 'z' }, market: {} as never, assets: [], adCopy: [], covers: [], landing: [] };
     const launch = buildLaunch({
       studio,
       aiResults: buildAiResults({
@@ -313,6 +313,7 @@ describe('migrateLaunchStages', () => {
       product: { name: 'x', chosenName: 'y', chosenPromise: 'z' },
       market: {} as never,
       assets: [],
+      adCopy: [],
       covers: [],
       landing: [],
     };

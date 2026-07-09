@@ -82,6 +82,14 @@ Devolvé **EXCLUSIVAMENTE** un objeto JSON válido (sin markdown, sin backticks,
     }
   ],
 
+  "adCopy": [
+    { "angle": "Beneficio Específico", "metaCopy": "<copy para feed/meta>", "tiktokCopy": "<copy para TikTok>" },
+    { "angle": "Emocional", "metaCopy": "...", "tiktokCopy": "..." },
+    { "angle": "Comparación", "metaCopy": "...", "tiktokCopy": "..." },
+    { "angle": "Validación", "metaCopy": "...", "tiktokCopy": "..." },
+    { "angle": "Testimonio", "metaCopy": "...", "tiktokCopy": "..." }
+  ],
+
   "covers": [
     {
       "angle": "Beneficio Específico",

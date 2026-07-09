@@ -9,6 +9,13 @@ import {
   GeminiApiResponse,
   GeminiRequestBuildError,
 } from './geminiTextHandler.js';
+import {
+  buildGenerationRequestBody,
+  buildEditFormData,
+  parseImageResponse,
+  validateChatGPTImageInput,
+  ChatGPTImageInput,
+} from './chatGPTImageHandler.js';
 
 function formatBuildError(error: GeminiRequestBuildError): string {
   switch (error.kind) {
@@ -233,6 +240,82 @@ app.post('/api/ai/gemini-image/generate', async (req: Request, res: Response) =>
   } catch (err) {
     logger.error('Gemini image proxy error:', err instanceof Error ? err.message : err);
     return res.status(502).json({ error: 'Error de conexión con Gemini' });
+  }
+});
+
+app.post('/api/ai/chatgpt-image/generate', async (req: Request, res: Response) => {
+  const apiKey = process.env.OPENAI_API_KEY;
+
+  if (!apiKey) {
+    return res.status(500).json({ error: 'API key de OpenAI no configurada en el servidor' });
+  }
+
+  const input = req.body as ChatGPTImageInput;
+
+  const validation = validateChatGPTImageInput(input);
+  if (!validation.ok) {
+    return res.status(400).json({ error: validation.error });
+  }
+
+  const sourceImages = Array.isArray(input.sourceImages) ? input.sourceImages : [];
+
+  logger.info('[ChatGPT Image] Request:', {
+    model: input.model ?? 'gpt-image-2',
+    size: input.size ?? '1024x1024',
+    quality: input.quality ?? 'low',
+    outputFormat: input.outputFormat ?? 'png',
+    promptLength: input.prompt.length,
+    promptPreview: input.prompt.slice(0, 500),
+    referenceImageCount: sourceImages.length,
+    apiKeyPresent: !!apiKey,
+  });
+
+  try {
+    const outputFormat = input.outputFormat ?? 'png';
+    let response;
+
+    if (sourceImages.length > 0) {
+      const formData = buildEditFormData(input);
+      response = await fetch('https://api.openai.com/v1/images/edits', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: formData,
+      });
+    } else {
+      response = await fetch('https://api.openai.com/v1/images/generations', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(buildGenerationRequestBody(input)),
+      });
+    }
+
+    const data = (await response.json()) as {
+      data?: { b64_json?: string; url?: string }[];
+      error?: { message?: string };
+    };
+
+    if (!response.ok) {
+      return res.status(response.status).json({
+        error: data.error?.message || 'Error del proveedor OpenAI',
+      });
+    }
+
+    const parsed = parseImageResponse(data, outputFormat);
+    logger.info('[ChatGPT Image] Response status:', response.status, 'has image?', !!parsed);
+
+    if (!parsed) {
+      return res.status(500).json({ error: 'No image data in provider response' });
+    }
+
+    return res.json(parsed);
+  } catch (err) {
+    logger.error('ChatGPT Image proxy error:', err instanceof Error ? err.message : err);
+    return res.status(502).json({ error: 'Error de conexión con OpenAI' });
   }
 });
 

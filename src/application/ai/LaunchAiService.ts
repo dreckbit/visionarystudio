@@ -10,12 +10,20 @@ import {
   MarketInsight,
   NamingOption,
   GeneratedCoverSpec,
+  VisualIdentity,
 } from '@/types';
 import { AiProvider } from '@/domain/ai/ports/AiProvider';
 import { AiRequest } from '@/domain/ai/models/AiRequest';
 import { AiValidationError } from '@/domain/ai/errors/AiError';
 import { ImageFormatAdapter } from '@/infrastructure/ai/adapters/ImageFormatAdapter';
-import { loadPrompt, loadStudioPrompt } from './promptLoaders';
+import {
+  loadPrompt,
+  loadStudioPrompt,
+  loadVisualIdentityPrompt,
+  loadCoverPrompt,
+  loadLandingCopyPrompt,
+  loadLandingVisualPrompt,
+} from './promptLoaders';
 import { fillCoversPrompt } from './coversPromptFiller';
 import {
   parseAndValidateStudio,
@@ -26,12 +34,20 @@ import {
   type StudioValidationError,
 } from './studioSchema';
 import {
+  parseAndValidateVisualIdentity,
+  formatVisualIdentityError,
+} from './visualIdentitySchema';
+import {
   parseMarketInsight,
+  parseMarketInsightFromJson,
   parseNamingOptions,
   assetsResultToItems,
+  copyResultToItems,
   parseLandingOutput,
   parseCoversOutput,
 } from './resultConverters';
+import { PromptVariableResolver } from './PromptVariableResolver';
+import { normalizeTitle } from './resultConverters';
 
 export interface LaunchAiProgress {
   stage: LaunchAiStage;
@@ -39,12 +55,13 @@ export interface LaunchAiProgress {
   progress: number;
 }
 
-const STAGES: LaunchAiStage[] = ['naming', 'mercado', 'assets', 'covers', 'landing'];
+const STAGES: LaunchAiStage[] = ['naming', 'mercado', 'assets', 'copy', 'covers', 'landing'];
 
 const STAGE_LABELS: Record<LaunchAiStage, string> = {
   naming: 'Naming & Promesa',
   mercado: 'Estudio de Mercado',
   assets: 'Assets Creativos',
+  copy: 'Ad Copy',
   covers: 'Covers',
   landing: 'Landing Page'
 };
@@ -53,6 +70,7 @@ const STAGE_PROGRESS_LABELS: Record<LaunchAiStage, string> = {
   naming: 'Naming',
   mercado: 'Mercado',
   assets: 'Assets',
+  copy: 'Copy',
   covers: 'Covers',
   landing: 'Landing'
 };
@@ -78,10 +96,10 @@ export class LaunchAiService {
       const stage = STAGES[i];
 
       const report = (subProgress: number, message: string) => {
-        const totalProgress = Math.round(i * 20 + subProgress * 0.2);
+        const totalProgress = Math.round((i * 100 + subProgress) / STAGES.length);
         onProgress?.({
           stage,
-          message: `Etapa ${i + 1}/5: ${STAGE_PROGRESS_LABELS[stage]} — ${message}`,
+          message: `Etapa ${i + 1}/${STAGES.length}: ${STAGE_PROGRESS_LABELS[stage]} — ${message}`,
           progress: totalProgress
         });
       };
@@ -196,7 +214,9 @@ export class LaunchAiService {
     const response = await this.provider.generate(request);
 
     onProgress?.(75, 'Procesando resultado...');
-    const marketInsight = parseMarketInsight(response.content);
+    const marketInsight =
+      parseMarketInsightFromJson(response.content) ??
+      parseMarketInsight(response.content);
 
     const validation = validateMarketStudyOutput(marketInsight);
     if (validation.ok === false) {
@@ -309,6 +329,53 @@ export class LaunchAiService {
   }
 
   /**
+   * Generate the copy stage.
+   *
+   * Loads the `copy` prompt, calls Gemini with the upgraded creative
+   * model/temperature, and parses the markdown output into `LaunchStageItem[]`
+   * using `copyResultToItems`. Validates that exactly 5 canonical angles are
+   * returned. Throws `AiValidationError` when the model returns empty or
+   * malformed output.
+   */
+  async generateCopy(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<LaunchStageItem[]> {
+    onProgress?.(5, 'Cargando prompt de copy...');
+    const promptTemplate = await loadPrompt('copy');
+
+    onProgress?.(15, 'Enviando solicitud...');
+    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis, 'copy');
+
+    onProgress?.(40, 'Esperando respuesta...');
+
+    const request: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato de la etapa solicitada.',
+      userPrompt,
+      model: 'gemini-3.1-pro-preview',
+      temperature: 0.7,
+      maxTokens: 4096,
+      thinking: { level: 'high' },
+    };
+
+    const response = await this.provider.generate(request);
+
+    onProgress?.(75, 'Procesando resultado...');
+    const items = copyResultToItems(response.content);
+
+    if (items.length !== 5) {
+      throw new AiValidationError(
+        'El resultado de copy no es válido: se requieren 5 ángulos.'
+      );
+    }
+
+    onProgress?.(100, 'Copy completado');
+    return items;
+  }
+
+  /**
    * Generate the landing stage.
    *
    * Loads the `landing` prompt, calls Gemini with the upgraded creative
@@ -416,12 +483,182 @@ export class LaunchAiService {
     return covers;
   }
 
+  /**
+   * Generate the visual identity (ADN Visual) for a launch.
+   *
+   * Loads the `skill-03-adn-visual` prompt, calls the provider with up to four
+   * reference images, parses the JSON response, and validates it against the
+   * `VisualIdentity` schema. Throws `AiValidationError` when validation fails.
+   */
+  async generateVisualIdentity(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<VisualIdentity> {
+    onProgress?.(5, 'Cargando prompt de ADN Visual...');
+    const promptTemplate = await loadVisualIdentityPrompt();
+
+    onProgress?.(15, 'Enviando solicitud...');
+    const userPrompt = this.fillPrompt(promptTemplate, launch, analysis);
+
+    const images = (analysis.referenceImages ?? [])
+      .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
+      .slice(0, 4)
+      .map((img) => ImageFormatAdapter.fromDataUrl(img));
+
+    onProgress?.(40, 'Esperando respuesta...');
+
+    const request: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé en español siguiendo estrictamente el formato solicitado.',
+      userPrompt,
+      images: images.length > 0 ? images : undefined,
+      model: 'gemini-3.1-pro-preview',
+      temperature: 0.7,
+      maxTokens: 4096,
+      thinking: { level: 'high' },
+    };
+
+    const response = await this.provider.generate(request);
+
+    onProgress?.(75, 'Procesando resultado...');
+    const validation = parseAndValidateVisualIdentity(response.content);
+    if (validation.ok === false) {
+      throw new AiValidationError(
+        `El ADN Visual no es válido: ${formatVisualIdentityError(validation.error)}`
+      );
+    }
+
+    onProgress?.(100, 'ADN Visual completado');
+    return validation.visualIdentity;
+  }
+
+  /**
+   * Generate an English image-generation prompt for a single cover angle.
+   *
+   * Loads `skill-06-covers-prompt.md`, resolves all context variables (product,
+   * market insight, visual identity, asset hook, cover angle, previous
+   * composition styles), forwards up to four reference images, and returns the
+   * raw English prompt. The result is stored in `item.generatedPrompt`.
+   *
+   * This is a text-only call: it does NOT invoke an image provider.
+   */
+  async generateCoverPrompt(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    item: LaunchStageItem,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<string> {
+    onProgress?.(5, 'Cargando prompt de cover...');
+    const promptTemplate = await loadCoverPrompt();
+
+    onProgress?.(15, 'Enviando solicitud...');
+    const userPrompt = this.fillItemPrompt(promptTemplate, launch, analysis, item);
+
+    const images = this.prepareReferenceImages(analysis);
+
+    onProgress?.(40, 'Esperando respuesta...');
+
+    const request: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé EXCLUSIVAMENTE en inglés con el prompt de imagen solicitado. Sin saludos, sin markdown, sin explicaciones.',
+      userPrompt,
+      images: images.length > 0 ? images : undefined,
+      model: 'gemini-3.1-pro-preview',
+      temperature: 0.7,
+      maxTokens: 4096,
+      thinking: { level: 'high' },
+    };
+
+    const response = await this.provider.generate(request);
+
+    onProgress?.(100, 'Prompt de cover generado');
+    const prompt = response.content;
+    item.generatedPrompt = prompt;
+    return prompt;
+  }
+
+  /**
+   * Generate copy JSON and an English image-generation prompt for a single
+   * landing page section.
+   *
+   * First call: loads `skill-06-landing-copy.md` and returns a JSON object
+   * with `headline`, `bullets`, `price` and `cta`. The raw JSON is stored in
+   * `item.generatedJson`.
+   *
+   * Second call: loads `skill-06-landing-prompt.md`, injects the generated
+   * JSON, and produces an English image prompt. The prompt is stored in
+   * `item.generatedPrompt`.
+   *
+   * Both calls forward up to four reference images. No image provider is called.
+   */
+  async generateLandingSectionText(
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    item: LaunchStageItem,
+    onProgress?: (subProgress: number, message: string) => void
+  ): Promise<{ json: string; prompt: string }> {
+    // Step 1: copy JSON
+    onProgress?.(5, 'Cargando prompt de copy...');
+    const copyTemplate = await loadLandingCopyPrompt();
+
+    onProgress?.(15, 'Generando copy...');
+    const copyUserPrompt = this.fillItemPrompt(copyTemplate, launch, analysis, item);
+    const images = this.prepareReferenceImages(analysis);
+
+    const copyRequest: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé EXCLUSIVAMENTE un objeto JSON válido con el copy solicitado. Sin saludos, sin markdown, sin explicaciones.',
+      userPrompt: copyUserPrompt,
+      images: images.length > 0 ? images : undefined,
+      model: 'gemini-3.1-pro-preview',
+      temperature: 0.7,
+      maxTokens: 4096,
+      thinking: { level: 'high' },
+    };
+
+    onProgress?.(40, 'Esperando copy...');
+    const copyResponse = await this.provider.generate(copyRequest);
+    const generatedJson = copyResponse.content;
+    item.generatedJson = generatedJson;
+
+    // Step 2: visual prompt from JSON
+    onProgress?.(50, 'Cargando prompt visual...');
+    const visualTemplate = await loadLandingVisualPrompt();
+
+    onProgress?.(60, 'Generando prompt visual...');
+    const visualUserPrompt = this.fillItemPrompt(visualTemplate, launch, analysis, item, {
+      generatedJson,
+    });
+
+    const visualRequest: AiRequest = {
+      systemPrompt:
+        'Sos el Sistema Maestro "El Arquitecto de Ventas". Respondé EXCLUSIVAMENTE en inglés con el prompt de imagen solicitado. Sin saludos, sin markdown, sin explicaciones.',
+      userPrompt: visualUserPrompt,
+      images: images.length > 0 ? images : undefined,
+      model: 'gemini-3.1-pro-preview',
+      temperature: 0.7,
+      maxTokens: 4096,
+      thinking: { level: 'high' },
+    };
+
+    onProgress?.(80, 'Esperando prompt visual...');
+    const visualResponse = await this.provider.generate(visualRequest);
+    const prompt = visualResponse.content;
+    item.generatedPrompt = prompt;
+
+    onProgress?.(100, 'Prompt de landing generado');
+    return { json: generatedJson, prompt };
+  }
+
   private buildItemInstruction(stage: LaunchAiStage, item: LaunchStageItem): string {
     switch (stage) {
       case 'mercado':
         return `Generá el reporte para el item: "${item.description}".`;
       case 'assets':
         return `Generá ÚNICAMENTE el ángulo "${item.description}". Incluí Scene, Sample Context y Guión. No generes otros ángulos ni la sección de música.`;
+      case 'copy':
+        return `Generá ÚNICAMENTE el copy para el ángulo "${item.description}". Devolvé las secciones Meta y TikTok. No generes otros ángulos.`;
       case 'landing':
         return `Generá ÚNICAMENTE la sección "${item.description}". No generes otras secciones.`;
       case 'covers':
@@ -433,17 +670,115 @@ export class LaunchAiService {
 
   private shouldIncludeImages(stage?: LaunchAiStage): boolean {
     // Reference images help the model understand the product visually.
-    // Include them in all stages except naming, which is text-only.
+    // Include them in all stages except naming and copy, which are text-only.
     return stage === 'mercado' || stage === 'covers' || stage === 'landing' || stage === 'assets';
   }
 
-  private fillPrompt(
+  private buildAssetsContext(launch: ProductLaunch): Record<string, { hook?: string; rationale?: string }> {
+    if (!launch.stages) return {};
+    const assetsStage = launch.stages.find((s) => s.type === 'assets');
+    if (!assetsStage) return {};
+
+    const angleKeyByTitle: Record<string, string> = {
+      [normalizeTitle('Beneficio Específico')]: 'benefit',
+      [normalizeTitle('Testimonio')]: 'testimonio',
+      [normalizeTitle('Emocional')]: 'emocional',
+      [normalizeTitle('Comparación')]: 'comparacion',
+      [normalizeTitle('Validación')]: 'validacion',
+    };
+
+    const angles: Record<string, { hook?: string; rationale?: string }> = {};
+    for (const item of assetsStage.items) {
+      const key = angleKeyByTitle[normalizeTitle(item.description)];
+      if (!key) continue;
+      angles[key] = {
+        hook: item.hook || '',
+        rationale: item.rationale || '',
+      };
+    }
+    return { angles };
+  }
+
+  private extractCoverAngle(item: LaunchStageItem): { angle: string; assetKey: string } | null {
+    const normalized = normalizeTitle(item.description);
+    const angleKeyByTitle: Record<string, string> = {
+      [normalizeTitle('Beneficio Específico')]: 'Beneficio Específico',
+      [normalizeTitle('Testimonio')]: 'Testimonio',
+      [normalizeTitle('Emocional')]: 'Emocional',
+      [normalizeTitle('Comparación')]: 'Comparación',
+      [normalizeTitle('Validación')]: 'Validación',
+    };
+
+    for (const [key, angle] of Object.entries(angleKeyByTitle)) {
+      if (normalized === key || normalized.includes(key)) {
+        const assetKeyMap: Record<string, string> = {
+          [normalizeTitle('Beneficio Específico')]: 'benefit',
+          [normalizeTitle('Testimonio')]: 'testimonio',
+          [normalizeTitle('Emocional')]: 'emocional',
+          [normalizeTitle('Comparación')]: 'comparacion',
+          [normalizeTitle('Validación')]: 'validacion',
+        };
+        return { angle, assetKey: assetKeyMap[key] };
+      }
+    }
+    return null;
+  }
+
+  private buildPreviousCompositionStyle(launch: ProductLaunch, currentItem: LaunchStageItem): string {
+    const coversStage = launch.stages?.find((s) => s.type === 'covers');
+    if (!coversStage) return '';
+
+    const seen = new Set<string>();
+    for (const item of coversStage.items) {
+      if (item.id === currentItem.id) continue;
+      const match = item.aiContent?.match(/\*\*Estilo de composición:\*\*\s*([A-E])/i);
+      if (match) {
+        seen.add(match[1].toUpperCase());
+      }
+    }
+    return Array.from(seen).join(', ');
+  }
+
+  private buildItemContext(
+    item: LaunchStageItem,
+    launch: ProductLaunch
+  ): Record<string, unknown> {
+    const coverInfo = this.extractCoverAngle(item);
+    const coverAngle = coverInfo?.angle ?? item.description;
+    const assetKey = coverInfo?.assetKey ?? 'benefit';
+    const assets = this.buildAssetsContext(launch);
+    const angleHook =
+      (assets.angles?.[assetKey as keyof typeof assets.angles] as { hook?: string } | undefined)
+        ?.hook ?? '';
+
+    return {
+      coverAngle,
+      coverHook: angleHook,
+      sectionDescription: item.description,
+      previousCompositionStyle: this.buildPreviousCompositionStyle(launch, item),
+    };
+  }
+
+  private fillItemPrompt(
     template: string,
     launch: ProductLaunch,
     analysis: Partial<Analysis>,
-    stage?: LaunchAiStage
+    item: LaunchStageItem,
+    extras?: Record<string, unknown>
   ): string {
-    const replacements: Record<string, string> = {
+    const baseContext = this.buildBaseContext(launch, analysis);
+    const itemContext = this.buildItemContext(item, launch);
+    return new PromptVariableResolver().resolve(template, {
+      ...baseContext,
+      ...itemContext,
+      ...extras,
+    });
+  }
+
+  private buildBaseContext(launch: ProductLaunch, analysis: Partial<Analysis>): Record<string, unknown> {
+    return {
+      analysis,
+      launch,
       productName: analysis.productName || launch.productName || '',
       chosenName: launch.chosenName || analysis.productName || launch.productName || '',
       chosenPromise: launch.chosenPromise || analysis.sellingAngle || '',
@@ -454,6 +789,7 @@ export class LaunchAiService {
       offerDetails: analysis.offerDetails || '',
       sellingAngle: analysis.sellingAngle || '',
       sellPrice: formatCOP(analysis.sellPrice),
+      competitorPrice: formatCOP(analysis.competitorPrice),
       aov: analysis.aov || '',
       store: analysis.store || launch.store || '',
       collection: analysis.collection || '',
@@ -468,14 +804,34 @@ export class LaunchAiService {
       fears: launch.marketInsight?.fears || '',
       objections: launch.marketInsight?.objections || '',
       marketAngle: launch.marketInsight?.marketAngle || launch.marketInsight?.sellingAngle || '',
-      verdict: launch.marketInsight?.verdict || ''
+      verdict: launch.marketInsight?.verdict || '',
+      visualIdentity: launch.visualIdentity,
+      productDescription: analysis.devDescription || analysis.productName || '',
+      adScript: analysis.sellingAngle || '',
+      referenceImages: analysis.referenceImages?.length ? '[Imágenes de referencia adjuntas]' : '',
+      assets: this.buildAssetsContext(launch),
     };
+  }
 
-    // Variables específicas de covers se rellenan en fillCoversPrompt.
+  private prepareReferenceImages(
+    analysis: Partial<Analysis>,
+    limit = 4
+  ): ReturnType<typeof ImageFormatAdapter.fromDataUrl>[] {
+    return (analysis.referenceImages ?? [])
+      .filter((img): img is string => typeof img === 'string' && img.startsWith('data:image/'))
+      .slice(0, limit)
+      .map((img) => ImageFormatAdapter.fromDataUrl(img));
+  }
 
-    let result = Object.entries(replacements).reduce(
-      (acc, [key, value]) => acc.replace(new RegExp(`{{${key}}}`, 'g'), value),
-      template
+  private fillPrompt(
+    template: string,
+    launch: ProductLaunch,
+    analysis: Partial<Analysis>,
+    stage?: LaunchAiStage
+  ): string {
+    let result = new PromptVariableResolver().resolve(
+      template,
+      this.buildBaseContext(launch, analysis)
     );
 
     if (stage === 'covers') {

@@ -1,6 +1,7 @@
 import { AiImageProvider } from '@/domain/ai-image/ports/AiImageProvider';
 import { AiConfig, AiImageProviderId } from '@/domain/ai/models/AiConfig';
 import { GeminiImageProvider } from './GeminiImageProvider';
+import { ChatGPTImageProvider } from './ChatGPTImageProvider';
 
 export class ImageProviderFactory {
   static create(config: AiConfig, id?: AiImageProviderId): AiImageProvider {
@@ -11,9 +12,7 @@ export class ImageProviderFactory {
       case 'gemini-image':
         return new GeminiImageProvider(cfg?.baseUrl);
       case 'chatgpt-image':
-        // Mounted in the registry for the UI but the backend/route is out of
-        // scope for this slice; fail fast if something tries to instantiate it.
-        throw new Error(`ChatGPT Image is not implemented in this slice: ${providerId}`);
+        return new ChatGPTImageProvider(cfg?.baseUrl);
       default:
         throw new Error(`Image provider not supported: ${providerId}`);
     }

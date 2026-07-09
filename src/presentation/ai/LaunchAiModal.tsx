@@ -11,12 +11,14 @@ import {
   assetsResultToItems,
   coversResultToItems,
   landingResultToItems,
+  copyResultToItems,
 } from '@/application/ai/resultConverters';
 
 type ModalSelection =
   | { kind: 'naming' }
   | { kind: 'mercado' }
   | { kind: 'assets'; itemId: string }
+  | { kind: 'copy'; itemId: string }
   | { kind: 'covers'; itemId: string }
   | { kind: 'landing'; itemId: string };
 
@@ -36,6 +38,7 @@ const SIDEBAR_SECTIONS: {
   { kind: 'mercado', label: 'Mercado', hasDropdown: false },
   { kind: 'naming', label: 'Naming', hasDropdown: false },
   { kind: 'assets', label: 'Assets', hasDropdown: true },
+  { kind: 'copy', label: 'Copy', hasDropdown: true },
   { kind: 'covers', label: 'Covers', hasDropdown: true },
   { kind: 'landing', label: 'Landing', hasDropdown: true },
 ];
@@ -49,23 +52,38 @@ function normalizeMatch(value: string): string {
     .trim();
 }
 
+function buildDropdownItems(contents: AiGeneratedContent): {
+  assets: LaunchStageItem[];
+  copy: LaunchStageItem[];
+  covers: LaunchStageItem[];
+  landing: LaunchStageItem[];
+} {
+  return {
+    assets: assetsResultToItems(contents.assets),
+    copy: copyResultToItems(contents.copy),
+    covers: coversResultToItems(contents.covers),
+    landing: landingResultToItems(contents.landing),
+  };
+}
+
 function getInitialSelection(
   launch: ProductLaunch,
   initialStage: LaunchAiStage,
-  contents: AiGeneratedContent
+  contents: AiGeneratedContent,
+  dropdownItems: ReturnType<typeof buildDropdownItems>
 ): ModalSelection {
   if (initialStage === 'mercado') return { kind: 'mercado' };
   if (initialStage === 'assets') {
-    const items = assetsResultToItems(contents.assets);
-    if (items[0]) return { kind: 'assets', itemId: items[0].id };
+    if (dropdownItems.assets[0]) return { kind: 'assets', itemId: dropdownItems.assets[0].id };
+  }
+  if (initialStage === 'copy') {
+    if (dropdownItems.copy[0]) return { kind: 'copy', itemId: dropdownItems.copy[0].id };
   }
   if (initialStage === 'covers') {
-    const items = coversResultToItems(contents.covers);
-    if (items[0]) return { kind: 'covers', itemId: items[0].id };
+    if (dropdownItems.covers[0]) return { kind: 'covers', itemId: dropdownItems.covers[0].id };
   }
   if (initialStage === 'landing') {
-    const items = landingResultToItems(contents.landing);
-    if (items[0]) return { kind: 'landing', itemId: items[0].id };
+    if (dropdownItems.landing[0]) return { kind: 'landing', itemId: dropdownItems.landing[0].id };
   }
   return { kind: 'naming' };
 }
@@ -77,6 +95,7 @@ function getStageItems(
     naming: [],
     mercado: [],
     assets: [],
+    copy: [],
     covers: [],
     landing: [],
   };
@@ -98,6 +117,7 @@ function getInitialContents(launch: ProductLaunch): AiGeneratedContent {
     naming: launch.aiResults?.naming || '',
     mercado: stageItems.mercado[0]?.aiContent || launch.aiResults?.mercado || '',
     assets: buildStageContent(stageItems.assets) || launch.aiResults?.assets || '',
+    copy: buildStageContent(stageItems.copy) || launch.aiResults?.copy || '',
     covers: buildStageContent(stageItems.covers) || launch.aiResults?.covers || '',
     landing: buildStageContent(stageItems.landing) || launch.aiResults?.landing || '',
   };
@@ -167,6 +187,20 @@ const MercadoView: React.FC<{ content: string }> = ({ content }) => {
 };
 
 const AssetItemView: React.FC<{ item: LaunchStageItem }> = ({ item }) => {
+  return (
+    <div className="h-full flex flex-col">
+      <div className="flex-1 min-h-0">
+        <div className="w-full h-full p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 overflow-y-auto">
+          <pre className="text-xs leading-relaxed text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap font-sans">
+            {item.aiContent || 'Sin contenido.'}
+          </pre>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CopyItemView: React.FC<{ item: LaunchStageItem }> = ({ item }) => {
   return (
     <div className="h-full flex flex-col">
       <div className="flex-1 min-h-0">
@@ -250,8 +284,9 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
   const initialContents = useMemo(() => getInitialContents(launch), [launch]);
 
   const [contents, setContents] = useState<AiGeneratedContent>(initialContents);
+  const dropdownItems = useMemo(() => buildDropdownItems(contents), [contents]);
   const [selection, setSelection] = useState<ModalSelection>(() =>
-    getInitialSelection(launch, initialStage, initialContents)
+    getInitialSelection(launch, initialStage, initialContents, dropdownItems)
   );
   const [openDropdowns, setOpenDropdowns] = useState<Set<LaunchAiStage>>(() => {
     const set = new Set<LaunchAiStage>();
@@ -267,27 +302,8 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
   const hasStudio = launch.studio !== undefined;
   const stageItems = useMemo(() => getStageItems(launch), [launch]);
 
-  const assetItems = useMemo(
-    () => assetsResultToItems(contents.assets),
-    [contents.assets]
-  );
-  const coverItems = useMemo(
-    () => coversResultToItems(contents.covers),
-    [contents.covers]
-  );
-  const landingItems = useMemo(
-    () => landingResultToItems(contents.landing),
-    [contents.landing]
-  );
-
-  const dropdownItems: Record<'assets' | 'covers' | 'landing', LaunchStageItem[]> = {
-    assets: assetItems,
-    covers: coverItems,
-    landing: landingItems,
-  };
-
   const toggleDropdown = (kind: LaunchAiStage) => {
-    if (kind !== 'assets' && kind !== 'covers' && kind !== 'landing') return;
+    if (kind !== 'assets' && kind !== 'copy' && kind !== 'covers' && kind !== 'landing') return;
     setOpenDropdowns(prev => {
       const next = new Set(prev);
       if (next.has(kind)) next.delete(kind);
@@ -326,12 +342,17 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
       case 'mercado':
         return <MercadoView content={contents.mercado} />;
       case 'assets': {
-        const item = assetItems.find(i => i.id === selection.itemId);
+        const item = dropdownItems.assets.find(i => i.id === selection.itemId);
         if (!item) return null;
         return <AssetItemView key={item.id} item={item} />;
       }
+      case 'copy': {
+        const item = dropdownItems.copy.find(i => i.id === selection.itemId);
+        if (!item) return null;
+        return <CopyItemView key={item.id} item={item} />;
+      }
       case 'covers': {
-        const item = coverItems.find(i => i.id === selection.itemId);
+        const item = dropdownItems.covers.find(i => i.id === selection.itemId);
         if (!item) return null;
         const stageItem = findStageItemByDescription(
           stageItems.covers,
@@ -344,7 +365,7 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
         );
       }
       case 'landing': {
-        const item = landingItems.find(i => i.id === selection.itemId);
+        const item = dropdownItems.landing.find(i => i.id === selection.itemId);
         if (!item) return null;
         return <LandingItemView item={item} stageItems={stageItems.landing} />;
       }
@@ -413,7 +434,7 @@ export const LaunchAiModal: React.FC<LaunchAiModalProps> = ({
                   const isActive =
                     !section.hasDropdown && selection.kind === section.kind;
                   const items = section.hasDropdown
-                    ? dropdownItems[section.kind as 'assets' | 'covers' | 'landing']
+                    ? dropdownItems[section.kind as 'assets' | 'copy' | 'covers' | 'landing']
                     : [];
 
                   return (
