@@ -341,17 +341,10 @@ export interface ProductLaunch {
   supplierConfirmed: boolean;
   log: LaunchLogEntry[];
   aiResults?: AiGeneratedContent;
-  /**
-   * Resultado del estudio unificado en una sola llamada. Convive con
-   * `aiResults` (legacy per-stage) durante la transición. Cuando el
-   * feature flag `USE_UNIFIED_STUDIO` está activo, este es el campo
-   * que consume la UI para distribuir el contenido a cada stage.
-   */
   studio?: UnifiedStudio;
   chosenName?: string;
   chosenPromise?: string;
   marketInsight?: MarketInsight;
-  /** ADN Visual generated after the user selects a name/promise. */
   visualIdentity?: VisualIdentity;
 }
 

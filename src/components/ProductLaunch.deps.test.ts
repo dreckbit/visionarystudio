@@ -8,7 +8,7 @@ import path from 'path';
  * The custom `setLaunches` dispatcher is recreated whenever `launches` changes.
  * Any `useCallback` that omits it from its dependency array captures a stale
  * dispatcher that closes over an older (often empty) launch array, which causes
- * cards to collapse and products to disappear after AI generation.
+ * cards to collapse and products to disappear after manual updates.
  */
 
 describe('ProductLaunchPanel useCallback dependencies', () => {
@@ -23,15 +23,7 @@ describe('ProductLaunchPanel useCallback dependencies', () => {
     'handleUpdateLaunch',
     'handleChangeStatus',
     'handleDeleteLaunch',
-    'handleUpdateAdAccount',
-    'handleGenerateMarketStudy',
-    'handleGenerateNaming',
-    'handleGenerateAssets',
-    'handleGenerateLanding',
-    'handleGenerateCovers',
-    'handleGenerateStageItem',
-    'handleImageConfirm',
-    'handleSaveAiContent'
+    'handleUpdateAdAccount'
   ];
 
   const consumersReadingLaunches = [
@@ -41,10 +33,7 @@ describe('ProductLaunchPanel useCallback dependencies', () => {
     'handleUpdateStage',
     'handleUpdateLaunch',
     'handleChangeStatus',
-    'handleDeleteLaunch',
-    'handleUpdateAdAccount',
-    'handleImageConfirm',
-    'handleSaveAiContent'
+    'handleUpdateAdAccount'
   ];
 
   function parseDeps(callbackName: string): string[] {

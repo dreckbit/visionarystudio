@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Rocket } from 'lucide-react';
 
 import { Analysis } from '@/types';
-import { AppContainer } from '@/infrastructure/container';
 import ProductLaunchPanel from '@/components/ProductLaunch';
 
 import { useLaunches } from './useLaunches';
@@ -12,7 +11,6 @@ export interface LaunchManagerProps {
   activeTab?: 'analysis' | 'calculator' | 'products' | 'tracking' | 'launch';
   analyses: Analysis[];
   adAccounts: string[];
-  aiContainer: AppContainer;
   onAddAdAccount: (name: string) => void;
   onRemoveAdAccount: (name: string) => void;
   onShowToast: (message: string, type?: 'success' | 'error') => void;
@@ -24,7 +22,6 @@ export default function LaunchManager({
   activeTab,
   analyses,
   adAccounts,
-  aiContainer,
   onAddAdAccount,
   onRemoveAdAccount,
   onShowToast,
@@ -88,7 +85,6 @@ export default function LaunchManager({
         <ProductLaunchPanel
           adAccounts={adAccounts}
           analyses={analyses}
-          aiContainer={aiContainer}
           onAddAdAccount={onAddAdAccount}
           onRemoveAdAccount={onRemoveAdAccount}
           onShowToast={onShowToast}
