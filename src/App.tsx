@@ -100,8 +100,6 @@ import {
 
 import { createContainer } from '@/infrastructure/container';
 
-const aiContainer = createContainer();
-
 export default function App() {
   // Navigation tabs
   const [activeTab, setActiveTab] = useState<'analysis' | 'calculator' | 'products' | 'tracking' | 'launch'>('analysis');
@@ -986,7 +984,6 @@ export default function App() {
             activeTab={activeTab}
             analyses={productList}
             adAccounts={adAccounts}
-            aiContainer={aiContainer}
             onAddAdAccount={(name) => {
               if (adAccounts.includes(name)) { showToastMsg('Esta cuenta ya existe', 'error'); return; }
               const updated = [...adAccounts, name].sort();
