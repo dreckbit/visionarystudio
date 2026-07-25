@@ -111,6 +111,12 @@ export function sanitizeAnalysis(data: Partial<Analysis>): Analysis {
     offerType: data.offerType || '',
     offerDetails: data.offerDetails || '',
     referenceImages: Array.isArray(data.referenceImages) ? data.referenceImages : [],
+    twoUnitOffer: data.twoUnitOffer && typeof data.twoUnitOffer === 'object'
+      ? { sellingPrice: Number(data.twoUnitOffer.sellingPrice) || 0, profit: Number(data.twoUnitOffer.profit) || 0 }
+      : undefined,
+    threeUnitOffer: data.threeUnitOffer && typeof data.threeUnitOffer === 'object'
+      ? { sellingPrice: Number(data.threeUnitOffer.sellingPrice) || 0, profit: Number(data.threeUnitOffer.profit) || 0 }
+      : undefined,
     // Computed fields
     score: Number(data.score) || 0,
     result: data.result || '',

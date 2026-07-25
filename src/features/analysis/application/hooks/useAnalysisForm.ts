@@ -323,6 +323,8 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
         result: currentScore.result,
         category: currentScore.category,
         marketplaceMessage: currentScore.marketMessage,
+        twoUnitOffer: calcResult.twoUnitOffer,
+        threeUnitOffer: calcResult.threeUnitOffer,
       };
 
       if (editingId) {

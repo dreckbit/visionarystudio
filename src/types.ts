@@ -43,6 +43,8 @@ export interface Analysis {
   offerType?: string;
   offerDetails?: string;
   referenceImages?: string[];
+  twoUnitOffer?: { sellingPrice: number; profit: number };
+  threeUnitOffer?: { sellingPrice: number; profit: number };
 
   country?: Country;
 
