@@ -7,6 +7,7 @@ import { ConfirmationDialog } from '../domain/ports/ConfirmationDialog';
 import { HistoryNavigator } from '../domain/ports/HistoryNavigator';
 import { ToastNotifier } from '@/features/analysis/domain/ports/ToastNotifier';
 import { AiPromptGenerator } from '../domain/ports/AiPromptGenerator';
+import { ProductDataFormatter } from '../domain/ports/ProductDataFormatter';
 import { filterProducts } from './filterProducts';
 
 export interface UseHistoryOptions {
@@ -16,6 +17,7 @@ export interface UseHistoryOptions {
   fileImporter: FileImporter;
   confirmationDialog: ConfirmationDialog;
   aiPromptGenerator: AiPromptGenerator;
+  productDataFormatter: ProductDataFormatter;
   toastNotifier: ToastNotifier;
   navigator: HistoryNavigator;
   onDataChange: () => void;
@@ -32,12 +34,14 @@ export interface UseHistoryReturn {
   detailItem: Analysis | null;
   setDetailItem: (product: Analysis | null) => void;
   isCopyingPrompt: boolean;
+  isCopyingProductData: boolean;
   handleExportAll: () => void;
   handleImport: (e: ChangeEvent<HTMLInputElement>) => Promise<void>;
   handleClear: () => void;
   handleView: (product: Analysis) => void;
   handleCloseDetail: () => void;
   handleCopyPrompt: (product: Analysis) => Promise<void>;
+  handleCopyProductData: (product: Analysis) => Promise<void>;
   handleEdit: (id: number) => void;
   handleLaunch: (product: Analysis) => void;
 }
@@ -50,6 +54,7 @@ export function useHistory(options: UseHistoryOptions): UseHistoryReturn {
     fileImporter,
     confirmationDialog,
     aiPromptGenerator,
+    productDataFormatter,
     toastNotifier,
     navigator,
     onDataChange,
@@ -60,6 +65,7 @@ export function useHistory(options: UseHistoryOptions): UseHistoryReturn {
   const [filterVerdict, setFilterVerdict] = useState('');
   const [detailItem, setDetailItem] = useState<Analysis | null>(null);
   const [isCopyingPrompt, setIsCopyingPrompt] = useState(false);
+  const [isCopyingProductData, setIsCopyingProductData] = useState(false);
 
   const filteredProducts = useMemo(
     () =>
@@ -146,6 +152,22 @@ export function useHistory(options: UseHistoryOptions): UseHistoryReturn {
     [aiPromptGenerator, toastNotifier]
   );
 
+  const handleCopyProductData = useCallback(
+    async (product: Analysis) => {
+      setIsCopyingProductData(true);
+      try {
+        const text = productDataFormatter.format(product);
+        await globalThis.navigator.clipboard.writeText(text);
+        toastNotifier.success('Datos del producto copiados al portapapeles');
+      } catch (err: any) {
+        toastNotifier.error(err.message || 'Error al copiar los datos del producto');
+      } finally {
+        setIsCopyingProductData(false);
+      }
+    },
+    [productDataFormatter, toastNotifier]
+  );
+
   const handleEdit = useCallback(
     (id: number) => {
       navigator.edit(id);
@@ -171,12 +193,14 @@ export function useHistory(options: UseHistoryOptions): UseHistoryReturn {
     detailItem,
     setDetailItem,
     isCopyingPrompt,
+    isCopyingProductData,
     handleExportAll,
     handleImport,
     handleClear,
     handleView,
     handleCloseDetail,
     handleCopyPrompt,
+    handleCopyProductData,
     handleEdit,
     handleLaunch,
   };

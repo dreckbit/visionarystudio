@@ -55,6 +55,7 @@ import {
   AppHistoryNavigator,
   AppConfirmationDialog,
   MasterPromptGenerator,
+  ProductDataTextFormatter,
 } from './features/history';
 import {
   TrackingContainer,
@@ -574,6 +575,10 @@ export default function App() {
     () => new MasterPromptGenerator(),
     []
   );
+  const historyProductDataFormatter = useMemo(
+    () => new ProductDataTextFormatter(),
+    []
+  );
 
   // Tracking feature adapters
   const trackingRepository = useMemo(() => new IndexedDbTrackingRepository(), []);
@@ -1052,6 +1057,7 @@ export default function App() {
             fileImporter={historyFileImporter}
             confirmationDialog={historyConfirmDialog}
             aiPromptGenerator={historyAiPromptGenerator}
+            productDataFormatter={historyProductDataFormatter}
             toastNotifier={toastNotifier}
             navigator={historyNavigator}
             onDataChange={refreshAllData}

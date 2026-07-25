@@ -18,9 +18,11 @@ import { formatCurrency } from '@/utils/calculator';
 export interface HistoryDetailDrawerProps {
   item: Analysis | null;
   isCopyingPrompt: boolean;
+  isCopyingProductData?: boolean;
   onClose: () => void;
   onExportSingle: (item: Analysis) => void;
   onCopyPrompt: (item: Analysis) => void;
+  onCopyProductData?: (item: Analysis) => void;
   onCopyLink?: (text: string) => void;
   onEdit: (id: number) => void;
   onLaunch: (item: Analysis) => void;
@@ -122,9 +124,11 @@ const ExpandableTextCard: React.FC<{
 export const HistoryDetailDrawer: React.FC<HistoryDetailDrawerProps> = ({
   item,
   isCopyingPrompt,
+  isCopyingProductData,
   onClose,
   onExportSingle,
   onCopyPrompt,
+  onCopyProductData,
   onCopyLink,
   onEdit,
   onLaunch,
@@ -422,12 +426,27 @@ export const HistoryDetailDrawer: React.FC<HistoryDetailDrawerProps> = ({
                   Ficha Técnica de Producto
                 </h3>
               </div>
-              <button
-                onClick={onClose}
-                className="p-1.5 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition text-zinc-400 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isCopyingProductData}
+                  onClick={() => onCopyProductData?.(item)}
+                  className="text-[10px] text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isCopyingProductData ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                  {isCopyingProductData ? 'Copiando...' : 'Copiar datos producto'}
+                </button>
+                <button
+                  onClick={onClose}
+                  className="p-1.5 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition text-zinc-400 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 space-y-6 scrollbar-thin">

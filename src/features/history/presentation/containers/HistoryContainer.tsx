@@ -6,6 +6,7 @@ import { FileImporter } from '../../domain/ports/FileImporter';
 import { ConfirmationDialog } from '../../domain/ports/ConfirmationDialog';
 import { AiPromptGenerator } from '../../domain/ports/AiPromptGenerator';
 import { HistoryNavigator } from '../../domain/ports/HistoryNavigator';
+import { ProductDataFormatter } from '../../domain/ports/ProductDataFormatter';
 import { HistoryConfigProvider } from '../../domain/ports/HistoryConfigProvider';
 import { ToastNotifier } from '@/features/analysis/domain/ports/ToastNotifier';
 import { useHistory } from '../../application/useHistory';
@@ -21,6 +22,7 @@ export interface HistoryContainerProps {
   fileImporter: FileImporter;
   confirmationDialog: ConfirmationDialog;
   aiPromptGenerator: AiPromptGenerator;
+  productDataFormatter: ProductDataFormatter;
   toastNotifier: ToastNotifier;
   navigator: HistoryNavigator;
   onDataChange: () => void;
@@ -35,6 +37,7 @@ export const HistoryContainer: React.FC<HistoryContainerProps> = (props) => {
     fileImporter,
     confirmationDialog,
     aiPromptGenerator,
+    productDataFormatter,
     toastNotifier,
     navigator,
     onDataChange,
@@ -50,12 +53,14 @@ export const HistoryContainer: React.FC<HistoryContainerProps> = (props) => {
     filteredProducts,
     detailItem,
     isCopyingPrompt,
+    isCopyingProductData,
     handleExportAll,
     handleImport,
     handleClear,
     handleView,
     handleCloseDetail,
     handleCopyPrompt,
+    handleCopyProductData,
     handleEdit,
     handleLaunch,
   } = useHistory({
@@ -65,6 +70,7 @@ export const HistoryContainer: React.FC<HistoryContainerProps> = (props) => {
     fileImporter,
     confirmationDialog,
     aiPromptGenerator,
+    productDataFormatter,
     toastNotifier,
     navigator,
     onDataChange,
@@ -97,9 +103,11 @@ export const HistoryContainer: React.FC<HistoryContainerProps> = (props) => {
       <HistoryDetailDrawer
         item={detailItem}
         isCopyingPrompt={isCopyingPrompt}
+        isCopyingProductData={isCopyingProductData}
         onClose={handleCloseDetail}
         onExportSingle={(item) => fileExporter.exportSingle(item)}
         onCopyPrompt={handleCopyPrompt}
+        onCopyProductData={handleCopyProductData}
         onCopyLink={(text) => {
           globalThis.navigator.clipboard.writeText(text);
           toastNotifier.success('Enlace copiado');
