@@ -32,6 +32,8 @@ import {
   Tag,
   Lightbulb,
   Store,
+  Pencil,
+  Check,
 } from 'lucide-react';
 
 import { Analysis, CalcParams, Country } from './types';
@@ -136,6 +138,8 @@ export default function App() {
   const [newConfigItem, setNewConfigItem] = useState<string>('');
   const [newFleteCountry, setNewFleteCountry] = useState<string>('');
   const [newFleteValue, setNewFleteValue] = useState<string>('');
+  const [editingConfigItem, setEditingConfigItem] = useState<string | null>(null);
+  const [editingConfigValue, setEditingConfigValue] = useState<string>('');
 
   // General alert dialog states
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -178,6 +182,11 @@ export default function App() {
     // Load from DB
     refreshAllData();
   }, []);
+
+  useEffect(() => {
+    setEditingConfigItem(null);
+    setEditingConfigValue('');
+  }, [activeConfigKey]);
 
   const refreshAllData = async () => {
     try {
@@ -459,6 +468,85 @@ export default function App() {
       showToastMsg('Elemento eliminado');
     } catch (err: any) {
       showToastMsg(err.message || 'Error al eliminar', 'error');
+    }
+  };
+
+  // Edit an existing dual-field cost item (freight, admin, fulfillment)
+  const handleEditConfigItem = async () => {
+    if (!activeConfigKey || !editingConfigItem) return;
+    if (
+      activeConfigKey !== 'freightCosts' &&
+      activeConfigKey !== 'adminCosts' &&
+      activeConfigKey !== 'fulfillmentCosts'
+    ) {
+      return;
+    }
+
+    try {
+      const parts = editingConfigItem.split(' - ');
+      if (parts.length < 2) {
+        showToastMsg('Formato de costo inválido', 'error');
+        return;
+      }
+      const countryCode = parts[0].trim();
+      const newValue = Number(editingConfigValue);
+      if (isNaN(newValue) || newValue < 0) {
+        showToastMsg('Ingresa un valor de costo válido', 'error');
+        return;
+      }
+
+      const newItemStr = `${countryCode} - ${newValue}`;
+      if (newItemStr === editingConfigItem) {
+        setEditingConfigItem(null);
+        setEditingConfigValue('');
+        return;
+      }
+
+      let updated: string[] = [];
+      if (activeConfigKey === 'freightCosts') {
+        if (freightCosts.includes(newItemStr)) {
+          showToastMsg('Este flete ya existe', 'error');
+          return;
+        }
+        updated = freightCosts.map(i => (i === editingConfigItem ? newItemStr : i)).sort();
+        await saveFreightCosts(updated);
+        setFreightCosts(updated);
+      } else if (activeConfigKey === 'adminCosts') {
+        if (adminCosts.includes(newItemStr)) {
+          showToastMsg('Este costo administrativo ya existe', 'error');
+          return;
+        }
+        updated = adminCosts.map(i => (i === editingConfigItem ? newItemStr : i)).sort();
+        await saveAdminCosts(updated);
+        setAdminCosts(updated);
+      } else {
+        if (fulfillmentCostsList.includes(newItemStr)) {
+          showToastMsg('Este costo de fulfillment ya existe', 'error');
+          return;
+        }
+        updated = fulfillmentCostsList.map(i => (i === editingConfigItem ? newItemStr : i)).sort();
+        await saveFulfillmentCosts(updated);
+        setFulfillmentCostsList(updated);
+      }
+
+      const currentCountry = calcParams.country;
+      const countrySearch = currentCountry.toUpperCase();
+      const countryShort = currentCountry.substring(0, 2).toUpperCase();
+      const itemKey = countryCode.toUpperCase();
+      if (itemKey === countrySearch || itemKey === countryShort) {
+        setCalcParams(prev => ({
+          ...prev,
+          baseFreight: activeConfigKey === 'freightCosts' ? newValue : prev.baseFreight,
+          costAdm: activeConfigKey === 'adminCosts' ? newValue : prev.costAdm,
+          fulfillmentCost: activeConfigKey === 'fulfillmentCosts' ? newValue : prev.fulfillmentCost,
+        }));
+      }
+
+      setEditingConfigItem(null);
+      setEditingConfigValue('');
+      showToastMsg('Valor actualizado');
+    } catch (err: any) {
+      showToastMsg(err.message || 'Error al actualizar', 'error');
     }
   };
 
@@ -1105,15 +1193,53 @@ export default function App() {
                      activeConfigKey === 'destinationCountries' ? countries :
                      activeConfigKey === 'offerTypes' ? offerTypes :
                      platforms) || []).map((item, idx) => (
-                    <div key={idx} className="flex justify-between items-center bg-zinc-50 dark:bg-zinc-950 p-2 rounded-xl border border-zinc-100 dark:border-zinc-800/80">
-                      <span className="font-bold text-zinc-800 dark:text-zinc-200">{item}</span>
-                      <button
-                        onClick={() => handleDeleteConfigItem(item)}
-                        className="p-1 hover:bg-rose-100/50 dark:hover:bg-rose-950/20 text-rose-500 rounded-lg transition cursor-pointer"
-                        title="Quitar elemento"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                    <div key={idx} className="flex justify-between items-center bg-zinc-50 dark:bg-zinc-950 p-2 rounded-xl border border-zinc-100 dark:border-zinc-800/80 gap-2">
+                      {editingConfigItem === item ? (
+                        <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                          <span className="font-bold text-zinc-800 dark:text-zinc-200 shrink-0">{item.split(' - ')[0]} -</span>
+                          <input
+                            type="number"
+                            value={editingConfigValue}
+                            onChange={e => setEditingConfigValue(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') handleEditConfigItem();
+                              if (e.key === 'Escape') { setEditingConfigItem(null); setEditingConfigValue(''); }
+                            }}
+                            autoFocus
+                            className="flex-1 min-w-0 px-2 py-1 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 rounded-lg text-xs focus:outline-none"
+                          />
+                        </div>
+                      ) : (
+                        <span className="font-bold text-zinc-800 dark:text-zinc-200 truncate">{item}</span>
+                      )}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {(activeConfigKey === 'freightCosts' || activeConfigKey === 'adminCosts' || activeConfigKey === 'fulfillmentCosts') && (
+                          editingConfigItem === item ? (
+                            <button
+                              onClick={handleEditConfigItem}
+                              className="p-1 hover:bg-emerald-100/50 dark:hover:bg-emerald-950/20 text-emerald-600 rounded-lg transition cursor-pointer"
+                              title="Guardar valor"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => { setEditingConfigItem(item); setEditingConfigValue(item.split(' - ')[1] || ''); }}
+                              className="p-1 hover:bg-indigo-100/50 dark:hover:bg-indigo-950/20 text-indigo-500 rounded-lg transition cursor-pointer"
+                              title="Editar valor"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )
+                        )}
+                        <button
+                          onClick={() => handleDeleteConfigItem(item)}
+                          className="p-1 hover:bg-rose-100/50 dark:hover:bg-rose-950/20 text-rose-500 rounded-lg transition cursor-pointer"
+                          title="Quitar elemento"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
