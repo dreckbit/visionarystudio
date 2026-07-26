@@ -231,6 +231,19 @@ export default function App() {
       const offers = await getOfferTypes();
       setOfferTypes(offers);
 
+      // Restore persisted calculator cost selections (kept until the user changes them)
+      const restoredFreight = parseSavedCalcSelection(localStorage.getItem(CALC_SELECTED_FREIGHT_KEY), flts);
+      const restoredAdminCost = parseSavedCalcSelection(localStorage.getItem(CALC_SELECTED_ADMIN_COST_KEY), c_adm);
+      const restoredFulfillment = parseSavedCalcSelection(localStorage.getItem(CALC_SELECTED_FULFILLMENT_KEY), fffs);
+      if (restoredFreight !== undefined || restoredAdminCost !== undefined || restoredFulfillment !== undefined) {
+        setCalcParams(prev => ({
+          ...prev,
+          baseFreight: restoredFreight !== undefined ? restoredFreight : prev.baseFreight,
+          costAdm: restoredAdminCost !== undefined ? restoredAdminCost : prev.costAdm,
+          fulfillmentCost: restoredFulfillment !== undefined ? restoredFulfillment : prev.fulfillmentCost,
+        }));
+      }
+
     } catch (err) {
       console.error('Initial DB Load error: ', err);
     }
@@ -296,6 +309,27 @@ export default function App() {
     return null;
   };
 
+  // Persist calculator cost selections so they survive page reloads
+  const CALC_SELECTED_FREIGHT_KEY = 'calcSelectedFreight';
+  const CALC_SELECTED_ADMIN_COST_KEY = 'calcSelectedAdminCost';
+  const CALC_SELECTED_FULFILLMENT_KEY = 'calcSelectedFulfillment';
+
+  const persistCalcSelection = (key: string, value: number | null) => {
+    if (value === null) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, String(value));
+    }
+  };
+
+  // Parse a saved selection only if it still exists in the given list
+  const parseSavedCalcSelection = (raw: string | null, list: string[]): number | undefined => {
+    if (raw === null) return undefined;
+    const num = Number(raw);
+    if (isNaN(num)) return undefined;
+    return list.some(item => Number(item.split(' - ')[1]) === num) ? num : undefined;
+  };
+
   // Update Country constants in Calculator automatically
   const handleCountryChange = (country: Country) => {
     const baseFreightVal = getValueForCountry(country, freightCosts) ?? FREIGHT_BASE[country] ?? null;
@@ -310,6 +344,10 @@ export default function App() {
       fulfillmentCost: fulfillmentCostVal,
       cpa2: CPA2_BY_COUNTRY[country] || null
     }));
+
+    persistCalcSelection(CALC_SELECTED_FREIGHT_KEY, baseFreightVal);
+    persistCalcSelection(CALC_SELECTED_ADMIN_COST_KEY, costAdmVal);
+    persistCalcSelection(CALC_SELECTED_FULFILLMENT_KEY, fulfillmentCostVal);
 
     localStorage.setItem('selectedCountry', country);
   };
@@ -541,6 +579,13 @@ export default function App() {
             costAdm: activeConfigKey === 'adminCosts' ? newValue : prev.costAdm,
             fulfillmentCost: activeConfigKey === 'fulfillmentCosts' ? newValue : prev.fulfillmentCost,
           }));
+          if (activeConfigKey === 'freightCosts') {
+            persistCalcSelection(CALC_SELECTED_FREIGHT_KEY, newValue);
+          } else if (activeConfigKey === 'adminCosts') {
+            persistCalcSelection(CALC_SELECTED_ADMIN_COST_KEY, newValue);
+          } else {
+            persistCalcSelection(CALC_SELECTED_FULFILLMENT_KEY, newValue);
+          }
         }
       } else {
         const trimmed = editingConfigValue.trim();
@@ -853,8 +898,10 @@ export default function App() {
                         if (val) {
                           const num = Number(val.split(' - ')[1]);
                           setCalcParams(p => ({ ...p, baseFreight: num }));
+                          persistCalcSelection(CALC_SELECTED_FREIGHT_KEY, num);
                         } else {
                           setCalcParams(p => ({ ...p, baseFreight: null }));
+                          persistCalcSelection(CALC_SELECTED_FREIGHT_KEY, null);
                         }
                       }}
                       placeholder="Seleccionar flete..."
@@ -885,8 +932,10 @@ export default function App() {
                         if (val) {
                           const num = Number(val.split(' - ')[1]);
                           setCalcParams(p => ({ ...p, costAdm: num }));
+                          persistCalcSelection(CALC_SELECTED_ADMIN_COST_KEY, num);
                         } else {
                           setCalcParams(p => ({ ...p, costAdm: 0 }));
+                          persistCalcSelection(CALC_SELECTED_ADMIN_COST_KEY, null);
                         }
                       }}
                       placeholder="Seleccionar costo adm..."
@@ -915,8 +964,10 @@ export default function App() {
                         if (val) {
                           const num = Number(val.split(' - ')[1]);
                           setCalcParams(p => ({ ...p, fulfillmentCost: num }));
+                          persistCalcSelection(CALC_SELECTED_FULFILLMENT_KEY, num);
                         } else {
                           setCalcParams(p => ({ ...p, fulfillmentCost: 0 }));
+                          persistCalcSelection(CALC_SELECTED_FULFILLMENT_KEY, null);
                         }
                       }}
                       placeholder="Seleccionar fulfillment..."
