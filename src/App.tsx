@@ -235,12 +235,23 @@ export default function App() {
       const restoredFreight = parseSavedCalcSelection(localStorage.getItem(CALC_SELECTED_FREIGHT_KEY), flts);
       const restoredAdminCost = parseSavedCalcSelection(localStorage.getItem(CALC_SELECTED_ADMIN_COST_KEY), c_adm);
       const restoredFulfillment = parseSavedCalcSelection(localStorage.getItem(CALC_SELECTED_FULFILLMENT_KEY), fffs);
-      if (restoredFreight !== undefined || restoredAdminCost !== undefined || restoredFulfillment !== undefined) {
+
+      const savedTaxPct = localStorage.getItem(CALC_TAX_PCT_KEY);
+      const savedCpa2 = localStorage.getItem(CALC_CPA2_KEY);
+      const restoredTaxPct = savedTaxPct !== null && !isNaN(Number(savedTaxPct)) ? Number(savedTaxPct) : undefined;
+      const restoredCpa2 = savedCpa2 !== null && !isNaN(Number(savedCpa2)) ? Number(savedCpa2) : undefined;
+
+      if (
+        restoredFreight !== undefined || restoredAdminCost !== undefined || restoredFulfillment !== undefined ||
+        restoredTaxPct !== undefined || restoredCpa2 !== undefined
+      ) {
         setCalcParams(prev => ({
           ...prev,
           baseFreight: restoredFreight !== undefined ? restoredFreight : prev.baseFreight,
           costAdm: restoredAdminCost !== undefined ? restoredAdminCost : prev.costAdm,
           fulfillmentCost: restoredFulfillment !== undefined ? restoredFulfillment : prev.fulfillmentCost,
+          taxPct: restoredTaxPct !== undefined ? restoredTaxPct : prev.taxPct,
+          cpa2: restoredCpa2 !== undefined ? restoredCpa2 : prev.cpa2,
         }));
       }
 
@@ -313,6 +324,8 @@ export default function App() {
   const CALC_SELECTED_FREIGHT_KEY = 'calcSelectedFreight';
   const CALC_SELECTED_ADMIN_COST_KEY = 'calcSelectedAdminCost';
   const CALC_SELECTED_FULFILLMENT_KEY = 'calcSelectedFulfillment';
+  const CALC_TAX_PCT_KEY = 'calcTaxPct';
+  const CALC_CPA2_KEY = 'calcCpa2';
 
   const persistCalcSelection = (key: string, value: number | null) => {
     if (value === null) {
@@ -348,6 +361,7 @@ export default function App() {
     persistCalcSelection(CALC_SELECTED_FREIGHT_KEY, baseFreightVal);
     persistCalcSelection(CALC_SELECTED_ADMIN_COST_KEY, costAdmVal);
     persistCalcSelection(CALC_SELECTED_FULFILLMENT_KEY, fulfillmentCostVal);
+    persistCalcSelection(CALC_CPA2_KEY, CPA2_BY_COUNTRY[country] || null);
 
     localStorage.setItem('selectedCountry', country);
   };
@@ -1024,7 +1038,11 @@ export default function App() {
                     <input
                       type="number"
                       value={calcParams.taxPct}
-                      onChange={e => setCalcParams(p => ({ ...p, taxPct: Number(e.target.value) }))}
+                      onChange={e => {
+                        const num = Number(e.target.value);
+                        setCalcParams(p => ({ ...p, taxPct: num }));
+                        persistCalcSelection(CALC_TAX_PCT_KEY, num);
+                      }}
                       className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
                     />
                   </div>
@@ -1033,7 +1051,11 @@ export default function App() {
                     <input
                       type="number"
                       value={calcParams.cpa2 !== null ? calcParams.cpa2 : ''}
-                      onChange={e => setCalcParams(p => ({ ...p, cpa2: e.target.value ? Number(e.target.value) : null }))}
+                      onChange={e => {
+                        const num = e.target.value ? Number(e.target.value) : null;
+                        setCalcParams(p => ({ ...p, cpa2: num }));
+                        persistCalcSelection(CALC_CPA2_KEY, num);
+                      }}
                       className="w-full px-2 py-1.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50 dark:bg-zinc-950"
                     />
                   </div>
