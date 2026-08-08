@@ -9,6 +9,7 @@ export type { PriceCalculator } from './domain/ports/PriceCalculator';
 export type { ProductScorer } from './domain/ports/ProductScorer';
 export type { ToastNotifier } from './domain/ports/ToastNotifier';
 export type { ConfigProvider } from './domain/ports/ConfigProvider';
+export type { AnalysisDraft, AnalysisDraftStore } from './domain/ports/AnalysisDraftStore';
 
 export { AnalysisValidationError } from './domain/errors/AnalysisValidationError';
 
@@ -19,6 +20,7 @@ export { AnalysisFormValidator } from './application/services/AnalysisFormValida
 export { SuppliersParser } from './application/services/SuppliersParser';
 
 export { IndexedDbAnalysisRepository } from './infrastructure/adapters/IndexedDbAnalysisRepository';
+export { IndexedDbDraftStore } from './infrastructure/adapters/IndexedDbDraftStore';
 export { CalculatorPriceCalculator } from './infrastructure/adapters/CalculatorPriceCalculator';
 export { ScoringProductScorer } from './infrastructure/adapters/ScoringProductScorer';
 export { ToastNotifierAdapter } from './infrastructure/adapters/ToastNotifierAdapter';

@@ -8,6 +8,7 @@ import { PriceCalculator } from '../../domain/ports/PriceCalculator';
 import { ProductScorer } from '../../domain/ports/ProductScorer';
 import { ToastNotifier } from '../../domain/ports/ToastNotifier';
 import { ConfigProvider } from '../../domain/ports/ConfigProvider';
+import { AnalysisDraftStore } from '../../domain/ports/AnalysisDraftStore';
 import { AnalysisFormValidator } from '../services/AnalysisFormValidator';
 import { SuppliersParser } from '../services/SuppliersParser';
 import { AnalysisConfig } from '../../domain/models/AnalysisConfig';
@@ -19,6 +20,7 @@ export interface UseAnalysisFormOptions {
   productScorer: ProductScorer;
   toastNotifier: ToastNotifier;
   configProvider: ConfigProvider;
+  draftStore: AnalysisDraftStore;
   calcParams?: CalcParams;
   onCalcParamsChange?: (params: CalcParams) => void;
   onSaved?: () => void;
@@ -131,6 +133,7 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
     productScorer,
     toastNotifier,
     configProvider,
+    draftStore,
     calcParams: externalCalcParams,
     onCalcParamsChange,
     onSaved,
@@ -157,6 +160,9 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
   const [internalCalcParams, setInternalCalcParams] = useState<CalcParams>(() => getInitialCalcParams(config, externalCalcParams));
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const draftKey = useMemo(() => (editingId ? `edit:${editingId}` : 'new'), [editingId]);
+  const hydratedRef = useRef(false);
+
   const calcParams = isControlled ? externalCalcParams : internalCalcParams;
 
   const setCalcParams = useCallback((updater: (prev: CalcParams) => CalcParams) => {
@@ -176,30 +182,70 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
     setFormState(getInitialFormState(config));
     setSuppliersInput('');
     setCalcParamsRef.current(() => getInitialCalcParams(config, externalCalcParamsRef.current));
-  }, [config]);
+    draftStore.clear(draftKey).catch(() => {});
+  }, [config, draftStore, draftKey]);
 
   // AnalysisFormContainer is keyed by editingId (App.tsx: key={editingId ?? 'new'}).
   // That guarantees a fresh mount when entering/exiting edit mode, preventing
   // stale form state or accidental resets from config changes (stores, platforms, etc.).
-  // On mount, if editingId is set, load the saved data from the repository.
+  // On mount, if editingId is set, load the saved data from the repository; then
+  // apply any persisted draft (unsaved changes) on top of it. Draft autosave is
+  // gated on hydratedRef so the initial empty state never overwrites a stored draft.
   useEffect(() => {
-    if (!editingId) return;
-
     let cancelled = false;
-    repository.getById(editingId).then(data => {
-      if (cancelled || !data) return;
-      setFormState(data);
-      setSuppliersInput(Array.isArray(data.suppliers) ? data.suppliers.join(', ') : '');
-      setCalcParamsRef.current(prev => ({
-        ...prev,
-        country: (data.country as Country) || prev.country,
-        supplierPrice: Number(data.supplierPrice) || 0,
-      }));
-    }).catch(() => {
-      toastNotifier.error('Error al cargar el análisis');
-    });
+
+    const applyDraft = async () => {
+      try {
+        const draft = await draftStore.load(draftKey);
+        if (!cancelled && draft) {
+          setFormState(draft.formState);
+          setSuppliersInput(draft.suppliersInput);
+        }
+      } catch {
+        // Ignore draft loading errors; the form keeps its current state.
+      }
+    };
+
+    const hydrate = async () => {
+      if (editingId) {
+        try {
+          const data = await repository.getById(editingId);
+          if (!cancelled && data) {
+            setFormState(data);
+            setSuppliersInput(Array.isArray(data.suppliers) ? data.suppliers.join(', ') : '');
+            setCalcParamsRef.current(prev => ({
+              ...prev,
+              country: (data.country as Country) || prev.country,
+              supplierPrice: Number(data.supplierPrice) || 0,
+            }));
+          }
+        } catch {
+          if (!cancelled) {
+            toastNotifier.error('Error al cargar el análisis');
+          }
+        }
+      }
+      await applyDraft();
+      if (!cancelled) {
+        hydratedRef.current = true;
+      }
+    };
+
+    hydrate();
     return () => { cancelled = true; };
-  }, [editingId, repository]);
+  }, [editingId, repository, draftStore, draftKey]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || isSubmitting) return;
+    const timer = setTimeout(() => {
+      draftStore.save(draftKey, {
+        formState,
+        suppliersInput,
+        updatedAt: new Date().toISOString(),
+      }).catch(() => {});
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [formState, suppliersInput, draftKey, draftStore, isSubmitting]);
 
   const setField = useCallback(<K extends keyof Analysis>(field: K, value: Analysis[K]) => {
     setFormState(prev => ({ ...prev, [field]: value }));
@@ -333,6 +379,7 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
 
       await repository.save(parsedData);
       toastNotifier.success(editingId ? 'Análisis actualizado exitosamente' : 'Análisis guardado exitosamente');
+      await draftStore.clear(draftKey).catch(() => {});
       resetForm();
       onSaved?.();
     } catch (err) {
@@ -341,7 +388,7 @@ export function useAnalysisForm(options: UseAnalysisFormOptions): UseAnalysisFor
     } finally {
       setIsSubmitting(false);
     }
-  }, [formState, suppliersInput, editingId, repository, toastNotifier, resetForm, onSaved]);
+  }, [formState, suppliersInput, editingId, repository, toastNotifier, resetForm, onSaved, draftStore, draftKey]);
 
   return {
     formState,

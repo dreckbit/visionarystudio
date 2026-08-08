@@ -5,6 +5,7 @@ import { PriceCalculator } from '../../domain/ports/PriceCalculator';
 import { ProductScorer } from '../../domain/ports/ProductScorer';
 import { ToastNotifier } from '../../domain/ports/ToastNotifier';
 import { ConfigProvider } from '../../domain/ports/ConfigProvider';
+import { AnalysisDraftStore } from '../../domain/ports/AnalysisDraftStore';
 import { useAnalysisForm } from '../../application/hooks/useAnalysisForm';
 import { AnalysisForm } from '../components/AnalysisForm';
 
@@ -19,6 +20,7 @@ export interface AnalysisFormContainerProps {
   productScorer: ProductScorer;
   toastNotifier: ToastNotifier;
   configProvider: ConfigProvider;
+  draftStore: AnalysisDraftStore;
   calcParams?: CalcParams;
   onCalcParamsChange?: (params: CalcParams) => void;
   onSaved?: () => void;
@@ -34,6 +36,7 @@ export const AnalysisFormContainer = React.memo<AnalysisFormContainerProps>(func
   productScorer,
   toastNotifier,
   configProvider,
+  draftStore,
   calcParams,
   onCalcParamsChange,
   onSaved,
@@ -48,6 +51,7 @@ export const AnalysisFormContainer = React.memo<AnalysisFormContainerProps>(func
     productScorer,
     toastNotifier,
     configProvider,
+    draftStore,
     calcParams,
     onCalcParamsChange,
     onSaved,

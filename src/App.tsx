@@ -41,6 +41,7 @@ import { Analysis, CalcParams, Country } from './types';
 import {
   AnalysisFormContainer,
   IndexedDbAnalysisRepository,
+  IndexedDbDraftStore,
   CalculatorPriceCalculator,
   ScoringProductScorer,
   ToastNotifierAdapter,
@@ -267,6 +268,7 @@ export default function App() {
 
   const toastNotifier = useMemo(() => new ToastNotifierAdapter(showToastMsg), [showToastMsg]);
   const repository = useMemo(() => new IndexedDbAnalysisRepository(), []);
+  const draftStore = useMemo(() => new IndexedDbDraftStore(), []);
   const priceCalculator = useMemo(() => new CalculatorPriceCalculator(), []);
   const productScorer = useMemo(() => new ScoringProductScorer(), []);
   const configProvider = useMemo(
@@ -758,7 +760,7 @@ export default function App() {
                   : 'hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >
-              Seguimiento de Tiendas
+              Seguimientos
             </button>
             <button
               onClick={() => setActiveTab('launch')}
@@ -822,6 +824,7 @@ export default function App() {
             productScorer={productScorer}
             toastNotifier={toastNotifier}
             configProvider={configProvider}
+            draftStore={draftStore}
             calcParams={calcParams}
             onCalcParamsChange={setCalcParams}
             onSaved={() => {
